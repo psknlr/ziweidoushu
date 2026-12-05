@@ -322,6 +322,11 @@ describe('不接管的请求', () => {
     expect(sw.request('https://example.org/other/index.html', { mode: 'navigate' }).handled).toBe(false);
     expect(sw.request('screenshots/phone-chart.jpg').handled).toBe(false);
     expect(sw.request('sw.js').handled).toBe(false);
+    // 账户接口:登录状态不能被缓存后重放
+    expect(sw.request('auth/me').handled).toBe(false);
+    expect(sw.request('auth/config').handled).toBe(false);
+    expect(sw.request('account').handled).toBe(false);
+    expect(sw.request('account/passkeys').handled).toBe(false);
     expect(sw.calls).toEqual([]);
   });
 });

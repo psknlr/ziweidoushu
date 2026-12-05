@@ -7,37 +7,73 @@ import { BaZiBoard } from './components/BaZiBoard.js';
 import { AstroBoard } from './components/AstroBoard.js';
 import { TimeNav, type HoroscopeMode } from './components/TimeNav.js';
 import { AIPanel } from './components/AIPanel.js';
+import { CORE_KEY, CoreChat } from './components/CoreChat.js';
+import { NourishView } from './components/NourishView.js';
+import { TodayView, type NavigateTarget } from './components/TodayView.js';
+import { YouView } from './components/YouView.js';
 import { loadChannel, saveChannel, type Channel } from './lib/ai-channel.js';
 import { ProfilesPanel } from './components/ProfilesPanel.js';
 import { SynastryPanel } from './components/SynastryPanel.js';
-import { SettingsView } from './components/SettingsView.js';
 import { UnlockDialog } from './components/UnlockDialog.js';
 import { Logo } from './components/Logo.js';
 import { Toaster } from './components/Toaster.js';
-import { IconAgent, IconChart, IconDownload, IconOffline, IconProfile, IconRetry, IconSettings } from './components/Icons.js';
+import { IconChat, IconDiscover, IconDownload, IconNourish, IconOffline, IconRetry, IconToday, IconYou } from './components/Icons.js';
 import { InstallSheet, runInstallPrompt } from './components/PwaInstall.js';
 import { createKeepAlive } from './lib/keep-alive.js';
 import { loadPreset, savePreset } from './lib/prefs.js';
 import { APP_NAME } from './lib/brand.js';
+import { getLang, setLang, tr, useLang, type Text } from './lib/i18n.js';
+import { reloadLocalStores } from './lib/local-store.js';
+import type { ChatDomain, DiscoverSection, NourishSection, SectionRequest, View } from './lib/nav.js';
 import { loadProfiles, type Profile } from './lib/profiles.js';
 import { applyUpdate, parseLaunchView, usePwa } from './lib/pwa.js';
-import { chatRuntime, useRuntimeSnapshot } from './lib/runtime-instance.js';
+import { chatRuntime, chatStore, useRuntimeSnapshot } from './lib/runtime-instance.js';
 import { isNativeApp } from './lib/sw-lifecycle.js';
+import { loadTaoConfig, probeTao } from './lib/taochronos.js';
 import { toast } from './lib/toast.js';
 import { consumeUsage, isUnlocked, remainingToday } from './lib/usage-limit.js';
 
 const NOW = new Date();
-const BASE_TITLE = APP_NAME;
 
-type View = 'profile' | 'chart' | 'agent' | 'settings';
 type BoardView = 'ziwei' | 'bazi' | 'astro';
 
-const NAV_ITEMS: { id: View; label: string; icon: (size: number) => ReactNode }[] = [
-  { id: 'profile', label: '档案', icon: (size) => <IconProfile size={size} /> },
-  { id: 'chart', label: '星盘', icon: (size) => <IconChart size={size} /> },
-  { id: 'agent', label: '智能体', icon: (size) => <IconAgent size={size} /> },
-  { id: 'settings', label: '设置', icon: (size) => <IconSettings size={size} /> },
+const NAV_ITEMS: { id: View; label: Text; icon: (size: number) => ReactNode }[] = [
+  { id: 'chat', label: { en: 'Chat', zh: '对话' }, icon: (size) => <IconChat size={size} /> },
+  { id: 'today', label: { en: 'Today', zh: '今日' }, icon: (size) => <IconToday size={size} /> },
+  { id: 'nourish', label: { en: 'Nourish', zh: '滋养' }, icon: (size) => <IconNourish size={size} /> },
+  { id: 'discover', label: { en: 'Discover', zh: '探索' }, icon: (size) => <IconDiscover size={size} /> },
+  { id: 'you', label: { en: 'You', zh: '我' }, icon: (size) => <IconYou size={size} /> },
 ];
+const DISCOVER_ITEMS: { id: DiscoverSection; label: Text }[] = [
+  { id: 'profile', label: { en: 'Birth details', zh: '排盘与档案' } },
+  { id: 'chart', label: { en: 'Chart', zh: '星盘' } },
+];
+const CHAT_ITEMS: { id: ChatDomain; label: Text }[] = [
+  { id: 'core', label: { en: 'ZiXi', zh: '紫析' } },
+  { id: 'chart', label: { en: 'Chart reading', zh: '命盘解读' } },
+];
+
+/** Shell text in both interface languages. */
+const S = {
+  generating: { en: 'Generating…', zh: '生成中…' },
+  finishedTitle: { en: 'answer ready', zh: '解读已完成' },
+  busyUpdate: { en: 'An answer is being written: update once it finishes, so it is not interrupted.', zh: '解读正在生成,完成后再更新,以免中断' },
+  newVersion: { en: 'A new version of ZiXi is ready', zh: `${APP_NAME}有新版本` },
+  update: { en: 'Update', zh: '更新' },
+  installed: { en: 'ZiXi is installed: open it from your home screen or desktop.', zh: `${APP_NAME}已安装,可从主屏幕 / 桌面打开` },
+  view: { en: 'View', zh: '查看' },
+  agentRunning: { en: 'ZiXi is answering', zh: '智能体生成中' },
+  offline: { en: 'Offline', zh: '离线' },
+  offlineHint: { en: 'Charts, profiles, Nourish and past conversations work offline; new answers need a connection.', zh: '排盘、档案、滋养与历史对话可离线使用;AI 解读需要联网' },
+  install: { en: 'Install', zh: '安装' },
+  mainNav: { en: 'Main', zh: '主导航' },
+  brandSub: { en: 'Know Yourself. Live Better.', zh: '医哲未来人工智能研究院 · IMPF-AI' },
+  footNote: {
+    en: 'Chart readings are for cultural interest and self-reflection. Nutrition information is general and is not medical advice. Neither is a basis for medical, investment or other major decisions.',
+    zh: '命理内容仅供文化研究与自我认知参考;营养信息为一般性信息,不是医疗建议。两者均不构成医疗/投资/重大决策依据',
+  },
+  langSwitch: { en: '切换到中文', zh: 'Switch to English' },
+} satisfies Record<string, Text>;
 const BOARD_ITEMS: { id: BoardView; label: string }[] = [
   { id: 'ziwei', label: '紫微盘' },
   { id: 'bazi', label: '八字盘' },
@@ -47,8 +83,8 @@ const BOARD_ITEMS: { id: BoardView; label: string }[] = [
 /** 生成期间尽量保持页面活跃(Web Lock + 屏幕常亮) */
 const keepAlive = createKeepAlive();
 
-/** 主屏幕快捷方式(manifest shortcuts)用 ?view= 指定打开哪一页 */
-const LAUNCH_VIEW: View = parseLaunchView(typeof location === 'undefined' ? '' : location.href) ?? 'profile';
+/** 主屏幕快捷方式(manifest shortcuts)用 ?view= 指定打开哪一页;默认是对话首页 */
+const LAUNCH_VIEW: View = parseLaunchView(typeof location === 'undefined' ? '' : location.href) ?? 'chat';
 
 interface LaunchQueue {
   setConsumer(consumer: (params: { targetURL?: string }) => void): void;
@@ -67,6 +103,35 @@ export function App() {
   useLayoutEffect(() => {
     window.scrollTo(0, scrollMemo.current[view] ?? 0);
   }, [view]);
+  const lang = useLang();
+  const t = (text: Text) => tr(lang, text);
+  useEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  }, [lang]);
+  /** 对话页的两个工作区:紫析(通用)与命盘解读(需要先排盘) */
+  const [chatDomain, setChatDomain] = useState<ChatDomain>('core');
+  const [discoverSection, setDiscoverSectionState] = useState<DiscoverSection>('profile');
+  const setDiscoverSection = useCallback((next: DiscoverSection) => {
+    setDiscoverSectionState(next);
+    scrollMemo.current.discover = 0;
+    if (viewRef.current === 'discover') window.scrollTo(0, 0);
+  }, []);
+  const [nourishRequest, setNourishRequest] = useState<SectionRequest<NourishSection> | null>(null);
+  /** 滋养页第一次打开后常驻(保留未保存的输入),此前不渲染 */
+  const [nourishSeen, setNourishSeen] = useState(LAUNCH_VIEW === 'nourish');
+  useEffect(() => {
+    if (view === 'nourish') setNourishSeen(true);
+  }, [view]);
+  /** 从别的页面交给紫析的一问(今日页的回想、滋养页的「问问紫析」) */
+  const [coreAsk, setCoreAsk] = useState<{ text: string; nonce: number } | null>(null);
+  const [coreRequest, setCoreRequest] = useState<{ id: string; nonce: number } | null>(null);
+
+  // TaoChronos 账户:本站有账户服务时(zixi.impf.ai)看一眼是否已登录,并取登录页需要的配置
+  useEffect(() => {
+    void probeTao().then((state) => {
+      if (state !== 'none') void loadTaoConfig();
+    });
+  }, []);
   const [preset, setPreset] = useState<string>(() => loadPreset());
   const [channel, setChannel] = useState<Channel>(() => loadChannel());
   const [chart, setChart] = useState<Astrolabe | null>(null);
@@ -98,8 +163,9 @@ export function App() {
 
   // 浏览器标签页标题同步进度(切到别的标签页也能看到是否完成)
   useEffect(() => {
-    document.title = generating ? `生成中… · ${BASE_TITLE}` : unseenCount > 0 ? `(${unseenCount}) 解读已完成 · ${BASE_TITLE}` : BASE_TITLE;
-  }, [generating, unseenCount]);
+    const base = lang === 'zh' ? APP_NAME : `ZiXi ${APP_NAME}`;
+    document.title = generating ? `${tr(lang, S.generating)} · ${base}` : unseenCount > 0 ? `(${unseenCount}) ${tr(lang, S.finishedTitle)} · ${base}` : base;
+  }, [generating, unseenCount, lang]);
 
   // 网页端:生成中关闭/刷新页面前提醒(App 内无此对话框)
   useEffect(() => {
@@ -134,18 +200,18 @@ export function App() {
   /** 启用新版本会刷新页面:有解读在生成时先不动,免得打断 */
   const updateNow = useCallback(() => {
     if (chatRuntime.getSnapshot().running.length > 0) {
-      toast('解读正在生成,完成后再更新,以免中断');
+      toast(tr(getLang(), S.busyUpdate));
       return;
     }
     applyUpdate();
   }, []);
 
   useEffect(() => {
-    if (pwa.updateReady) toast(`${APP_NAME}有新版本`, { action: { label: '更新', run: updateNow }, duration: 15000 });
+    if (pwa.updateReady) toast(tr(getLang(), S.newVersion), { action: { label: tr(getLang(), S.update), run: updateNow }, duration: 15000 });
   }, [pwa.updateReady, updateNow]);
 
   useEffect(() => {
-    if (pwa.justInstalled) toast(`${APP_NAME}已安装,可从主屏幕 / 桌面打开`, { tone: 'success' });
+    if (pwa.justInstalled) toast(tr(getLang(), S.installed), { tone: 'success' });
   }, [pwa.justInstalled]);
 
   const canOfferInstall =
@@ -157,8 +223,35 @@ export function App() {
 
   const openConversation = useCallback(
     (id: string) => {
-      setView('agent');
-      setAgentRequest({ id, nonce: Date.now() });
+      const conv = chatRuntime.get(id) ?? chatStore.get(id);
+      if (conv?.chartHash === CORE_KEY) {
+        setChatDomain('core');
+        setCoreRequest({ id, nonce: Date.now() });
+      } else {
+        setChatDomain('chart');
+        setAgentRequest({ id, nonce: Date.now() });
+      }
+      setView('chat');
+    },
+    [setView],
+  );
+
+  /** 页面之间的跳转:滋养页的某一栏、对话页的命盘解读等 */
+  const navigate = useCallback(
+    (target: NavigateTarget) => {
+      if (target.nourish) setNourishRequest({ section: target.nourish, nonce: Date.now() });
+      if (target.view === 'chat') setChatDomain(target.chartReading ? 'chart' : 'core');
+      setView(target.view);
+    },
+    [setView],
+  );
+
+  /** 把一个问题交给紫析(通用对话)并切到对话页 */
+  const askCore = useCallback(
+    (text: string) => {
+      setChatDomain('core');
+      setCoreAsk({ text, nonce: Date.now() });
+      setView('chat');
     },
     [setView],
   );
@@ -172,9 +265,10 @@ export function App() {
     const notify = () => {
       if (!chatRuntime.getSnapshot().unseen.includes(f.convId)) return;
       const name = f.title || f.chartLabel;
-      toast(f.ok ? `「${name}」解读已生成` : `「${name}」生成未完成`, {
+      const zh = getLang() === 'zh';
+      toast(f.ok ? (zh ? `「${name}」解读已生成` : `"${name}" is ready`) : zh ? `「${name}」生成未完成` : `"${name}" did not finish`, {
         tone: f.ok ? 'success' : 'error',
-        action: { label: '查看', run: () => openConversation(f.convId) },
+        action: { label: tr(getLang(), S.view), run: () => openConversation(f.convId) },
       });
     };
     if (document.visibilityState !== 'hidden') {
@@ -231,8 +325,8 @@ export function App() {
     setChart(next);
     setLastInput(input);
     setSelected(null);
-    scrollMemo.current.chart = 0;
-    setView('chart');
+    setDiscoverSection('chart');
+    setView('discover');
     return true;
   };
 
@@ -276,7 +370,8 @@ export function App() {
       setLastInput(first.input);
       setSelected(null);
     }
-    setView('agent');
+    setChatDomain('chart');
+    setView('chat');
   };
 
   /** 合盘面板「到智能体深入解读」:以这两人组成群盘 */
@@ -290,23 +385,23 @@ export function App() {
     <div className="empty-state">
       <div className="empty-glyph">☯</div>
       <p>{label}</p>
-      <p className="hint">先到「档案」页输入出生信息排盘</p>
-      <button type="button" className="btn ghost" onClick={() => setView('profile')}>
-        去排盘
+      <p className="hint">{lang === 'zh' ? '先输入出生信息排盘' : 'Enter your birth details first to cast a chart.'}</p>
+      <button type="button" className="btn ghost" onClick={() => setDiscoverSection('profile')}>
+        {lang === 'zh' ? '去排盘' : 'Enter birth details'}
       </button>
     </div>
   );
 
   const navButton = (item: (typeof NAV_ITEMS)[number], iconSize: number) => {
-    const isAgent = item.id === 'agent';
-    const status = isAgent ? (generating ? '(生成中)' : unseenCount > 0 ? '(有新解读)' : '') : '';
+    const isAgent = item.id === 'chat';
+    const status = isAgent ? (generating ? (lang === 'zh' ? '(生成中)' : ' (answering)') : unseenCount > 0 ? (lang === 'zh' ? '(有新解读)' : ' (new answer)') : '') : '';
     return (
       <button
         key={item.id}
         type="button"
         className={view === item.id ? 'nav-item active' : 'nav-item'}
         aria-current={view === item.id ? 'page' : undefined}
-        aria-label={`${item.label}${status}`}
+        aria-label={`${t(item.label)}${status}`}
         onClick={() => setView(item.id)}
       >
         <span className="nav-icon">
@@ -314,24 +409,78 @@ export function App() {
           {isAgent && generating && <i className="nav-dot live" />}
           {isAgent && !generating && unseenCount > 0 && <i className="nav-dot new" />}
         </span>
-        <span className="nav-label">{item.label}</span>
+        <span className="nav-label">{t(item.label)}</span>
       </button>
     );
   };
 
+  /** 对话页当前的工作区:没有命盘时只有紫析 */
+  const domain: ChatDomain = chart && chatDomain === 'chart' ? 'chart' : 'core';
+
+  const chartBoards =
+    chart && features ? (
+      <>
+        <div className="seg" role="tablist">
+          {BOARD_ITEMS.map((b) => (
+            <button key={b.id} type="button" role="tab" aria-selected={boardView === b.id} className={boardView === b.id ? 'seg-btn active' : 'seg-btn'} onClick={() => setBoardView(b.id)}>
+              {b.label}
+            </button>
+          ))}
+        </div>
+        {boardView === 'bazi' && bazi ? (
+          <BaZiBoard bazi={bazi} year={year} onYearChange={setYear} />
+        ) : boardView === 'astro' && astro ? (
+          <AstroBoard astro={astro} year={year} onYearChange={setYear} />
+        ) : (
+          <>
+            <TimeNav
+              mode={mode} year={year} month={month} day={day} hourIndex={hourIndex}
+              horoscope={horoscope} chart={chart}
+              onModeChange={setMode} onYearChange={setYear} onMonthChange={setMonth}
+              onDayChange={setDay} onHourChange={setHourIndex}
+            />
+            <ChartBoard
+              chart={chart} features={features} selected={selected}
+              onSelect={(i) => setSelected((cur) => (cur === i ? null : i))}
+              mode={mode} horoscope={horoscope} bazi={bazi}
+            />
+            <BrightnessLegend />
+          </>
+        )}
+        {synastry && synastryCharts && (
+          <SynastryPanel
+            nameA={synastry.a.name} nameB={synastry.b.name}
+            chartA={synastryCharts.a} chartB={synastryCharts.b}
+            onClose={() => setSynastry(null)}
+            onAskAgent={() => askAgentAboutPair(synastry.a, synastry.b)}
+          />
+        )}
+        <div className="z-row">
+          <button type="button" className="btn ghost" onClick={() => navigate({ view: 'chat', chartReading: true })}>
+            {lang === 'zh' ? '请智能体解读这张盘' : 'Ask for a reading of this chart'}
+          </button>
+        </div>
+      </>
+    ) : (
+      needChart(lang === 'zh' ? '尚未排盘' : 'No chart yet')
+    );
+
   return (
-    <div className={view === 'agent' && chart ? 'app chat-mode' : 'app'}>
+    <div className={view === 'chat' ? 'app chat-mode' : 'app'}>
       <header className="app-header">
         <div className="app-header-inner">
           <div className="brand">
             <Logo size={36} />
             <div className="brand-text">
-              <h1>{APP_NAME}</h1>
-              <span className="brand-sub">医哲未来人工智能研究院 · IMPF-AI</span>
+              <h1>
+                {lang === 'zh' ? APP_NAME : 'ZiXi'}
+                {lang !== 'zh' && <small>{APP_NAME}</small>}
+              </h1>
+              <span className="brand-sub">{t(S.brandSub)}</span>
             </div>
           </div>
           {/* 页头只放一个状态入口,按紧要程度取其一:后台生成 > 新版本 > 离线 > 安装 */}
-          {view !== 'agent' && (generating || unseenCount > 0) ? (
+          {view !== 'chat' && (generating || unseenCount > 0) ? (
             <button
               type="button"
               className={generating ? 'run-chip live' : 'run-chip'}
@@ -341,17 +490,17 @@ export function App() {
               }}
             >
               {generating ? <span className="spinner" aria-hidden="true" /> : <i className="nav-dot new" />}
-              {generating ? '智能体生成中' : `${unseenCount} 条新解读`}
+              {generating ? t(S.agentRunning) : lang === 'zh' ? `${unseenCount} 条新解读` : `${unseenCount} new`}
             </button>
           ) : pwa.updateReady ? (
             <button type="button" className="run-chip" onClick={updateNow}>
               <IconRetry size={14} />
-              更新
+              {t(S.update)}
             </button>
           ) : !pwa.online ? (
-            <span className="run-chip muted" role="status" title="排盘、档案、历史对话可离线使用;AI 解读需要联网">
+            <span className="run-chip muted" role="status" title={t(S.offlineHint)}>
               <IconOffline size={14} />
-              离线
+              {t(S.offline)}
             </span>
           ) : canOfferInstall ? (
             <button
@@ -363,101 +512,105 @@ export function App() {
               }}
             >
               <IconDownload size={14} />
-              安装
+              {t(S.install)}
             </button>
           ) : null}
-          <nav className="nav-top" aria-label="主导航">
+          <button type="button" className="lang-btn" aria-label={t(S.langSwitch)} title={t(S.langSwitch)} onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>
+            {lang === 'zh' ? 'EN' : '中'}
+          </button>
+          <nav className="nav-top" aria-label={t(S.mainNav)}>
             {NAV_ITEMS.map((item) => navButton(item, 17))}
           </nav>
         </div>
       </header>
 
       <main className="view-area">
-        {view === 'profile' && (
-          <div className="view-stack profile-view">
-            <ChartForm onSubmit={handleSubmit} remaining={isUnlocked() ? null : remainingToday()} />
-            <ProfilesPanel
-              profiles={profiles}
-              onProfilesChange={setProfiles}
-              currentInput={lastInput}
-              onLoad={openChart}
-              selectedIds={groupIds}
-              onToggleSelect={toggleGroupId}
-              onClearSelect={() => setGroupIds([])}
-              onSynastry={(a, b) => {
-                setSynastry({ a, b });
-                if (!chart) openChart(a.input);
-                else setView('chart');
-              }}
-              onGroup={() => enterGroupAgent()}
-              maxGroup={MAX_GROUP_MEMBERS}
-            />
-          </div>
-        )}
-
-        {view === 'chart' &&
-          (chart && features ? (
-            <div className="view-stack">
-              <div className="seg" role="tablist">
-                {BOARD_ITEMS.map((b) => (
-                  <button key={b.id} type="button" role="tab" aria-selected={boardView === b.id} className={boardView === b.id ? 'seg-btn active' : 'seg-btn'} onClick={() => setBoardView(b.id)}>
-                    {b.label}
+        {/* 对话页常驻:切到别的页面只是隐藏,正在生成的对话、输入中的草稿都保留 */}
+        <div className="view-keep" hidden={view !== 'chat'}>
+          {chart && (
+            <div className="chat-domain">
+              <div className="seg small" role="tablist" aria-label={lang === 'zh' ? '对话类型' : 'Conversation'}>
+                {CHAT_ITEMS.map((c) => (
+                  <button key={c.id} type="button" role="tab" aria-selected={domain === c.id} className={domain === c.id ? 'seg-btn active' : 'seg-btn'} onClick={() => setChatDomain(c.id)}>
+                    {t(c.label)}
                   </button>
                 ))}
               </div>
-              {boardView === 'bazi' && bazi ? (
-                <BaZiBoard bazi={bazi} year={year} onYearChange={setYear} />
-              ) : boardView === 'astro' && astro ? (
-                <AstroBoard astro={astro} year={year} onYearChange={setYear} />
-              ) : (
-                <>
-                  <TimeNav
-                    mode={mode} year={year} month={month} day={day} hourIndex={hourIndex}
-                    horoscope={horoscope} chart={chart}
-                    onModeChange={setMode} onYearChange={setYear} onMonthChange={setMonth}
-                    onDayChange={setDay} onHourChange={setHourIndex}
-                  />
-                  <ChartBoard
-                    chart={chart} features={features} selected={selected}
-                    onSelect={(i) => setSelected((cur) => (cur === i ? null : i))}
-                    mode={mode} horoscope={horoscope} bazi={bazi}
-                  />
-                  <BrightnessLegend />
-                </>
-              )}
-              {synastry && synastryCharts && (
-                <SynastryPanel
-                  nameA={synastry.a.name} nameB={synastry.b.name}
-                  chartA={synastryCharts.a} chartB={synastryCharts.b}
-                  onClose={() => setSynastry(null)}
-                  onAskAgent={() => askAgentAboutPair(synastry.a, synastry.b)}
-                />
-              )}
+              <small>
+                {domain === 'chart'
+                  ? lang === 'zh'
+                    ? '基于当前命盘的解读;属文化参考,与健康、营养无关'
+                    : 'Readings of the loaded chart: cultural reflection, kept apart from health and nutrition'
+                  : lang === 'zh'
+                    ? '饮食、生活与规划;命盘解读请切到右侧'
+                    : 'Food, life and planning; switch to Chart reading for the chart'}
+              </small>
             </div>
-          ) : (
-            needChart('尚未排盘')
-          ))}
-
-        {/* 智能体页常驻:切到别的页面只是隐藏,正在生成的对话、输入中的草稿都保留 */}
-        {chart ? (
-          <div className="view-keep" hidden={view !== 'agent'}>
-            <AIPanel
-              engine={engine} chart={chart} bazi={bazi} astro={astro} channel={channel} lastInput={lastInput}
-              active={view === 'agent'} openRequest={agentRequest}
-              profiles={profiles} groupIds={groupIds} onGroupIdsChange={setGroupIds}
-              includeCurrent={includeCurrent} onIncludeCurrentChange={setIncludeCurrent}
-              horoscope={horoscope} horoscopeFor={horoscopeFor}
-              mode={mode} onModeChange={setMode}
-              year={year} month={month} day={day} hourIndex={hourIndex}
-              onYearChange={setYear} onMonthChange={setMonth} onDayChange={setDay} onHourChange={setHourIndex}
-            />
+          )}
+          <div className="chat-pane" hidden={domain !== 'core'}>
+            <CoreChat active={view === 'chat' && domain === 'core'} channel={channel} ask={coreAsk} openRequest={coreRequest} chartLoaded={!!chart} onNavigate={navigate} />
           </div>
-        ) : (
-          view === 'agent' && needChart('智能体需要一张命盘')
+          {chart && (
+            <div className="chat-pane" hidden={domain !== 'chart'}>
+              <AIPanel
+                engine={engine} chart={chart} bazi={bazi} astro={astro} channel={channel} lastInput={lastInput}
+                active={view === 'chat' && domain === 'chart'} openRequest={agentRequest}
+                profiles={profiles} groupIds={groupIds} onGroupIdsChange={setGroupIds}
+                includeCurrent={includeCurrent} onIncludeCurrentChange={setIncludeCurrent}
+                horoscope={horoscope} horoscopeFor={horoscopeFor}
+                mode={mode} onModeChange={setMode}
+                year={year} month={month} day={day} hourIndex={hourIndex}
+                onYearChange={setYear} onMonthChange={setMonth} onDayChange={setDay} onHourChange={setHourIndex}
+              />
+            </div>
+          )}
+        </div>
+
+        {view === 'today' && <TodayView chartLoaded={!!chart} onNavigate={navigate} onAsk={askCore} />}
+
+        {nourishSeen && (
+          <div hidden={view !== 'nourish'}>
+            <NourishView active={view === 'nourish'} request={nourishRequest} onAsk={askCore} />
+          </div>
         )}
 
-        {view === 'settings' && (
-          <SettingsView
+        {view === 'discover' && (
+          <div className="view-stack">
+            <div className="seg" role="tablist" aria-label={t(NAV_ITEMS[3]!.label)}>
+              {DISCOVER_ITEMS.map((d) => (
+                <button key={d.id} type="button" role="tab" aria-selected={discoverSection === d.id} className={discoverSection === d.id ? 'seg-btn active' : 'seg-btn'} onClick={() => setDiscoverSection(d.id)}>
+                  {t(d.label)}
+                </button>
+              ))}
+            </div>
+            {discoverSection === 'profile' ? (
+              <div className="view-stack profile-view">
+                <ChartForm onSubmit={handleSubmit} remaining={isUnlocked() ? null : remainingToday()} />
+                <ProfilesPanel
+                  profiles={profiles}
+                  onProfilesChange={setProfiles}
+                  currentInput={lastInput}
+                  onLoad={openChart}
+                  selectedIds={groupIds}
+                  onToggleSelect={toggleGroupId}
+                  onClearSelect={() => setGroupIds([])}
+                  onSynastry={(a, b) => {
+                    setSynastry({ a, b });
+                    if (!chart) openChart(a.input);
+                    else setDiscoverSection('chart');
+                  }}
+                  onGroup={() => enterGroupAgent()}
+                  maxGroup={MAX_GROUP_MEMBERS}
+                />
+              </div>
+            ) : (
+              chartBoards
+            )}
+          </div>
+        )}
+
+        {view === 'you' && (
+          <YouView
             busy={generating}
             preset={preset}
             onPresetChange={changePreset}
@@ -470,7 +623,9 @@ export function App() {
               setProfiles(loadProfiles());
               setChannel(loadChannel());
               changePreset(loadPreset());
+              reloadLocalStores();
             }}
+            onNavigate={navigate}
           />
         )}
       </main>
@@ -479,10 +634,10 @@ export function App() {
         <span className="footer-brand">
           医哲未来人工智能研究院<small>IMPF-AI · Institute of Medical-Philosophy Future AI</small>
         </span>
-        <span className="footer-note">命理内容仅供文化研究与自我认知参考,不构成医疗/投资/重大决策建议</span>
+        <span className="footer-note">{t(S.footNote)}</span>
       </footer>
 
-      <nav className="nav-bottom" aria-label="主导航">
+      <nav className="nav-bottom" aria-label={t(S.mainNav)}>
         {NAV_ITEMS.map((item) => navButton(item, 22))}
       </nav>
 

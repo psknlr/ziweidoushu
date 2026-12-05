@@ -48,9 +48,19 @@ describe('detectInstallPlatform', () => {
 
 describe('parseLaunchView', () => {
   test('识别快捷方式带的 ?view=', () => {
-    expect(parseLaunchView('https://example.org/app/?view=agent')).toBe('agent');
-    expect(parseLaunchView('https://example.org/app/?view=profile#top')).toBe('profile');
-    expect(parseLaunchView('./?view=settings')).toBe('settings');
+    expect(parseLaunchView('https://example.org/app/?view=chat')).toBe('chat');
+    expect(parseLaunchView('https://example.org/app/?view=nourish#top')).toBe('nourish');
+    expect(parseLaunchView('./?view=today')).toBe('today');
+    expect(parseLaunchView('./?view=discover')).toBe('discover');
+    expect(parseLaunchView('./?view=you')).toBe('you');
+  });
+
+  test('旧版本装进系统的快捷方式仍然打开对应的新页面', () => {
+    expect(parseLaunchView('https://example.org/app/?view=agent')).toBe('chat');
+    expect(parseLaunchView('https://example.org/app/?view=profile#top')).toBe('discover');
+    expect(parseLaunchView('./?view=chart')).toBe('discover');
+    expect(parseLaunchView('./?view=settings')).toBe('you');
+    expect(parseLaunchView('./?view=constructor')).toBeNull();
   });
 
   test('没有参数或参数不在白名单里时不改变入口', () => {

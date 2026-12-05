@@ -24,6 +24,8 @@ import {
 import {
   loadDirectProviders,
   providerReady,
+  channelChosen,
+  effectiveChannel,
   streamDirect,
   streamGateway,
   type Channel,
@@ -51,6 +53,8 @@ import { Markdown } from '../lib/markdown.js';
 import type { Profile } from '../lib/profiles.js';
 import { usePwa } from '../lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
+import { ZIXI_CONSTITUTION } from '../lib/agents.js';
+import { streamTao, TAO_LABEL, useTaoAccount } from '../lib/taochronos.js';
 import { toast } from '../lib/toast.js';
 import { localDateKey } from '../lib/usage-limit.js';
 import {
@@ -298,13 +302,16 @@ const SIDE_KEY = 'ziwei.chat.side.v1';
 const isWide = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 921px)').matches;
 
 export function AIPanel({
-  engine, chart, bazi, astro, lastInput, channel, active, openRequest,
+  engine, chart, bazi, astro, lastInput, channel: storedChannel, active, openRequest,
   profiles, groupIds, onGroupIdsChange, includeCurrent, onIncludeCurrentChange,
   horoscope, horoscopeFor, mode, onModeChange,
   year, month, day, hourIndex, onYearChange, onMonthChange, onDayChange, onHourChange,
 }: Props) {
   // 页面隐藏时只跟随任务状态,不随每个字重渲染;回到本页即切回实时快照
   const snap = useRuntimeSnapshot(active);
+  // 实际通道:本站有 TaoChronos 账户而自己没配模型时默认走 tao;选了 tao 而本站没有账户服务时退回直连
+  const tao = useTaoAccount();
+  const channel = effectiveChannel(storedChannel, channelChosen(), tao.state, providerReady(loadDirectProviders()[0]));
   const [system, setSystem] = useState<SystemMode>('ziwei');
   const chartHash = chart.meta.chartHash;
 
@@ -555,8 +562,22 @@ export function AIPanel({
       );
   };
 
+  /** TaoChronos 模型:提示词与直连同源,前面加上紫析的固定准则(文化解读与健康分开等) */
+  const taoRunner = ({ sys, skillKey, hist, sent }: Ask): RunTarget['run'] => {
+    const messages: ChatMessage[] = [{ role: 'system', content: `${ZIXI_CONSTITUTION}\n\n${buildLocalPrompt(sys, skillKey)}` }, ...hist, { role: 'user', content: sent }];
+    return (signal, partial) =>
+      streamTao(partial ? [...messages, { role: 'assistant', content: partial }, { role: 'user', content: CONTINUE_PROMPT }] : messages, signal, 'zh');
+  };
+
   /** 当前通道下的回答方;直连模型未配置好时提示并返回 null */
   const resolveAnswerers = (): { label: string; make: (ask: Ask) => RunTarget['run'] }[] | null => {
+    if (channel === 'tao') {
+      if (tao.state !== 'in') {
+        toast('请先到「我」页登录 TaoChronos 账户,或在设置里配置自己的模型', { tone: 'error' });
+        return null;
+      }
+      return [{ label: TAO_LABEL, make: taoRunner }];
+    }
     if (channel === 'gateway') return [{ label: GATEWAY_LABEL, make: gatewayRunner }];
     const providers = loadDirectProviders();
     const picks: (0 | 1)[] = channel === 'compare' ? [0, 1] : channel === 'directA' ? [0] : [1];
@@ -637,6 +658,7 @@ export function AIPanel({
     let run: RunTarget['run'];
     try {
       if (label === GATEWAY_LABEL) run = gatewayRunner(ask);
+      else if (label === TAO_LABEL) run = taoRunner(ask);
       else {
         const providers = loadDirectProviders();
         const i = providers.findIndex((p) => p.label === label);
@@ -768,7 +790,7 @@ export function AIPanel({
   const withTime = usesZiwei(system);
 
   const channelText =
-    channel === 'gateway' ? '网关' : channel === 'compare' ? '双模型对比' : `直连 · ${loadDirectProviders()[channel === 'directA' ? 0 : 1].label}`;
+    channel === 'tao' ? TAO_LABEL : channel === 'gateway' ? '网关' : channel === 'compare' ? '双模型对比' : `直连 · ${loadDirectProviders()[channel === 'directA' ? 0 : 1].label}`;
 
   const { online } = usePwa();
   const hints: string[] = [];

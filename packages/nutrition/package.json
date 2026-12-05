@@ -1,0 +1,13 @@
+{
+  "name": "@ziwei/nutrition",
+  "version": "0.1.0",
+  "description": "ZiXi Precision Nutrition Engine (ZPNE): versioned policy registry, country packs, energy and target estimation, FoodGraph, deterministic safety checks, meal optimisation (Z-AMONO), adaptive models and the dual-layer food-wellness knowledge",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "license": "MIT",
+  "dependencies": {
+    "lunar-typescript": "^1.8.6",
+    "zod": "^3.23.8"
+  }
+}

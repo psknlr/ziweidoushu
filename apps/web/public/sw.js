@@ -135,6 +135,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== SCOPE.origin || !url.pathname.startsWith(SCOPE.pathname)) return;
   const path = url.pathname.slice(SCOPE.pathname.length);
   if (path.startsWith('api/') || path.includes('/api/') || path.startsWith('screenshots/') || path === 'sw.js') return;
+  // 账户接口(zixi.impf.ai 上由站点 Worker 转给 TaoChronos 账户服务):登录状态绝不能进缓存,
+  // 否则退出登录后页面仍会读到旧的「已登录」回答
+  if (path.startsWith('auth/') || path === 'account' || path.startsWith('account/')) return;
 
   if (request.mode === 'navigate') {
     // 只有应用入口算「页面」;直接打开某张图片之类的导航原样放行

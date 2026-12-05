@@ -2,18 +2,38 @@
 
 # 紫析
 
-**紫微斗数 · 八字 · 星座 三盘合一工作台**
+**ZiXi · 个人生活智能体 · Personal Life Intelligence Agent**
 
-确定性排盘 · 真太阳时 · 可溯源知识 · 合盘分析 · 多模型 AI 解读
+Know Yourself. Live Better. · 认识自己,活得更好
+
+探索(紫微斗数 · 八字 · 星座)· 滋养(营养引擎与餐食规划)· 成长(每日简报、回想与提醒)
 
 医哲未来人工智能研究院（IMPF-AI）参考实现
 
-[在线体验](https://psknlr.github.io/ziweidoushu/) · [Android APK](../../releases/tag/apk-latest) · [iOS IPA](../../releases/tag/ipa-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [PWA 安装与离线](docs/pwa.md) · [Android 构建](docs/android.md) · [iOS 构建与安装](docs/ios.md)
+[在线体验](https://psknlr.github.io/ziweidoushu/) · [0.5 版本说明](docs/zixi-product.md) · [营养引擎](docs/nutrition.md) · [部署到 zixi.impf.ai](docs/deploy-zixi.md) · [Android APK](../../releases/tag/apk-latest) · [iOS IPA](../../releases/tag/ipa-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [PWA 安装与离线](docs/pwa.md) · [Android 构建](docs/android.md) · [iOS 构建与安装](docs/ios.md)
 
 </div>
 
 > [!IMPORTANT]
 > 本项目用于传统文化数字化研究、算法验证与软件工程实践。命理解读具有不确定性，仅供文化研究和自我认知参考，不构成医疗、投资、法律、婚姻或其他重大决策建议。
+>
+> 「滋养」部分提供面向适合成年人的一般性饮食与营养信息，**未经临床审核，不是医疗器械，也不构成医疗或营养治疗建议**；孕期与哺乳期、未成年人及需要医疗团队管理的疾病，应用不给出个人化目标。
+
+## 0.5:从命理工作台到 ZiXi
+
+0.5 版把应用扩展为三个领域,并始终遵守一条硬性原则:**文化与命理解读绝不决定医学、生理、热量或食疗方面的任何结论**(由代码与测试保证,见 [版本说明](docs/zixi-product.md))。
+
+| 领域 | 内容 |
+|---|---|
+| **探索 Discover** | 原有的紫微斗数、八字、星座排盘与解读 |
+| **滋养 Nourish** | 新增:确定性营养引擎 `@ziwei/nutrition`(版本化指南登记表、新加坡 / 美国 / 中国大陆三个国家包、能量区间与目标、食物库、过敏原与饮食要求的硬约束、餐食规划、饮食记录、新加坡小贩点餐与 Nutri-Grade 估算、清真三态信息、二十四节气与食养传统) |
+| **成长 Evolve** | 新增:每日简报、回想提示、由用户掌控的提醒、按领域授权的本地记忆 |
+
+- **五个标签页**:对话、今日、滋养、探索、我;界面支持 English / 简体中文(命盘盘面与命盘解读仍为中文)。
+- **账户与模型**:部署在 `zixi.impf.ai` 时可用 TaoChronos 账户登录并使用其模型服务;其他环境(GitHub Pages、Android / iOS App、自托管)仍使用自己配置的模型接口。
+- **数据留在本机**:营养档案、饮食记录、记忆与命盘都保存在浏览器;服务器不保存任何个人数据。
+- **如实标注**:未经核实的指南数值不会启用并显示为"缺口";借用其他地区的数值会标明;菜品营养均为按标准做法的估算;食物成分只取自 USDA SR Legacy(公有领域),缺失值显示为"未知"而非 0。
+- **尚未实现**:订阅与付费、拍照识别、条码、可穿戴设备、马来语 / 泰米尔语 / 西班牙语界面等,详见 [版本说明](docs/zixi-product.md)。
 
 ## 项目简介
 
@@ -111,15 +131,21 @@ ziweidoushu-main/
 ├── packages/
 │   ├── core/                   # 排盘内核、真太阳时、分析器、导出
 │   ├── knowledge/              # 知识库、检索、技法、Prompt、审核台账
+│   ├── nutrition/              # 营养引擎:指南登记表、国家包、食物库、安全校验、餐食规划
 │   └── gateway/                # 多模型 AI 网关、SSE、缓存、静态托管
+├── cloud/
+│   └── zixi/                   # Cloudflare Worker:托管 zixi.impf.ai 并转发 TaoChronos 登录
 ├── docs/
+│   ├── zixi-product.md         # 0.5 版本说明:做了什么、没做什么
+│   ├── nutrition.md            # 营养引擎
+│   ├── deploy-zixi.md          # 部署到 zixi.impf.ai 的操作清单
 │   ├── ziwei-app-design-framework.md
 │   ├── pwa.md
 │   ├── android.md
 │   └── ios.md
 ├── examples/                   # 端到端演示
-├── scripts/                    # 黄金命例与知识审核脚本
-├── .github/workflows/          # CI、Pages、Android APK 与 iOS IPA 构建
+├── scripts/                    # 黄金命例、知识审核与食物库生成脚本
+├── .github/workflows/          # CI、Pages、zixi.impf.ai、Android APK 与 iOS IPA 构建
 ├── Dockerfile
 ├── docker-compose.yml
 └── package.json
@@ -137,7 +163,8 @@ ziweidoushu-main/
 | 数据校验 | Zod 3 |
 | 服务端 | Node.js 原生 HTTP、SSE |
 | 测试 | Vitest 3 |
-| 部署 | Docker、Docker Compose、GitHub Pages、GitHub Actions |
+| 营养数据 | USDA FoodData Central SR Legacy(CC0)、各国官方膳食指南与参考摄入量(逐条标注来源) |
+| 部署 | Docker、Docker Compose、GitHub Pages、Cloudflare Workers(zixi.impf.ai)、GitHub Actions |
 
 ## 当前质量状态
 
@@ -146,7 +173,7 @@ ziweidoushu-main/
 | 检查项 | 结果 |
 |---|---:|
 | TypeScript 类型检查 | 通过 |
-| 自动化测试 | **35 个测试文件，344 项测试全部通过** |
+| 自动化测试 | **48 个测试文件，650 项测试全部通过** |
 | Web 生产构建 | 通过 |
 | 黄金命例回归 | 55 项 |
 | 城市经纬度记录 | 3339 条 |
@@ -154,9 +181,12 @@ ziweidoushu-main/
 | 知识条目 | 433 条 |
 | 知识审核状态 | 426 draft / 5 reviewed / 2 verified |
 | 解读技法 | 20 类 |
+| 营养规则登记 | 287 条(282 条生效,5 条因缺值/待核实而未启用) |
+| 食物 / 菜谱 | 212 种 / 92 道 |
+| ZiXiBench(营养引擎) | 过敏原、饮食约束、能量区间、可追溯性均为 0 违规 |
 
 > [!NOTE]
-> 当前 Web 主 JavaScript 产物约 1.88 MB（gzip 约 614 KB），Vite 会提示大包警告。后续可通过动态导入、知识库分块和手动拆包降低首屏体积。安装为 PWA 后这些文件只在版本更新时重新下载。
+> 当前 Web 主 JavaScript 产物约 2.60 MB（gzip 约 807 KB，其中包含营养引擎与 212 种食物、92 道菜谱的数据），Vite 会提示大包警告。后续可通过动态导入、知识库分块和手动拆包降低首屏体积。安装为 PWA 后这些文件只在版本更新时重新下载。
 
 ## 快速开始
 
@@ -351,6 +381,8 @@ packages/knowledge/review/ledger.json
 ## 隐私与安全说明
 
 - 本地档案、每日使用次数及直连模型配置保存在浏览器或 App 的 `localStorage` 中。
+- 营养档案、饮食记录、餐食计划、记忆与提醒同样只保存在本机,并包含在用户自己导出的备份文件里;记忆按领域授权,关闭某个领域即删除其中内容,命理类与健康类记忆互不流通。
+- 在 `zixi.impf.ai` 使用 TaoChronos 账户时:登录请求经本站 Worker 转发给 TaoChronos 账户服务;模型调用只发送本次对话的消息,紫析不调用 TaoChronos 的日志、反馈或活动接口,也不会把营养或健康数据写入 TaoChronos 的研究数据库。中继服务自身的留存策略以 TaoChronos 为准。
 - 网关模式下，模型 API Key 保存在服务端环境变量中。
 - **请求 AI 解读时会发送结构化命盘数据**；当前结构包含归一化阳历日期、时辰索引、性别、流派配置、宫位与星曜等信息。部署者应在隐私政策中明确说明数据字段、处理目的、模型供应商和保存期限。
 - 直连模式会从用户设备直接请求第三方模型接口，API Key 存储于本机；公共或共享设备不建议使用。
@@ -359,6 +391,7 @@ packages/knowledge/review/ledger.json
 
 ## 已知边界
 
+0. 营养引擎的指南数值只做过"对照官方来源核对",**没有任何临床或营养专业人员审核**;食物库是 212 种食物、92 道菜的种子数据,菜品为估算值;过敏原信息描述的是常见配料,无法覆盖具体品牌或摊位,也无法排除交叉接触。详见 [营养引擎说明](docs/nutrition.md)。
 1. 当前 376 条知识中有 369 条仍为 `draft`，数量不等于完成专家审核；正式产品应继续开展逐条校勘、流派标注与交叉验证。
 2. 生成式 AI 只负责解释结构化结果，不能替代确定性排盘，也不能保证判断正确。
 3. 当前前端主包较大，知识库与核心模块尚未按需加载。

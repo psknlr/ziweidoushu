@@ -16,7 +16,8 @@
     "types": ["node"],
     "paths": {
       "@ziwei/core": ["./packages/core/src/index.ts"],
-      "@ziwei/knowledge": ["./packages/knowledge/src/index.ts"]
+      "@ziwei/knowledge": ["./packages/knowledge/src/index.ts"],
+      "@ziwei/nutrition": ["./packages/nutrition/src/index.ts"]
     }
   },
   "include": [
@@ -26,6 +27,8 @@
     "scripts/**/*.ts",
     "apps/*/src/**/*.ts",
     "apps/*/src/**/*.tsx",
-    "apps/*/test/**/*.ts"
+    "apps/*/test/**/*.ts",
+    "cloud/*/src/**/*.ts",
+    "cloud/*/test/**/*.ts"
   ]
 }

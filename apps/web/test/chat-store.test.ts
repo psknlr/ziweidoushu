@@ -135,6 +135,24 @@ describe('historyFor / 标题 / Markdown', () => {
     expect(md).toContain('> [运限上下文]流年丙午');
     expect(md.endsWith('不构成医疗/投资/重大决策建议。')).toBe(true);
   });
+
+  test('a general ZiXi conversation exports without a chart line, in the interface language', () => {
+    const general = { ...newConversation('zixi:core', 'ZiXi', new Date('2026-12-05T02:00:00Z')), title: 'Lunch ideas', turns: [
+      { role: 'user' as const, content: 'What should I have for lunch?', at: at('2026-12-05T02:00:00Z') },
+      { role: 'assistant' as const, content: 'Yong tau foo soup, less sauce.', label: 'TaoChronos · Tao-R1', reasoning: 'checking sodium', at: at('2026-12-05T02:00:05Z') },
+    ] };
+    const en = conversationToMarkdown(general, 'en');
+    expect(en).toContain('# Lunch ideas');
+    expect(en).not.toMatch(/命盘|hash zixi:core/);
+    expect(en).toContain('**You**:');
+    expect(en).toContain('**ZiXi (TaoChronos · Tao-R1)**:');
+    expect(en).toContain('<details><summary>Reasoning</summary>');
+    expect(en.endsWith('Not medical advice, and not a basis for medical, legal, financial or other major decisions.')).toBe(true);
+    const zh = conversationToMarkdown(general);
+    expect(zh).not.toMatch(/命盘:/);
+    expect(zh).toContain('**问**:');
+    expect(zh.endsWith('不构成医疗建议,也不作为医疗、法律、财务或其他重大决定的依据。')).toBe(true);
+  });
 });
 
 describe('时间展示按设备本地时区', () => {

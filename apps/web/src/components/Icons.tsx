@@ -165,3 +165,43 @@ export const IconOffline = (p: IconProps) => (
     <path d="M4.5 4.5l15 15" />
   </Svg>
 );
+
+/** 今日:日晷 */
+export const IconToday = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" />
+  </Svg>
+);
+
+/** 滋养:一片叶 */
+export const IconNourish = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 19c0-8 5-13.5 14-14 .5 9-5 14-13 14" />
+    <path d="M5 19c2.5-4.5 5.5-7.5 9.5-9.5" />
+  </Svg>
+);
+
+/** 探索:罗盘 */
+export const IconDiscover = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M15.2 8.8l-1.7 4.7-4.7 1.7 1.7-4.7z" />
+  </Svg>
+);
+
+/** 我:人像 */
+export const IconYou = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="8.5" r="3.6" />
+    <path d="M4.8 20c.9-3.6 3.7-5.6 7.2-5.6s6.3 2 7.2 5.6" />
+  </Svg>
+);
+
+/** 对话:气泡 */
+export const IconChat = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.6V16A2.5 2.5 0 0 1 4 13.5z" />
+    <path d="M8.5 9.2h7M8.5 12h4.5" />
+  </Svg>
+);

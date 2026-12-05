@@ -1,6 +1,6 @@
 /**
  * 推理型模型输出分流(前端版,与网关 reasoning.ts 同一算法):
- * delta.reasoning_content / delta.reasoning 字段 → 思考;正文内 <think>…</think> → 思考。
+ * delta.reasoning_content / delta.reasoning / delta.reasoning_details 字段 → 思考;正文内 <think>…</think> → 思考。
  */
 export interface StreamDelta {
   text?: string;
@@ -50,12 +50,16 @@ function partialSuffix(buffer: string, tag: string): number {
 
 export function deltasFromJson(data: string, splitter: ThinkTagSplitter): StreamDelta[] {
   const parsed = JSON.parse(data) as {
-    choices?: { delta?: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null } }[];
+    choices?: { delta?: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null; reasoning_details?: unknown } }[];
   };
   const d = parsed.choices?.[0]?.delta;
   if (!d) return [];
   const out: StreamDelta[] = [];
-  const reasoning = d.reasoning_content ?? d.reasoning;
+  let reasoning = d.reasoning_content ?? d.reasoning;
+  // 部分端点(如 TaoChronos 中转)把思考放在 reasoning_details: [{ text }] 里
+  if (!reasoning && Array.isArray(d.reasoning_details)) {
+    reasoning = d.reasoning_details.map((item) => (item && typeof item === 'object' && typeof (item as { text?: unknown }).text === 'string' ? (item as { text: string }).text : '')).join('');
+  }
   if (reasoning) out.push({ reasoning });
   if (d.content) out.push(...splitter.push(d.content));
   return out;

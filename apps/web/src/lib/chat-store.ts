@@ -156,27 +156,40 @@ export function historyFor(conv: Conversation, label: string): { role: 'user' | 
   return out;
 }
 
-export function conversationToMarkdown(conv: Conversation): string {
+/** Conversations of the general ZiXi chat (not tied to a chart) carry a key of this form instead of a chart hash. */
+export const isZixiConversation = (conv: Pick<Conversation, 'chartHash'>): boolean => conv.chartHash.startsWith('zixi:');
+
+export function conversationToMarkdown(conv: Conversation, lang: 'en' | 'zh' = 'zh'): string {
+  const general = isZixiConversation(conv);
+  const en = general && lang === 'en';
   const lines = [
-    `# ${conv.title || '紫微斗数对话'}`,
+    `# ${conv.title || (general ? (en ? 'ZiXi conversation' : '紫析对话') : '紫微斗数对话')}`,
     '',
-    `- 命盘:${conv.chartLabel}(hash ${conv.chartHash})`,
-    `- 时间:${formatFull(conv.createdAt)} ~ ${formatFull(conv.updatedAt)}`,
-    `- 出品:${APP_NAME} · ${APP_PUBLISHER}`,
+    // a general conversation has no chart, so there is nothing to name here
+    ...(general ? [] : [`- 命盘:${conv.chartLabel}(hash ${conv.chartHash})`]),
+    en ? `- Time: ${formatFull(conv.createdAt)} ~ ${formatFull(conv.updatedAt)}` : `- 时间:${formatFull(conv.createdAt)} ~ ${formatFull(conv.updatedAt)}`,
+    en ? `- From: ZiXi (${APP_NAME}) · ${APP_PUBLISHER}` : `- 出品:${APP_NAME} · ${APP_PUBLISHER}`,
     '',
   ];
   if (conv.members?.length) lines.splice(3, 0, `- 参与人物:${conv.members.map((m) => m.name).join('、')}`);
   for (const t of conv.turns) {
-    const who = t.role === 'user' ? '**问**' : `**答${t.label ? `(${t.label})` : ''}**`;
-    lines.push(`${who}:`, '');
+    const who = t.role === 'user' ? (en ? '**You**' : '**问**') : en ? `**ZiXi${t.label ? ` (${t.label})` : ''}**` : `**答${t.label ? `(${t.label})` : ''}**`;
+    lines.push(`${who}${en ? ':' : ':'}`, '');
     if (t.role === 'assistant' && t.reasoning?.trim()) {
-      lines.push('<details><summary>思考过程</summary>', '', t.reasoning.trim(), '', '</details>', '');
+      lines.push(`<details><summary>${en ? 'Reasoning' : '思考过程'}</summary>`, '', t.reasoning.trim(), '', '</details>', '');
     }
     lines.push(t.content.trim(), '');
-    if (t.role === 'assistant' && (t.interrupted || t.stopped || t.pending)) lines.push('> (本回答未生成完整)', '');
+    if (t.role === 'assistant' && (t.interrupted || t.stopped || t.pending)) lines.push(en ? '> (This answer was not completed)' : '> (本回答未生成完整)', '');
     if (t.role === 'user' && t.context) lines.push('> ' + t.context.split('\n').join('\n> '), '');
   }
-  lines.push('---', '命理内容仅供文化研究与自我认知参考,不构成医疗/投资/重大决策建议。');
+  lines.push(
+    '---',
+    general
+      ? en
+        ? 'General information for suitable adults. Not medical advice, and not a basis for medical, legal, financial or other major decisions.'
+        : '面向适合的成年人的一般性信息,不构成医疗建议,也不作为医疗、法律、财务或其他重大决定的依据。'
+      : '命理内容仅供文化研究与自我认知参考,不构成医疗/投资/重大决策建议。',
+  );
   return lines.join('\n');
 }
 

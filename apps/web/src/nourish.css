@@ -1,0 +1,373 @@
+/* ============================================================
+   Nourish (classes prefixed nz-). Builds on styles.css tokens.
+   Jade marks nutrition, gold marks cultural content; an ordinary
+   day never shows red: red is kept for a broken hard requirement.
+   ============================================================ */
+
+.nz-root {
+  --nz-jade: #6fd9b8;
+  --nz-jade-soft: rgba(111, 217, 184, 0.1);
+  --nz-jade-line: rgba(111, 217, 184, 0.38);
+  --nz-gold-soft: rgba(212, 185, 130, 0.07);
+  --nz-gold-line: rgba(212, 185, 130, 0.42);
+  --nz-violet-soft: rgba(142, 145, 245, 0.09);
+  --nz-violet-line: rgba(142, 145, 245, 0.42);
+  min-width: 0;
+}
+.nz-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.nz-root h3 { font-size: 13.5px; font-weight: 700; color: var(--text); margin: 0 0 8px; letter-spacing: 0.3px; }
+.nz-root h4 { font-size: 12.5px; font-weight: 700; color: var(--text-dim); margin: 12px 0 6px; letter-spacing: 0.3px; }
+.nz-root .panel > :last-child { margin-bottom: 0; }
+.nz-root .settings-text { line-height: 1.7; }
+.nz-root .field-note { font-size: 12px; line-height: 1.65; }
+.nz-root ul, .nz-root ol { margin: 0; padding: 0; list-style: none; }
+.nz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ------------------------------------------------------------ section tabs */
+.nz-nav { align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.nz-nav::-webkit-scrollbar { display: none; }
+.nz-nav .seg-btn { flex: 0 0 auto; }
+@media (max-width: 520px) {
+  .nz-root > .nz-nav { align-self: stretch; }
+  .nz-root > .nz-nav .seg-btn { flex: 1 0 auto; padding: 7px 10px; letter-spacing: 0.3px; font-size: 13px; }
+}
+
+/* ------------------------------------------------------------ heads, tags, text */
+.nz-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+.nz-head h2, .nz-head h3 { margin: 0; flex: 1 1 auto; min-width: 0; }
+.nz-head .seg { align-self: center; }
+.nz-tag {
+  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11px; line-height: 1.5;
+  border: 1px solid var(--border-strong); color: var(--text-dim); background: rgba(10, 11, 24, 0.4); white-space: nowrap; font-weight: 500; letter-spacing: 0.2px;
+}
+.nz-tag.mode.standard { color: var(--nz-jade); border-color: var(--nz-jade-line); background: var(--nz-jade-soft); }
+.nz-tag.mode.non_restrictive, .nz-tag.mode.general_guidance, .nz-tag.mode.number-free { color: #c9cbfb; border-color: var(--nz-violet-line); background: var(--nz-violet-soft); }
+.nz-tag.ok { color: var(--nz-jade); border-color: var(--nz-jade-line); }
+.nz-tag.ask { color: var(--gold-bright); border-color: var(--nz-gold-line); }
+.nz-tag.no { color: #f5a3a3; border-color: rgba(248, 113, 113, 0.45); }
+.nz-tag.fallback { color: var(--gold-bright); border-color: var(--nz-gold-line); background: var(--nz-gold-soft); white-space: normal; }
+.nz-tag.kind.medicinal { color: var(--gold-bright); border-color: var(--nz-gold-line); border-style: dashed; }
+.nz-tag.data.in_use { color: var(--nz-jade); border-color: var(--nz-jade-line); }
+.nz-lead { font-family: var(--font-display); font-size: 17px; color: var(--gold-bright); margin: 0 0 14px; line-height: 1.5; }
+.nz-empty { color: var(--text-dim); font-size: 13px; line-height: 1.7; margin: 14px 0 0; padding: 14px; border: 1px dashed var(--border); border-radius: var(--radius-m); text-align: center; }
+.nz-busy:empty { display: none; }
+.nz-busy { margin-top: 10px !important; }
+.nz-link { color: var(--violet); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.nz-link:hover { color: var(--gold-bright); }
+.nz-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.nz-block h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.nz-statements { display: grid; gap: 8px; }
+.nz-statements li { position: relative; padding-left: 14px; font-size: 13px; line-height: 1.7; color: var(--text); }
+.nz-statements li::before { content: ''; position: absolute; left: 0; top: 0.75em; width: 5px; height: 5px; border-radius: 50%; background: var(--border-strong); }
+.nz-points { display: grid; gap: 10px; margin: 0 0 18px !important; }
+.nz-points li { position: relative; padding-left: 18px; font-size: 13.5px; line-height: 1.7; }
+.nz-points li::before { content: ''; position: absolute; left: 2px; top: 0.7em; width: 7px; height: 7px; border-radius: 50%; background: var(--nz-jade); opacity: 0.75; }
+.nz-missing { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px !important; }
+.nz-missing li { font-size: 13px; }
+.nz-missing li:not(:has(button)) { padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--text-dim); }
+
+/* ------------------------------------------------------------ notices */
+.nz-notices { display: grid; gap: 8px; margin: 0 0 12px; }
+.nz-notice {
+  border: 1px solid var(--nz-violet-line); border-left-width: 3px; border-radius: var(--radius-m);
+  background: var(--nz-violet-soft); padding: 10px 12px; font-size: 13px; line-height: 1.7; color: var(--text);
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin: 0 0 12px;
+}
+.nz-notices .nz-notice { margin: 0; }
+.nz-notice p { margin: 0; }
+.nz-notice ul { display: grid; gap: 4px; padding-left: 16px; list-style: disc; }
+.nz-notice.caution, .nz-notice.block { border-color: var(--nz-gold-line); background: var(--nz-gold-soft); }
+.nz-notice.block { border-left-color: var(--gold-bright); }
+.nz-notice.violation { border-color: rgba(248, 113, 113, 0.5); background: rgba(248, 113, 113, 0.07); }
+.nz-notice .btn-row { width: 100%; }
+
+/* ------------------------------------------------------------ form pieces */
+.nz-question { display: flex; flex-direction: column; gap: 14px; }
+.nz-question-actions { margin-top: 2px; }
+.nz-why { font-size: 12.5px; line-height: 1.7; color: var(--text-dim); margin: 0; padding: 10px 12px; border-radius: var(--radius-m); background: rgba(10, 11, 24, 0.4); border: 1px solid var(--border); }
+.nz-why b { color: var(--gold); font-weight: 600; }
+.nz-field { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.nz-field legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.5; }
+.nz-label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-dim); line-height: 1.6; min-width: 0; }
+.nz-label input, .nz-label select { width: 100%; }
+.nz-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 14px; align-items: end; }
+.nz-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.nz-chips .chip-btn small { opacity: 0.75; font-size: 0.9em; }
+.nz-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.nz-choice.stacked { flex-direction: column; flex-wrap: nowrap; }
+.nz-option {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; cursor: pointer;
+  min-height: 40px; padding: 8px 14px; border-radius: var(--radius-m); border: 1px solid var(--border);
+  background: rgba(10, 11, 24, 0.45); color: var(--text-dim); font-size: 13px; line-height: 1.4;
+  transition: border-color 0.15s, background 0.15s, color 0.15s; justify-content: center; flex: 1 1 auto;
+}
+.nz-choice.stacked .nz-option { flex: 0 0 auto; width: 100%; }
+.nz-option:hover { border-color: var(--border-strong); color: var(--text); }
+.nz-option.on { border-color: var(--gold); background: var(--nz-gold-soft); color: var(--gold-bright); }
+.nz-option-label { font-weight: 600; }
+.nz-option-hint { font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
+.nz-option.on .nz-option-hint { color: var(--text-dim); }
+.nz-check { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.6; color: var(--text); cursor: pointer; padding: 6px 0; min-height: 32px; }
+.nz-check input { margin-top: 3px; }
+.nz-check.disabled { opacity: 0.6; cursor: default; }
+.nz-check small { display: block; font-size: 11.5px; color: var(--text-faint); line-height: 1.6; }
+.nz-switch {
+  display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px 6px 8px; cursor: pointer;
+  border: 1px solid var(--border-strong); border-radius: 999px; background: rgba(10, 11, 24, 0.5); color: var(--text); font-size: 13.5px; font-weight: 600;
+}
+.nz-switch-track { position: relative; width: 42px; height: 24px; border-radius: 999px; background: var(--border-strong); transition: background 0.18s; flex: 0 0 auto; }
+.nz-switch-thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: transform 0.18s; }
+.nz-switch.on { border-color: var(--nz-gold-line); }
+.nz-switch.on .nz-switch-track { background: var(--gold); }
+.nz-switch.on .nz-switch-thumb { transform: translateX(18px); background: var(--ink-0); }
+
+/* disclosures */
+.nz-details { border-top: 1px solid var(--border); }
+.nz-details > summary {
+  display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; padding: 10px 0; min-height: 40px;
+  font-size: 13px; font-weight: 600; color: var(--text-dim); border-radius: 6px;
+}
+.nz-details > summary::-webkit-details-marker { display: none; }
+.nz-details > summary::after { content: ''; margin-left: auto; flex: 0 0 auto; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg); transition: transform 0.15s; margin-right: 4px; }
+.nz-details[open] > summary::after { transform: rotate(-135deg); }
+.nz-details > summary:hover, .nz-details[open] > summary { color: var(--text); }
+.nz-details-body { padding: 2px 0 14px; }
+.panel > .nz-details:last-child { margin-bottom: -6px; }
+
+/* ------------------------------------------------------------ welcome and setup */
+.nz-welcome { max-width: 640px; }
+.nz-welcome .nz-field { margin-bottom: 16px; }
+.nz-welcome .btn + .field-note { margin-top: 12px; }
+.nz-setup { max-width: 720px; }
+.nz-setup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.nz-step { font-size: 11.5px; letter-spacing: 0.6px; color: var(--nz-jade); text-transform: uppercase; font-weight: 600; }
+
+/* ------------------------------------------------------------ plan */
+.nz-plan-grid { display: grid; gap: 16px; min-width: 0; }
+.nz-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@media (min-width: 921px) {
+  .nz-plan-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
+}
+.nz-meals { display: grid; gap: 12px; margin-bottom: 12px !important; }
+.nz-meal { border: 1px solid var(--border); border-radius: var(--radius-l); padding: 12px 14px 10px; background: rgba(10, 11, 24, 0.35); min-width: 0; }
+.nz-meal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.nz-slot { font-size: 11.5px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--nz-jade); }
+.nz-meal h3 { font-family: var(--font-display); font-size: 16px; line-height: 1.4; margin: 0 0 6px; color: var(--text); }
+.nz-meal-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 8px; font-size: 12.5px; color: var(--text-dim); line-height: 1.7; }
+.nz-meal-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.nz-meal .nz-details { border-top: 0; }
+.nz-meal .nz-details > summary { padding: 4px 0; font-weight: 500; font-size: 12.5px; }
+.nz-ingredients { display: grid; gap: 2px; }
+.nz-ingredients li { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--text-dim); padding: 3px 0; border-bottom: 1px dotted rgba(69, 72, 119, 0.5); }
+.nz-ingredients li span:last-child { color: var(--text-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nz-swap { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-m); border: 1px solid var(--nz-gold-line); background: var(--nz-gold-soft); }
+.nz-alts { display: grid; gap: 8px; }
+.nz-alts li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nz-alts li > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.nz-alts b { font-size: 13px; font-weight: 600; line-height: 1.45; }
+.nz-alts small { font-size: 11.5px; color: var(--text-faint); }
+.nz-alts .chip-btn { flex: 0 0 auto; }
+.nz-infeasible { margin-top: 14px; padding: 14px; border-radius: var(--radius-l); border: 1px solid var(--nz-gold-line); background: var(--nz-gold-soft); }
+.nz-infeasible .nz-notice { background: rgba(10, 11, 24, 0.35); }
+.nz-infeasible .nz-chips { margin-bottom: 12px; }
+.nz-infeasible .chip-btn { white-space: normal; text-align: left; height: auto; line-height: 1.4; }
+.nz-qa { margin: 0; display: grid; gap: 12px; }
+.nz-qa dt { font-size: 12.5px; font-weight: 700; color: var(--gold); margin-bottom: 3px; }
+.nz-qa dd { margin: 0; font-size: 13px; line-height: 1.7; color: var(--text); }
+.nz-week { display: grid; gap: 6px; }
+.nz-day {
+  width: 100%; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: baseline; text-align: left; cursor: pointer;
+  min-height: 44px; padding: 9px 12px; border-radius: var(--radius-m); border: 1px solid var(--border); background: rgba(10, 11, 24, 0.35); color: var(--text-dim); font-size: 13px; line-height: 1.5;
+}
+.nz-day:hover { border-color: var(--border-strong); color: var(--text); }
+.nz-day.on { border-color: var(--gold); background: var(--nz-gold-soft); }
+.nz-day-date { font-weight: 700; color: var(--text); white-space: nowrap; }
+.nz-day-dishes { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ------------------------------------------------------------ nutrient rows, bars, score */
+.nz-rows, .nz-score { display: grid; gap: 12px; }
+@media (min-width: 921px) { .nz-panel > .panel > .nz-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 28px; } }
+.nz-row { min-width: 0; }
+.nz-row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; }
+.nz-row-label { font-size: 13px; font-weight: 600; color: var(--text); }
+.nz-row-value { font-size: 12.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; text-align: right; margin-left: auto; }
+.nz-row-value b { color: var(--text); font-size: 13.5px; }
+.nz-row-ref { color: var(--text-faint); }
+.nz-row-atleast { color: var(--gold-bright); }
+.nz-bar { position: relative; height: 6px; margin: 6px 0 5px; border-radius: 999px; background: rgba(69, 72, 119, 0.45); overflow: hidden; }
+.nz-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--violet); opacity: 0.85; }
+.nz-bar-band { position: absolute; top: 0; bottom: 0; background: rgba(111, 217, 184, 0.28); }
+.nz-bar-mark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0.85; }
+.nz-row.within .nz-bar-fill { background: var(--nz-jade); }
+.nz-row.above .nz-bar-fill { background: var(--gold); }
+.nz-row.unknown .nz-bar-fill { background: var(--text-faint); }
+.nz-row-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11.5px; color: var(--text-faint); line-height: 1.6; align-items: center; }
+.nz-row.within .nz-row-status { color: var(--nz-jade); }
+.nz-row.above .nz-row-status { color: var(--gold-bright); }
+.nz-row-coverage { margin: 3px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--text-faint); }
+.nz-score-total { padding-top: 10px; border-top: 1px solid var(--border); }
+.nz-score .nz-bar-fill { background: var(--nz-jade); }
+
+/* ------------------------------------------------------------ sources and targets */
+.nz-sources ul, .nz-sources-list { display: grid; gap: 12px; }
+.nz-sources-list { margin-bottom: 16px !important; }
+.nz-source-title { margin: 0 0 3px; font-size: 13px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+.nz-source-meta { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--text-faint); overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.nz-profile { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.nz-item { padding: 12px 0; border-top: 1px solid var(--border); min-width: 0; }
+.nz-item:first-of-type { border-top: 0; padding-top: 0; }
+.nz-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.nz-item-head > div { min-width: 0; }
+.nz-item h3 { margin: 0 0 3px; }
+.nz-item-summary { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-dim); overflow-wrap: anywhere; }
+.nz-item .nz-question { margin-top: 12px; }
+.nz-item .chip-btn { flex: 0 0 auto; }
+.nz-dimension { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
+.nz-mode { font-size: 13px; line-height: 1.7; margin: 0 0 12px; }
+.nz-targets { display: grid; gap: 14px; margin-bottom: 14px !important; }
+.nz-target { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.nz-target .nz-row-value b { font-size: 15px; color: var(--gold-bright); }
+.nz-basis { margin: 4px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--text-dim); }
+.nz-target .field-note { margin: 6px 0 0; }
+.nz-target .nz-details { border-top: 0; margin-top: 4px; }
+.nz-methods { display: grid; gap: 10px; margin-bottom: 10px !important; }
+.nz-methods li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font-size: 12.5px; color: var(--text); }
+.nz-methods small { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-faint); line-height: 1.55; overflow-wrap: anywhere; }
+.nz-refs { display: grid; gap: 10px; }
+@media (min-width: 720px) { .nz-refs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; } }
+.nz-refs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; align-items: baseline; }
+.nz-refs small { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-faint); line-height: 1.6; }
+.nz-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+.nz-table th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--text-faint); padding: 4px 8px 6px 0; border-bottom: 1px solid var(--border); }
+.nz-table td { padding: 4px 8px 4px 0; border-bottom: 1px solid rgba(43, 45, 85, 0.6); color: var(--text); font-variant-numeric: tabular-nums; }
+.nz-table td:last-child, .nz-table th:last-child { width: 44px; padding-right: 0; text-align: right; }
+.nz-weight-form .btn { align-self: end; }
+
+/* ------------------------------------------------------------ log */
+.nz-datebar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.nz-datebar .icon-btn { border: 1px solid var(--border); font-size: 20px; line-height: 1; }
+.nz-date { min-width: 128px; text-align: center; font-weight: 700; font-size: 14px; color: var(--text); }
+.nz-results { margin-top: 12px; padding: 12px; border-radius: var(--radius-m); border: 1px solid var(--border); background: rgba(10, 11, 24, 0.35); }
+.nz-results h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-faint); margin: 0 0 8px; }
+.nz-results .nz-chips + h3 { margin-top: 12px; }
+.nz-results .chip-btn { white-space: normal; text-align: left; line-height: 1.35; }
+.nz-add { margin-top: 12px; padding: 14px; border-radius: var(--radius-l); border: 1px solid var(--nz-jade-line); background: var(--nz-jade-soft); display: flex; flex-direction: column; gap: 12px; }
+.nz-add .nz-head, .nz-add .nz-meal-facts, .nz-add .field-note { margin: 0; }
+.nz-add .chip-btn { white-space: normal; text-align: left; line-height: 1.35; }
+.nz-entries { margin-top: 16px; display: grid; gap: 14px; }
+.nz-entry-group h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--nz-jade); margin: 0 0 4px; }
+.nz-entry { padding: 6px 0; border-bottom: 1px solid rgba(43, 45, 85, 0.6); }
+.nz-entry-main { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nz-entry-main > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.nz-entry b { font-size: 13.5px; font-weight: 600; line-height: 1.45; }
+.nz-entry small { font-size: 12px; color: var(--text-dim); line-height: 1.55; }
+.nz-entry .nz-details { border-top: 0; }
+.nz-entry .nz-details > summary { padding: 2px 0; font-size: 12px; font-weight: 500; min-height: 32px; }
+.nz-entries + .nz-check { margin-top: 10px; }
+
+/* ------------------------------------------------------------ hawker */
+.nz-dishes { display: grid; gap: 0; }
+@media (min-width: 921px) { .nz-dishes { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; } }
+.nz-dish .nz-details > summary { align-items: center; padding: 9px 0; }
+.nz-dish .nz-details > summary::after { margin-left: 4px; }
+.nz-dish-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.nz-dish-name b { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.45; }
+.nz-dish-name small { font-size: 12px; font-weight: 400; color: var(--text-faint); line-height: 1.5; }
+.nz-dish.excluded .nz-dish-name b { color: var(--text-dim); }
+.nz-dish-other { margin: 0 0 6px; font-size: 12.5px; color: var(--text-dim); }
+.nz-dish .nz-tag { flex: 0 0 auto; }
+.nz-compat { display: grid; gap: 8px; margin-bottom: 10px; }
+.nz-compat .nz-notice { margin: 0; }
+.nz-compat-ok { margin: 0; font-size: 12.5px; color: var(--nz-jade); line-height: 1.6; }
+.nz-halal { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--text-dim); }
+.nz-halal b { color: var(--gold-bright); font-weight: 600; }
+.nz-halal.not_compatible b { color: #f5a3a3; }
+.nz-tips { display: grid; gap: 8px; margin-bottom: 12px !important; }
+.nz-tips li { font-size: 13px; line-height: 1.6; color: var(--text-dim); }
+.nz-tips b { color: var(--text); font-weight: 600; }
+.nz-order { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.nz-order:empty { display: none; }
+.nz-order > * { margin: 0 !important; }
+.nz-order .nz-compat, .nz-order .nz-grade { width: 100%; }
+.nz-order-meaning { font-family: var(--font-display); font-size: 17px; line-height: 1.5; color: var(--gold-bright); }
+.nz-grade { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: var(--radius-m); border: 1px solid var(--border); background: rgba(10, 11, 24, 0.35); margin-bottom: 10px; }
+.nz-grade.compact { padding: 8px 10px; }
+.nz-grade p { margin: 0 0 3px; }
+.nz-grade > div { min-width: 0; }
+.nz-grade-letter {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 22px; font-weight: 800; color: var(--ink-0); background: var(--text-dim); border: 2px dashed rgba(10, 11, 24, 0.55);
+}
+.nz-grade.compact .nz-grade-letter { width: 34px; height: 34px; font-size: 17px; border-radius: 9px; }
+.nz-grade-letter.gA { background: #79d39a; }
+.nz-grade-letter.gB { background: #b9d77c; }
+.nz-grade-letter.gC { background: #e9c46a; }
+.nz-grade-letter.gD { background: #e59a6a; }
+.nz-grade-title { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.5; }
+.nz-grade-figures { font-size: 12.5px; color: var(--text-dim); line-height: 1.6; }
+.nz-grade .field-note { margin: 0; }
+
+/* ------------------------------------------------------------ food wellness: two layers that never blend */
+.nz-layer-tag { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase; }
+.nz-layer.science { border-color: var(--nz-jade-line); }
+.nz-layer.science .nz-layer-tag { color: var(--nz-jade); }
+.nz-layer.tradition { border: 1px dashed var(--nz-gold-line); background: linear-gradient(180deg, rgba(212, 185, 130, 0.08), rgba(24, 25, 52, 0.72) 180px); }
+.nz-layer.tradition::before { display: none; }
+.nz-layer.tradition .nz-layer-tag { color: var(--gold-bright); }
+.nz-term-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
+.nz-term-name { margin: 0; font-family: var(--font-display); font-size: 26px; color: var(--gold-bright); line-height: 1.3; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.nz-term-name small { font-family: var(--font-body); font-size: 13px; color: var(--text-dim); }
+.nz-term-dates { margin: 0; font-size: 12px; color: var(--text-faint); line-height: 1.6; }
+.nz-place { margin-top: 14px; align-items: start; }
+.nz-term > .field-note { margin-top: 10px; }
+.nz-filter { display: grid; gap: 12px; margin-bottom: 12px; }
+.nz-foods { display: grid; gap: 10px; }
+@media (min-width: 921px) { .nz-foods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.nz-food { height: 100%; padding: 12px; border-radius: var(--radius-m); border: 1px solid var(--border); background: rgba(10, 11, 24, 0.4); }
+.nz-block > .nz-food { margin-top: 10px; height: auto; }
+.nz-food h4 { margin: 0 0 6px; font-size: 14px; color: var(--text); font-family: var(--font-display); }
+.nz-food p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.7; color: var(--text-dim); }
+.nz-food p:last-child { margin-bottom: 0; }
+.nz-evidence { display: inline; }
+.nz-badge {
+  display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 1px 9px; border-radius: 999px; cursor: pointer; vertical-align: 1px;
+  font-family: var(--font-body); font-size: 11px; font-weight: 600; letter-spacing: 0.2px; line-height: 1.5; white-space: nowrap;
+  border: 1px solid var(--border-strong); background: rgba(10, 11, 24, 0.5); color: var(--text-dim);
+}
+.nz-badge.official_guideline { color: var(--nz-jade); border-color: var(--nz-jade-line); }
+.nz-badge.regulatory_catalogue { color: #93c1fb; border-color: rgba(96, 165, 250, 0.45); }
+.nz-badge.traditional_use { color: var(--gold-bright); border-color: var(--nz-gold-line); }
+.nz-badge.precaution { color: #f2b27c; border-color: rgba(242, 178, 124, 0.5); }
+.nz-evidence-explain { display: block; margin: 4px 0; padding: 6px 10px; border-radius: 8px; background: rgba(10, 11, 24, 0.6); border: 1px solid var(--border); font-size: 12px; line-height: 1.6; color: var(--text-dim); font-weight: 400; }
+
+/* ------------------------------------------------------------ touch: every control at least 40px tall */
+@media (pointer: coarse) {
+  .nz-root .chip-btn, .nz-root .seg-btn { min-height: 40px; }
+  /* the evidence badge sits inside sentences: it stays small and its hit area grows instead */
+  .nz-badge { position: relative; min-height: 26px; }
+  .nz-badge::after { content: ''; position: absolute; inset: -8px -4px; }
+  .nz-root .seg-btn { display: inline-flex; align-items: center; justify-content: center; }
+  .nz-root .seg.small .seg-btn { padding: 3px 14px; font-size: 12.5px; }
+  .nz-check { min-height: 40px; align-items: center; }
+  .nz-check input { margin-top: 0; width: 20px; height: 20px; }
+  .nz-option { min-height: 44px; }
+  .nz-entry .nz-details > summary, .nz-meal .nz-details > summary { min-height: 40px; }
+  /* links sit inside sentences too: the hit area grows, the line does not */
+  .nz-link { position: relative; }
+  .nz-link::after { content: ''; position: absolute; inset: -14px -4px; }
+}
+
+/* ------------------------------------------------------------ phones */
+@media (max-width: 520px) {
+  /* a dish row: the name takes the full width, its status sits underneath */
+  .nz-dish .nz-details > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; column-gap: 10px; }
+  .nz-dish .nz-details > summary .nz-dish-name { grid-column: 1; grid-row: 1; }
+  .nz-dish .nz-details > summary::after { grid-column: 2; grid-row: 1; margin: 0 4px 0 0; }
+  .nz-dish .nz-details > summary .nz-tag { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+}
+@media (max-width: 420px) {
+  .nz-day { grid-template-columns: 1fr; gap: 2px; }
+  .nz-day-dishes { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .nz-term-name { font-size: 23px; }
+  .nz-meal-actions .chip-btn { flex: 1 1 auto; }
+}

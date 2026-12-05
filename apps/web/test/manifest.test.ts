@@ -102,7 +102,7 @@ describe('manifest.webmanifest', () => {
   });
 
   test('快捷方式指向应用认得的页面', () => {
-    expect(manifest.shortcuts.map((s) => parseLaunchView(s.url))).toEqual(['profile', 'agent']);
+    expect(manifest.shortcuts.map((s) => parseLaunchView(s.url))).toEqual(['chat', 'today', 'nourish', 'discover']);
   });
 });
 

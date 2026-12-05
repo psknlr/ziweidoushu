@@ -30,14 +30,16 @@ export function detectInstallPlatform(ua: string, maxTouchPoints = 0): InstallPl
   return 'desktop';
 }
 
-export type LaunchView = 'profile' | 'chart' | 'agent' | 'settings';
-const LAUNCH_VIEWS: readonly LaunchView[] = ['profile', 'chart', 'agent', 'settings'];
+export type LaunchView = 'chat' | 'today' | 'nourish' | 'discover' | 'you';
+const LAUNCH_VIEWS: readonly LaunchView[] = ['chat', 'today', 'nourish', 'discover', 'you'];
+/** 五个标签页之前的页面名:旧版本安装时写进系统的快捷方式仍然带着它们 */
+const LEGACY_VIEWS: Readonly<Record<string, LaunchView>> = { profile: 'discover', chart: 'discover', agent: 'chat', settings: 'you' };
 
 /** 主屏幕快捷方式(manifest shortcuts)带的 ?view= 参数 → 要打开的页面 */
 export function parseLaunchView(url: string): LaunchView | null {
   try {
-    const view = new URL(url, 'https://app.invalid/').searchParams.get('view');
-    return LAUNCH_VIEWS.find((v) => v === view) ?? null;
+    const view = new URL(url, 'https://app.invalid/').searchParams.get('view') ?? '';
+    return LAUNCH_VIEWS.find((v) => v === view) ?? (Object.hasOwn(LEGACY_VIEWS, view) ? (LEGACY_VIEWS[view] ?? null) : null);
   } catch {
     return null;
   }

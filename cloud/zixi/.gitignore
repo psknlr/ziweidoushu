@@ -1,0 +1,4 @@
+# written by deploy.sh (wrangler.toml plus the bindings the account has) and by wrangler itself
+wrangler.deploy.toml
+.wrangler/
+node_modules/

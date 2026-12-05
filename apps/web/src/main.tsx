@@ -4,6 +4,7 @@ import { App } from './App.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { initPwa } from './lib/pwa.js';
 import './styles.css';
+import './zixi.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

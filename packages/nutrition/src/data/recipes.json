@@ -1,0 +1,1199 @@
+[
+ {
+  "id": "hainanese-chicken-rice",
+  "names": {"en":"Hainanese chicken rice (steamed chicken, with skin)","zh":"海南鸡饭(白鸡,带皮)","ms":"Nasi ayam Hainan (ayam kukus)"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-cooked","grams":230},{"food":"palm-oil","grams":7},{"food":"garlic-raw","grams":3},{"food":"ginger-raw","grams":3},{"food":"salt","grams":1.2},{"food":"chicken-with-skin-poached","grams":110},{"food":"cucumber-raw","grams":40},{"food":"soy-sauce","grams":8},{"food":"sesame-oil","grams":3},{"food":"chili-sauce","grams":12}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6,"palm-oil":0.6,"salt":0.6}},
+   {"id":"no-skin","label":{"en":"No skin","zh":"去皮"},"swap":{"chicken-with-skin-poached":"chicken-skinless-poached"}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"soy-sauce":0.5,"sesame-oil":0.5,"chili-sauce":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"cucumber-raw":2.5}}
+  ],
+  "note": {"en":"The chicken fat the rice is cooked in is entered as palm oil. The bowl of soup served on the side is not included.","zh":"煮饭用的鸡油以棕榈油计算;附送的汤未计入。"}
+ },
+ {
+  "id": "roasted-chicken-rice",
+  "names": {"en":"Roasted chicken rice (with skin)","zh":"烧鸡饭(带皮)","ms":"Nasi ayam panggang"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-cooked","grams":230},{"food":"palm-oil","grams":7},{"food":"garlic-raw","grams":3},{"food":"ginger-raw","grams":3},{"food":"salt","grams":1.2},{"food":"chicken-thigh-with-skin-cooked","grams":110},{"food":"cucumber-raw","grams":40},{"food":"soy-sauce","grams":10},{"food":"sugar-white","grams":2},{"food":"sesame-oil","grams":2},{"food":"chili-sauce","grams":12}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6,"palm-oil":0.6,"salt":0.6}},
+   {"id":"no-skin","label":{"en":"No skin","zh":"去皮"},"swap":{"chicken-thigh-with-skin-cooked":"chicken-thigh-skinless-cooked"}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"soy-sauce":0.5,"sugar-white":0.5,"sesame-oil":0.5,"chili-sauce":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"cucumber-raw":2.5}}
+  ],
+  "note": {"en":"The chicken fat the rice is cooked in is entered as palm oil.","zh":"煮饭用的鸡油以棕榈油计算。"}
+ },
+ {
+  "id": "nasi-lemak",
+  "names": {"en":"Nasi lemak (egg, ikan bilis, peanuts, sambal)","zh":"椰浆饭(蛋、江鱼仔、花生、参巴)","ms":"Nasi lemak"},
+  "kind": "hawker",
+  "meals": ["breakfast","lunch"],
+  "cuisines": ["singapore_hawker","malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-cooked","grams":220},{"food":"coconut-milk","grams":35},{"food":"salt","grams":1.2},{"food":"egg-boiled","grams":50},{"food":"palm-oil","grams":10},{"food":"anchovy-canned","grams":12},{"food":"peanuts-roasted","grams":15},{"food":"cucumber-raw","grams":30},{"food":"chili-sauce","grams":30},{"food":"onion-raw","grams":15},{"food":"sugar-white","grams":4},{"food":"shrimp-cooked","grams":3}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6,"coconut-milk":0.6,"salt":0.6}},
+   {"id":"no-sambal","label":{"en":"No sambal","zh":"不要参巴辣椒"},"remove":["chili-sauce","onion-raw","sugar-white","shrimp-cooked"],"scale":{"palm-oil":0.6}},
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]}
+  ],
+  "note": {"en":"Sambal is entered as chilli sauce with onion, sugar, oil and a little shrimp (for the shrimp paste); canned anchovies stand in for fried ikan bilis. A rough estimate.","zh":"参巴以辣椒酱加洋葱、糖、油和少量虾(代替虾酱)计算;炸江鱼仔以罐头鳀鱼代替。属粗略估算。"}
+ },
+ {
+  "id": "yong-tau-foo-soup",
+  "names": {"en":"Yong tau foo soup with bee hoon","zh":"酿豆腐汤(配米粉)"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-noodles-cooked","grams":150},{"food":"tofu-firm","grams":60},{"food":"tofu-fried","grams":26},{"food":"fish-ball-surimi","grams":60},{"food":"okra-cooked","grams":30},{"food":"bitter-melon-cooked","grams":40},{"food":"eggplant-cooked","grams":40},{"food":"kangkong-cooked","grams":50},{"food":"water","grams":350},{"food":"salt","grams":2.8},{"food":"palm-oil","grams":3},{"food":"hoisin-sauce","grams":10},{"food":"chili-sauce","grams":10}],
+  "modifications": [
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"rice-noodles-cooked":0.6}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"hoisin-sauce":0.5,"chili-sauce":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"kangkong-cooked":2,"bitter-melon-cooked":1.5}}
+  ],
+  "note": {"en":"Seven pieces with bee hoon. The fish paste filling is entered as surimi with salt added, the sweet sauce as hoisin sauce, and the broth as salted water. Some stalls mix minced pork into the fish paste; that is not entered here.","zh":"七件料配米粉。鱼浆馅以鱼糜加盐计算,甜酱以海鲜酱代替,汤底以盐水计算。有些摊位的鱼浆里掺有猪肉碎,此处未计入。"}
+ },
+ {
+  "id": "sliced-fish-soup-rice",
+  "names": {"en":"Sliced fish soup with rice","zh":"鱼片汤配饭"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"spanish-mackerel-cooked","grams":100},{"food":"napa-cabbage-cooked","grams":60},{"food":"tomato-raw","grams":40},{"food":"tofu-soft","grams":60},{"food":"ginger-raw","grams":4},{"food":"scallion-raw","grams":5},{"food":"water","grams":350},{"food":"salt","grams":2.5},{"food":"sesame-oil","grams":2},{"food":"palm-oil","grams":3},{"food":"rice-white-cooked","grams":200},{"food":"soy-sauce","grams":5},{"food":"chili-red-raw","grams":3}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"napa-cabbage-cooked":2}}
+  ],
+  "note": {"en":"The broth is entered as salted water.","zh":"汤底以盐水计算。"}
+ },
+ {
+  "id": "fish-soup-bee-hoon-milk",
+  "names": {"en":"Fish soup bee hoon with milk","zh":"鱼汤米粉(加奶)"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"spanish-mackerel-cooked","grams":100},{"food":"rice-noodles-cooked","grams":200},{"food":"evaporated-milk","grams":30},{"food":"napa-cabbage-cooked","grams":50},{"food":"tomato-raw","grams":40},{"food":"ginger-raw","grams":4},{"food":"scallion-raw","grams":5},{"food":"water","grams":350},{"food":"salt","grams":2.5},{"food":"sesame-oil","grams":2},{"food":"palm-oil","grams":3}],
+  "modifications": [
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"rice-noodles-cooked":0.6}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"napa-cabbage-cooked":2}},
+   {"id":"no-milk","label":{"en":"No milk","zh":"不加奶"},"remove":["evaporated-milk"]}
+  ],
+  "note": {"en":"The broth is entered as salted water.","zh":"汤底以盐水计算。"}
+ },
+ {
+  "id": "thali-vegetarian",
+  "names": {"en":"Vegetarian thali (rice, dhal, vegetables, yogurt)","zh":"印度素食套餐(饭、扁豆糊、蔬菜、酸奶)"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","indian","south_indian"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-cooked","grams":200},{"food":"lentils-cooked","grams":120},{"food":"cauliflower-cooked","grams":60},{"food":"cabbage-cooked","grams":60},{"food":"spinach-cooked","grams":50},{"food":"potato-boiled","grams":50},{"food":"yogurt-plain","grams":80},{"food":"canola-oil","grams":12},{"food":"onion-raw","grams":20},{"food":"tomato-raw","grams":30},{"food":"curry-powder","grams":3},{"food":"turmeric-ground","grams":1},{"food":"cumin-seed","grams":1},{"food":"chili-powder","grams":0.5},{"food":"salt","grams":3.5},{"food":"water","grams":80}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"cabbage-cooked":2,"spinach-cooked":2}}
+  ],
+  "note": {"en":"Papadum and pickles are not included.","zh":"未计入印度脆饼和腌菜。"}
+ },
+ {
+  "id": "roti-prata-with-curry",
+  "names": {"en":"Roti prata (2 pieces) with dhal curry","zh":"印度煎饼2张配扁豆咖喱","ms":"Roti prata (2 keping) dengan kuah dal"},
+  "kind": "hawker",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["singapore_hawker","indian"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"wheat-flour-white","grams":85},{"food":"ghee","grams":8},{"food":"palm-oil","grams":10},{"food":"egg-boiled","grams":5},{"food":"sugar-white","grams":3},{"food":"salt","grams":2.2},{"food":"water","grams":100},{"food":"lentils-cooked","grams":40},{"food":"potato-boiled","grams":20},{"food":"coconut-milk","grams":15},{"food":"onion-raw","grams":10},{"food":"curry-powder","grams":3}],
+  "modifications": [
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"lentils-cooked":0.5,"potato-boiled":0.5,"coconut-milk":0.5,"onion-raw":0.5,"curry-powder":0.5}}
+  ],
+  "note": {"en":"The prata is entered as its dough (flour, ghee, oil, sugar, salt and a little egg, which many stalls use; about 70 g per cooked piece) and the curry as a thin dhal curry. Fish or meat curry gravy, which many stalls serve instead, is not entered. A rough estimate.","zh":"煎饼按面团(面粉、酥油、油、糖、盐,以及不少摊位会加的少量鸡蛋;每张熟重约70克)计算,咖喱按稀扁豆咖喱计算。不少摊位改配的鱼咖喱或肉咖喱汁未计入。属粗略估算。"}
+ },
+ {
+  "id": "laksa",
+  "names": {"en":"Laksa (rice noodles in coconut curry soup)","zh":"叻沙","ms":"Laksa"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","peranakan"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-noodles-cooked","grams":220},{"food":"coconut-milk","grams":80},{"food":"water","grams":220},{"food":"shrimp-cooked","grams":35},{"food":"fish-ball-surimi","grams":30},{"food":"tofu-fried","grams":26},{"food":"clams-cooked","grams":20},{"food":"bean-sprouts-raw","grams":40},{"food":"egg-boiled","grams":25},{"food":"chili-sauce","grams":15},{"food":"curry-powder","grams":4},{"food":"palm-oil","grams":8},{"food":"onion-raw","grams":15},{"food":"garlic-raw","grams":3},{"food":"sugar-white","grams":3},{"food":"salt","grams":2.5}],
+  "modifications": [
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"coconut-milk":0.5,"water":0.5,"palm-oil":0.5,"salt":0.5,"sugar-white":0.5}},
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"rice-noodles-cooked":0.6}},
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]},
+   {"id":"no-sambal","label":{"en":"No sambal","zh":"不要参巴辣椒"},"remove":["chili-sauce"]}
+  ],
+  "note": {"en":"Clams stand in for cockles and surimi for fish cake; the shrimp also covers the dried shrimp in the spice paste. A rough estimate.","zh":"以蛤蜊代替血蚶、鱼糜代替鱼饼;虾也包括香料酱里的虾米。属粗略估算。"}
+ },
+ {
+  "id": "char-kway-teow",
+  "names": {"en":"Char kway teow (fried flat rice noodles)","zh":"炒粿条","ms":"Char kuey teow"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-noodles-cooked","grams":250},{"food":"egg-noodles-cooked","grams":60},{"food":"palm-oil","grams":12},{"food":"lard","grams":10},{"food":"egg-boiled","grams":50},{"food":"clams-cooked","grams":25},{"food":"fish-ball-surimi","grams":25},{"food":"shrimp-cooked","grams":20},{"food":"bean-sprouts-raw","grams":50},{"food":"scallion-raw","grams":8},{"food":"garlic-raw","grams":4},{"food":"soy-sauce","grams":14},{"food":"sugar-white","grams":8},{"food":"chili-sauce","grams":8},{"food":"salt","grams":0.8}],
+  "modifications": [
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"palm-oil":0.6,"lard":0.6}},
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"rice-noodles-cooked":0.6,"egg-noodles-cooked":0.6}},
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"soy-sauce":0.5,"sugar-white":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"bean-sprouts-raw":2}}
+  ],
+  "note": {"en":"Entered as fried partly in lard, as at many Chinese stalls, so the dish is flagged as containing pork; halal stalls fry with vegetable oil only. Chinese sausage, which some stalls add, is not in the source. Clams stand in for cockles, and the sweet dark sauce is entered as soy sauce and sugar. A rough estimate.","zh":"按不少华人摊位的做法,部分用猪油炒,因此标示含猪肉;清真摊位只用植物油。有些摊位加的腊肠不在数据源中。以蛤蜊代替血蚶,甜黑酱油以酱油加糖计算。属粗略估算。"}
+ },
+ {
+  "id": "wanton-mee-dry",
+  "names": {"en":"Wanton mee, dry (char siu and dumplings)","zh":"云吞面(干捞)"},
+  "kind": "hawker",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese","cantonese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"egg-noodles-cooked","grams":180},{"food":"pork-lean-cooked","grams":45},{"food":"sugar-white","grams":5},{"food":"wheat-flour-white","grams":14},{"food":"pork-minced-cooked","grams":25},{"food":"shrimp-cooked","grams":8},{"food":"bok-choy-cooked","grams":50},{"food":"soy-sauce","grams":10},{"food":"oyster-sauce","grams":6},{"food":"sesame-oil","grams":3},{"food":"palm-oil","grams":8},{"food":"chili-sauce","grams":8},{"food":"water","grams":150},{"food":"salt","grams":1.5}],
+  "modifications": [
+   {"id":"soup-not-dry","label":{"en":"Soup version instead of dry","zh":"要汤的,不要干捞"},"remove":["oyster-sauce","chili-sauce"],"scale":{"palm-oil":0.25,"sesame-oil":0.5,"soy-sauce":0.5,"water":2.5,"salt":1.8}},
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"egg-noodles-cooked":0.6}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"soy-sauce":0.5,"oyster-sauce":0.5,"chili-sauce":0.5,"palm-oil":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"bok-choy-cooked":2}}
+  ],
+  "note": {"en":"Char siu is entered as lean roast pork with sugar, and four dumplings as flour, minced pork and shrimp; the water and part of the salt are the small bowl of soup. A rough estimate.","zh":"叉烧以瘦猪肉加糖计算,四颗云吞以面粉、猪肉末和虾计算;水和部分盐为附送的小碗汤。属粗略估算。"}
+ },
+ {
+  "id": "fishball-noodles-soup",
+  "names": {"en":"Fishball noodles, soup","zh":"鱼圆面(汤)"},
+  "kind": "hawker",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"egg-noodles-cooked","grams":180},{"food":"fish-ball-surimi","grams":90},{"food":"pork-minced-cooked","grams":15},{"food":"bean-sprouts-raw","grams":30},{"food":"lettuce-romaine-raw","grams":15},{"food":"scallion-raw","grams":5},{"food":"water","grams":350},{"food":"salt","grams":3.2},{"food":"soy-sauce","grams":4},{"food":"lard","grams":4}],
+  "modifications": [
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"egg-noodles-cooked":0.6}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"bean-sprouts-raw":2,"lettuce-romaine-raw":2}}
+  ],
+  "note": {"en":"Fish balls and fish cake are entered as surimi with salt added. Entered with a little minced pork and lard, as many Chinese stalls serve it, so the dish is flagged as containing pork; halal stalls leave both out.","zh":"鱼丸和鱼饼以鱼糜加盐计算。按不少华人摊位的做法加少量肉碎和猪油,因此标示含猪肉;清真摊位不加。"}
+ },
+ {
+  "id": "ban-mian",
+  "names": {"en":"Ban mian (handmade noodle soup)","zh":"板面"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"wheat-noodles-cooked","grams":220},{"food":"pork-minced-cooked","grams":45},{"food":"egg-boiled","grams":50},{"food":"anchovy-canned","grams":6},{"food":"spinach-cooked","grams":50},{"food":"shiitake-cooked","grams":20},{"food":"water","grams":400},{"food":"salt","grams":2.2},{"food":"soy-sauce","grams":5},{"food":"palm-oil","grams":5}],
+  "modifications": [
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"wheat-noodles-cooked":0.6}},
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"spinach-cooked":2}}
+  ],
+  "note": {"en":"Canned anchovies stand in for fried ikan bilis and spinach for the usual leafy greens.","zh":"以罐头鳀鱼代替炸江鱼仔,以菠菜代替常用的青菜。"}
+ },
+ {
+  "id": "economy-rice",
+  "names": {"en":"Economy rice (rice, 2 vegetables, 1 meat)","zh":"经济饭(饭、两菜一肉)"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-cooked","grams":250},{"food":"cabbage-cooked","grams":90},{"food":"long-beans-cooked","grams":80},{"food":"chicken-thigh-with-skin-cooked","grams":80},{"food":"shrimp-cooked","grams":3},{"food":"palm-oil","grams":12},{"food":"garlic-raw","grams":5},{"food":"soy-sauce","grams":10},{"food":"oyster-sauce","grams":5},{"food":"sugar-white","grams":2},{"food":"salt","grams":1.5},{"food":"cornstarch","grams":2},{"food":"water","grams":40}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"no-skin","label":{"en":"No skin","zh":"去皮"},"swap":{"chicken-thigh-with-skin-cooked":"chicken-thigh-skinless-cooked"}},
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"soy-sauce":0.5,"oyster-sauce":0.5,"sugar-white":0.5,"cornstarch":0.5,"water":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"add":[{"food":"bok-choy-cooked","grams":80}]}
+  ],
+  "note": {"en":"One typical plate: stir-fried cabbage with a little dried shrimp (entered as shrimp), stir-fried long beans and braised chicken. Dishes vary widely from stall to stall.","zh":"以一盘常见搭配计算:虾米炒包菜(虾米以虾计算)、炒长豆和卤鸡肉。各摊位菜式差别很大。"}
+ },
+ {
+  "id": "mee-soto",
+  "names": {"en":"Mee soto (chicken noodle soup)","zh":"马来鸡汤面(mee soto)","ms":"Mee soto"},
+  "kind": "hawker",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["singapore_hawker","malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"egg-noodles-cooked","grams":200},{"food":"chicken-skinless-poached","grams":60},{"food":"bean-sprouts-raw","grams":40},{"food":"water","grams":350},{"food":"salt","grams":3},{"food":"turmeric-ground","grams":0.5},{"food":"cumin-seed","grams":0.5},{"food":"ginger-raw","grams":4},{"food":"garlic-raw","grams":3},{"food":"onion-raw","grams":15},{"food":"palm-oil","grams":6},{"food":"scallion-raw","grams":5},{"food":"cilantro-raw","grams":3},{"food":"chili-sauce","grams":8},{"food":"soy-sauce","grams":4}],
+  "modifications": [
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"egg-noodles-cooked":0.6}},
+   {"id":"no-sambal","label":{"en":"No sambal","zh":"不要参巴辣椒"},"remove":["chili-sauce"]},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"bean-sprouts-raw":2}}
+  ],
+  "note": {"en":"The spiced chicken broth is entered as salted water with the spices.","zh":"香料鸡汤以盐水加香料计算。"}
+ },
+ {
+  "id": "mee-rebus",
+  "names": {"en":"Mee rebus (noodles in sweet potato gravy)","zh":"马来卤面(mee rebus)","ms":"Mee rebus"},
+  "kind": "hawker",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["singapore_hawker","malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"egg-noodles-cooked","grams":200},{"food":"sweet-potato-cooked","grams":80},{"food":"water","grams":150},{"food":"egg-boiled","grams":50},{"food":"tofu-fried","grams":20},{"food":"bean-sprouts-raw","grams":40},{"food":"shrimp-cooked","grams":8},{"food":"peanuts-roasted","grams":8},{"food":"miso","grams":8},{"food":"curry-powder","grams":3},{"food":"sugar-white","grams":5},{"food":"salt","grams":2.5},{"food":"palm-oil","grams":6},{"food":"cornstarch","grams":3},{"food":"lime-juice","grams":5},{"food":"chili-red-raw","grams":4},{"food":"scallion-raw","grams":4}],
+  "modifications": [
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"sweet-potato-cooked":0.5,"water":0.5,"miso":0.5,"curry-powder":0.5,"sugar-white":0.5,"salt":0.5,"palm-oil":0.5,"cornstarch":0.5,"peanuts-roasted":0.5,"shrimp-cooked":0.5}},
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"egg-noodles-cooked":0.6}},
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]}
+  ],
+  "note": {"en":"Miso stands in for fermented soybean paste (taucheo), shrimp for the dried shrimp in the gravy and lime juice for calamansi. A rough estimate.","zh":"以味噌代替豆酱,以虾代替卤汁里的虾米,以青柠汁代替酸柑汁。属粗略估算。"}
+ },
+ {
+  "id": "chapati-with-dhal",
+  "names": {"en":"Chapati (2 pieces) with dhal","zh":"印度薄饼2张配扁豆糊","ms":"Capati (2 keping) dengan dal"},
+  "kind": "hawker",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["singapore_hawker","indian"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"chapati-wholemeal","grams":100},{"food":"lentils-cooked","grams":150},{"food":"onion-raw","grams":20},{"food":"tomato-raw","grams":30},{"food":"garlic-raw","grams":3},{"food":"ginger-raw","grams":3},{"food":"canola-oil","grams":8},{"food":"turmeric-ground","grams":1},{"food":"cumin-seed","grams":1},{"food":"chili-powder","grams":0.5},{"food":"salt","grams":2},{"food":"water","grams":80},{"food":"cilantro-raw","grams":2}],
+  "modifications": [
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}},
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"lentils-cooked":0.6,"onion-raw":0.6,"tomato-raw":0.6,"canola-oil":0.6,"salt":0.6,"water":0.6}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"add":[{"food":"spinach-cooked","grams":60}]}
+  ],
+  "note": {"en":"Entered as cooked with vegetable oil; stalls that brush the chapati with ghee add milk.","zh":"按用植物油烹调计算;有些摊位在薄饼上刷酥油,则含奶。"}
+ },
+ {
+  "id": "thosai-with-sambar",
+  "names": {"en":"Thosai with sambar (lentil and vegetable stew)","zh":"印度米豆煎饼(thosai)配扁豆蔬菜汤","ms":"Tose dengan sambar"},
+  "kind": "hawker",
+  "meals": ["breakfast","lunch"],
+  "cuisines": ["singapore_hawker","south_indian","indian"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-raw","grams":50},{"food":"black-gram-raw","grams":18},{"food":"water","grams":180},{"food":"canola-oil","grams":8},{"food":"salt","grams":2.7},{"food":"lentils-cooked","grams":90},{"food":"tomato-raw","grams":30},{"food":"onion-raw","grams":20},{"food":"eggplant-cooked","grams":25},{"food":"carrot-raw","grams":20},{"food":"okra-cooked","grams":20},{"food":"curry-powder","grams":3},{"food":"turmeric-ground","grams":0.5},{"food":"coconut-milk","grams":15},{"food":"chili-red-raw","grams":2}],
+  "modifications": [
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"lentils-cooked":0.5,"tomato-raw":0.5,"onion-raw":0.5,"eggplant-cooked":0.5,"carrot-raw":0.5,"okra-cooked":0.5,"curry-powder":0.5,"coconut-milk":0.5}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}}
+  ],
+  "note": {"en":"One large plain thosai, entered as its batter (rice and black gram), with sambar; coconut milk stands in for the coconut chutney. Entered as cooked with vegetable oil; ghee thosai contains milk. A rough estimate.","zh":"一张大的原味thosai,按米和黑吉豆面糊计算,配扁豆蔬菜汤;椰浆代替椰子酸辣酱。按用植物油煎计算;酥油thosai含奶。属粗略估算。"}
+ },
+ {
+  "id": "nasi-padang-plate",
+  "names": {"en":"Nasi padang-style plate (rice, beef rendang, vegetables, sambal)","zh":"巴东饭(饭、仁当牛肉、蔬菜、参巴)","ms":"Nasi padang (nasi, rendang daging, sayur, sambal)"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-cooked","grams":250},{"food":"beef-lean-cooked","grams":80},{"food":"coconut-milk","grams":70},{"food":"cabbage-cooked","grams":60},{"food":"long-beans-cooked","grams":40},{"food":"carrot-raw","grams":20},{"food":"tempeh","grams":30},{"food":"chili-sauce","grams":25},{"food":"shrimp-cooked","grams":3},{"food":"onion-raw","grams":15},{"food":"garlic-raw","grams":4},{"food":"ginger-raw","grams":4},{"food":"palm-oil","grams":8},{"food":"sugar-brown","grams":3},{"food":"curry-powder","grams":3},{"food":"turmeric-ground","grams":1},{"food":"salt","grams":2.5}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"coconut-milk":0.5,"palm-oil":0.5,"salt":0.6}},
+   {"id":"no-sambal","label":{"en":"No sambal","zh":"不要参巴辣椒"},"remove":["shrimp-cooked"],"scale":{"chili-sauce":0.4}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"cabbage-cooked":1.75,"long-beans-cooked":1.75}}
+  ],
+  "note": {"en":"One typical plate: beef rendang, vegetables in coconut gravy with tempeh, and sambal (chilli sauce with a little shrimp for the shrimp paste). Dishes and portions vary widely.","zh":"以一盘常见搭配计算:仁当牛肉、椰汁蔬菜加天贝、参巴(辣椒酱加少量虾代替虾酱)。菜式和份量差别很大。"}
+ },
+ {
+  "id": "satay-chicken",
+  "names": {"en":"Chicken satay (6 sticks) with peanut sauce and ketupat","zh":"鸡肉沙爹6串(配花生酱和马来饭团)","ms":"Sate ayam (6 cucuk) dengan kuah kacang dan ketupat"},
+  "kind": "hawker",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["singapore_hawker","malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"chicken-thigh-skinless-cooked","grams":90},{"food":"sugar-white","grams":6},{"food":"turmeric-ground","grams":1},{"food":"cumin-seed","grams":0.5},{"food":"palm-oil","grams":6},{"food":"salt","grams":1},{"food":"peanut-sauce","grams":60},{"food":"rice-white-cooked","grams":100},{"food":"cucumber-raw","grams":40},{"food":"onion-raw","grams":20}],
+  "modifications": [
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"peanut-sauce":0.5}},
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}}
+  ],
+  "note": {"en":"Ketupat (rice cake) is entered as plain cooked rice.","zh":"马来饭团(ketupat)以白米饭计算。"}
+ },
+ {
+  "id": "popiah",
+  "names": {"en":"Popiah (2 fresh spring rolls)","zh":"薄饼2卷(popiah)","ms":"Popiah basah (2 gulung)"},
+  "kind": "hawker",
+  "meals": ["lunch","snack"],
+  "cuisines": ["singapore_hawker","chinese"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"wheat-flour-white","grams":34},{"food":"jicama-cooked","grams":160},{"food":"carrot-raw","grams":30},{"food":"bean-sprouts-raw","grams":30},{"food":"lettuce-romaine-raw","grams":15},{"food":"egg-boiled","grams":30},{"food":"tofu-firm","grams":30},{"food":"shrimp-cooked","grams":15},{"food":"peanuts-roasted","grams":8},{"food":"hoisin-sauce","grams":14},{"food":"chili-sauce","grams":8},{"food":"garlic-raw","grams":4},{"food":"palm-oil","grams":4},{"food":"salt","grams":1}],
+  "modifications": [
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"hoisin-sauce":0.5,"chili-sauce":0.5}},
+   {"id":"no-sambal","label":{"en":"No chilli","zh":"不要辣椒"},"remove":["chili-sauce"]}
+  ],
+  "note": {"en":"The skins are entered as flour and the sweet sauce as hoisin sauce. Some stalls add Chinese sausage or cook the filling with lard; neither is entered here.","zh":"薄饼皮按面粉计算,甜酱以海鲜酱代替。有些摊位加腊肠或用猪油焖馅料,此处均未计入。"}
+ },
+ {
+  "id": "kaya-toast-set",
+  "names": {"en":"Kaya toast with soft-boiled eggs","zh":"咖椰吐司配半熟蛋","ms":"Roti bakar kaya dengan telur separuh masak"},
+  "kind": "hawker",
+  "meals": ["breakfast","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"bread-white","grams":60},{"food":"butter-salted","grams":12},{"food":"sugar-white","grams":10},{"food":"coconut-milk","grams":9},{"food":"egg-boiled","grams":105},{"food":"soy-sauce","grams":4},{"food":"black-pepper","grams":0.2}],
+  "modifications": [
+   {"id":"less-sauce","label":{"en":"Less kaya and butter","zh":"少咖椰少牛油"},"scale":{"sugar-white":0.5,"coconut-milk":0.5,"butter-salted":0.5}}
+  ],
+  "note": {"en":"Kaya (coconut egg jam) is entered as its ingredients: sugar, coconut milk and egg. Two soft-boiled eggs with soy sauce; the drink of the set is not included.","zh":"咖椰酱按其原料(糖、椰浆、鸡蛋)计算。含两个半熟蛋加酱油;套餐的饮料未计入。"}
+ },
+ {
+  "id": "kopi",
+  "names": {"en":"Kopi (coffee with sweetened condensed milk)","zh":"咖啡(加炼奶)","ms":"Kopi (dengan susu pekat manis)"},
+  "kind": "drink",
+  "meals": ["breakfast","lunch","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"coffee-brewed","grams":200},{"food":"condensed-milk-sweetened","grams":25}],
+  "modifications": [
+   {"id":"siew-dai","label":{"en":"Siew dai (less sweet)","zh":"少甜(siew dai)"},"scale":{"condensed-milk-sweetened":0.5}},
+   {"id":"gao","label":{"en":"Gao (stronger)","zh":"厚(gao)"},"scale":{"coffee-brewed":1.3}}
+  ],
+  "note": {"en":"A cup of about 220 ml; stalls differ in how much milk and sugar they add. Hawker kopi is brewed stronger than the drip coffee record used here, so caffeine is underestimated.","zh":"约220毫升一杯;各摊位加奶和糖的份量不同。小贩咖啡比此处所用的滴滤咖啡数据更浓,咖啡因被低估。"}
+ },
+ {
+  "id": "kopi-o",
+  "names": {"en":"Kopi O (black coffee with sugar)","zh":"咖啡乌(黑咖啡加糖)","ms":"Kopi O (kopi hitam dengan gula)"},
+  "kind": "drink",
+  "meals": ["breakfast","lunch","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"coffee-brewed","grams":210},{"food":"sugar-white","grams":10}],
+  "modifications": [
+   {"id":"kosong","label":{"en":"Kosong (no sugar)","zh":"无糖(kosong)"},"remove":["sugar-white"]},
+   {"id":"siew-dai","label":{"en":"Siew dai (less sweet)","zh":"少甜(siew dai)"},"scale":{"sugar-white":0.5}},
+   {"id":"gao","label":{"en":"Gao (stronger)","zh":"厚(gao)"},"scale":{"coffee-brewed":1.3}}
+  ],
+  "note": {"en":"A cup of about 220 ml; stalls differ in how much milk and sugar they add. Hawker kopi is brewed stronger than the drip coffee record used here, so caffeine is underestimated.","zh":"约220毫升一杯;各摊位加奶和糖的份量不同。小贩咖啡比此处所用的滴滤咖啡数据更浓,咖啡因被低估。"}
+ },
+ {
+  "id": "kopi-c",
+  "names": {"en":"Kopi C (coffee with evaporated milk and sugar)","zh":"咖啡C(加淡奶和糖)","ms":"Kopi C (dengan susu sejat dan gula)"},
+  "kind": "drink",
+  "meals": ["breakfast","lunch","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"coffee-brewed","grams":190},{"food":"evaporated-milk","grams":25},{"food":"sugar-white","grams":10}],
+  "modifications": [
+   {"id":"kosong","label":{"en":"Kosong (no sugar)","zh":"无糖(kosong)"},"remove":["sugar-white"]},
+   {"id":"siew-dai","label":{"en":"Siew dai (less sweet)","zh":"少甜(siew dai)"},"scale":{"sugar-white":0.5}},
+   {"id":"gao","label":{"en":"Gao (stronger)","zh":"厚(gao)"},"scale":{"coffee-brewed":1.3}}
+  ],
+  "note": {"en":"A cup of about 220 ml; stalls differ in how much milk and sugar they add. Hawker kopi is brewed stronger than the drip coffee record used here, so caffeine is underestimated.","zh":"约220毫升一杯;各摊位加奶和糖的份量不同。小贩咖啡比此处所用的滴滤咖啡数据更浓,咖啡因被低估。"}
+ },
+ {
+  "id": "kopi-o-kosong",
+  "names": {"en":"Kopi O kosong (black coffee, no sugar)","zh":"咖啡乌无糖(kopi O kosong)","ms":"Kopi O kosong (kopi hitam tanpa gula)"},
+  "kind": "drink",
+  "meals": ["breakfast","lunch","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"coffee-brewed","grams":220}],
+  "modifications": [
+   {"id":"gao","label":{"en":"Gao (stronger)","zh":"厚(gao)"},"scale":{"coffee-brewed":1.3}}
+  ],
+  "note": {"en":"A cup of about 220 ml, with nothing added. Hawker kopi is brewed stronger than the drip coffee record used here, so caffeine is underestimated.","zh":"约220毫升一杯,不加奶和糖。小贩咖啡比此处所用的滴滤咖啡数据更浓,咖啡因被低估。"}
+ },
+ {
+  "id": "teh",
+  "names": {"en":"Teh (tea with sweetened condensed milk)","zh":"奶茶(加炼奶)","ms":"Teh (dengan susu pekat manis)"},
+  "kind": "drink",
+  "meals": ["breakfast","lunch","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"tea-black-brewed","grams":200},{"food":"condensed-milk-sweetened","grams":25}],
+  "modifications": [
+   {"id":"siew-dai","label":{"en":"Siew dai (less sweet)","zh":"少甜(siew dai)"},"scale":{"condensed-milk-sweetened":0.5}},
+   {"id":"gao","label":{"en":"Gao (stronger)","zh":"厚(gao)"},"scale":{"tea-black-brewed":1.3}}
+  ],
+  "note": {"en":"A cup of about 220 ml; stalls differ in how much milk and sugar they add.","zh":"约220毫升一杯;各摊位加奶和糖的份量不同。"}
+ },
+ {
+  "id": "teh-o",
+  "names": {"en":"Teh O (black tea with sugar)","zh":"茶乌(红茶加糖)","ms":"Teh O (teh tanpa susu, dengan gula)"},
+  "kind": "drink",
+  "meals": ["breakfast","lunch","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"tea-black-brewed","grams":210},{"food":"sugar-white","grams":10}],
+  "modifications": [
+   {"id":"kosong","label":{"en":"Kosong (no sugar)","zh":"无糖(kosong)"},"remove":["sugar-white"]},
+   {"id":"siew-dai","label":{"en":"Siew dai (less sweet)","zh":"少甜(siew dai)"},"scale":{"sugar-white":0.5}},
+   {"id":"gao","label":{"en":"Gao (stronger)","zh":"厚(gao)"},"scale":{"tea-black-brewed":1.3}}
+  ],
+  "note": {"en":"A cup of about 220 ml; stalls differ in how much milk and sugar they add.","zh":"约220毫升一杯;各摊位加奶和糖的份量不同。"}
+ },
+ {
+  "id": "teh-c",
+  "names": {"en":"Teh C (tea with evaporated milk and sugar)","zh":"茶C(加淡奶和糖)","ms":"Teh C (dengan susu sejat dan gula)"},
+  "kind": "drink",
+  "meals": ["breakfast","lunch","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"tea-black-brewed","grams":190},{"food":"evaporated-milk","grams":25},{"food":"sugar-white","grams":10}],
+  "modifications": [
+   {"id":"kosong","label":{"en":"Kosong (no sugar)","zh":"无糖(kosong)"},"remove":["sugar-white"]},
+   {"id":"siew-dai","label":{"en":"Siew dai (less sweet)","zh":"少甜(siew dai)"},"scale":{"sugar-white":0.5}},
+   {"id":"gao","label":{"en":"Gao (stronger)","zh":"厚(gao)"},"scale":{"tea-black-brewed":1.3}}
+  ],
+  "note": {"en":"A cup of about 220 ml; stalls differ in how much milk and sugar they add.","zh":"约220毫升一杯;各摊位加奶和糖的份量不同。"}
+ },
+ {
+  "id": "teh-o-kosong",
+  "names": {"en":"Teh O kosong (black tea, no sugar)","zh":"茶乌无糖(teh O kosong)","ms":"Teh O kosong (teh tanpa susu dan gula)"},
+  "kind": "drink",
+  "meals": ["breakfast","lunch","snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"tea-black-brewed","grams":220}],
+  "modifications": [
+   {"id":"gao","label":{"en":"Gao (stronger)","zh":"厚(gao)"},"scale":{"tea-black-brewed":1.3}}
+  ],
+  "note": {"en":"A cup of about 220 ml, with nothing added.","zh":"约220毫升一杯,不加奶和糖。"}
+ },
+ {
+  "id": "steamed-fish-ginger-rice",
+  "names": {"en":"Steamed fish with ginger and spring onion, with rice","zh":"姜葱清蒸鱼配饭"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese","cantonese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"sea-bass-cooked","grams":130},{"food":"ginger-raw","grams":8},{"food":"scallion-raw","grams":10},{"food":"soy-sauce","grams":10},{"food":"canola-oil","grams":8},{"food":"sesame-oil","grams":2},{"food":"rice-white-cooked","grams":200}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"soy-sauce":0.5}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5,"sesame-oil":0.5}}
+  ]
+ },
+ {
+  "id": "stir-fried-greens-garlic",
+  "names": {"en":"Stir-fried greens with garlic","zh":"蒜蓉炒青菜"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"bok-choy-cooked","grams":200},{"food":"garlic-raw","grams":8},{"food":"canola-oil","grams":8},{"food":"salt","grams":1.2}],
+  "modifications": [
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}}
+  ],
+  "note": {"en":"Side dish: usually eaten with rice and other dishes.","zh":"配菜:通常与米饭和其他菜肴同吃。"}
+ },
+ {
+  "id": "tomato-egg-stir-fry-rice",
+  "names": {"en":"Tomato and egg stir-fry with rice","zh":"番茄炒蛋配饭"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"egg-boiled","grams":100},{"food":"tomato-raw","grams":180},{"food":"canola-oil","grams":12},{"food":"sugar-white","grams":3},{"food":"salt","grams":1.5},{"food":"scallion-raw","grams":5},{"food":"rice-white-cooked","grams":200}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}}
+  ]
+ },
+ {
+  "id": "mapo-tofu-rice",
+  "names": {"en":"Mapo tofu with rice","zh":"麻婆豆腐配饭"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese","sichuan"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"tofu-soft","grams":200},{"food":"pork-minced-cooked","grams":30},{"food":"canola-oil","grams":10},{"food":"chili-sauce","grams":8},{"food":"miso","grams":8},{"food":"soy-sauce","grams":6},{"food":"garlic-raw","grams":5},{"food":"ginger-raw","grams":3},{"food":"scallion-raw","grams":8},{"food":"chili-powder","grams":1},{"food":"black-pepper","grams":0.3},{"food":"cornstarch","grams":3},{"food":"water","grams":60},{"food":"rice-white-cooked","grams":200}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"chili-sauce":0.5,"miso":0.5,"soy-sauce":0.5}}
+  ],
+  "note": {"en":"Chilli sauce, miso and soy sauce together stand in for chilli bean paste (doubanjiang), and black pepper for Sichuan pepper. A rough estimate.","zh":"以辣椒酱、味噌和酱油代替豆瓣酱,以黑胡椒代替花椒。属粗略估算。"}
+ },
+ {
+  "id": "steamed-egg",
+  "names": {"en":"Steamed egg custard","zh":"蒸水蛋"},
+  "kind": "home",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["chinese","cantonese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"egg-boiled","grams":100},{"food":"water","grams":150},{"food":"soy-sauce","grams":4},{"food":"sesame-oil","grams":2},{"food":"scallion-raw","grams":3},{"food":"salt","grams":0.5}],
+  "note": {"en":"Side dish: usually eaten with rice and other dishes.","zh":"配菜:通常与米饭和其他菜肴同吃。"}
+ },
+ {
+  "id": "congee-lean-pork",
+  "names": {"en":"Rice congee with lean pork","zh":"瘦肉粥"},
+  "kind": "home",
+  "meals": ["breakfast","lunch"],
+  "cuisines": ["chinese","cantonese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"rice-white-raw","grams":60},{"food":"water","grams":600},{"food":"pork-lean-cooked","grams":60},{"food":"ginger-raw","grams":4},{"food":"scallion-raw","grams":5},{"food":"salt","grams":2},{"food":"sesame-oil","grams":2},{"food":"soy-sauce","grams":3},{"food":"black-pepper","grams":0.2}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-raw":0.6,"water":0.6}}
+  ]
+ },
+ {
+  "id": "chicken-mushroom-stir-fry-rice",
+  "names": {"en":"Chicken and mushroom stir-fry with rice","zh":"香菇炒鸡片配饭"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"chicken-breast-cooked","grams":90},{"food":"shiitake-cooked","grams":70},{"food":"bell-pepper-red-raw","grams":40},{"food":"ginger-raw","grams":4},{"food":"garlic-raw","grams":4},{"food":"scallion-raw","grams":6},{"food":"canola-oil","grams":10},{"food":"soy-sauce","grams":8},{"food":"oyster-sauce","grams":6},{"food":"rice-wine","grams":8},{"food":"cornstarch","grams":3},{"food":"sugar-white","grams":1},{"food":"rice-white-cooked","grams":200}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"soy-sauce":0.5,"oyster-sauce":0.5}},
+   {"id":"no-wine","label":{"en":"No cooking wine","zh":"不加料酒"},"remove":["rice-wine"]}
+  ],
+  "note": {"en":"The cooking wine is entered uncooked; part of its alcohol evaporates in the wok.","zh":"料酒按未加热计算;烹调时部分酒精会挥发。"}
+ },
+ {
+  "id": "lotus-root-pork-rib-soup",
+  "names": {"en":"Lotus root soup with pork ribs and peanuts","zh":"莲藕排骨花生汤"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese","cantonese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"lotus-root-cooked","grams":120},{"food":"pork-ribs-cooked","grams":70},{"food":"peanuts-roasted","grams":12},{"food":"jujube-dried","grams":8},{"food":"water","grams":400},{"food":"salt","grams":1.8}],
+  "note": {"en":"The peanuts are boiled in the soup; the dry-roasted record is used for them.","zh":"花生在汤里煮熟;此处用干烤花生的数据。"}
+ },
+ {
+  "id": "winter-melon-soup",
+  "names": {"en":"Winter melon soup with tofu and shiitake","zh":"冬瓜豆腐香菇汤"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"winter-melon-cooked","grams":220},{"food":"tofu-soft","grams":80},{"food":"shiitake-cooked","grams":30},{"food":"ginger-raw","grams":4},{"food":"scallion-raw","grams":4},{"food":"water","grams":300},{"food":"salt","grams":1.8},{"food":"sesame-oil","grams":2}],
+  "note": {"en":"Side dish: usually eaten with rice and other dishes.","zh":"配菜:通常与米饭和其他菜肴同吃。"}
+ },
+ {
+  "id": "brown-rice-tofu-vegetable-bowl",
+  "names": {"en":"Brown rice bowl with vegetables and tofu","zh":"糙米饭配蔬菜豆腐"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese"],
+  "packs": ["SG","CN","US"],
+  "ingredients": [{"food":"rice-brown-cooked","grams":200},{"food":"tofu-firm","grams":150},{"food":"broccoli-cooked","grams":80},{"food":"bok-choy-cooked","grams":80},{"food":"carrot-raw","grams":40},{"food":"shiitake-cooked","grams":30},{"food":"canola-oil","grams":8},{"food":"soy-sauce","grams":10},{"food":"sesame-oil","grams":3},{"food":"garlic-raw","grams":4},{"food":"ginger-raw","grams":3},{"food":"sesame-seeds","grams":3}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-brown-cooked":0.6}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5,"sesame-oil":0.5}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"soy-sauce":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"broccoli-cooked":1.5,"bok-choy-cooked":1.5}}
+  ]
+ },
+ {
+  "id": "pork-cabbage-dumplings",
+  "names": {"en":"Boiled pork and cabbage dumplings (10 pieces)","zh":"猪肉白菜水饺(10个)"},
+  "kind": "home",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["chinese","northern_chinese"],
+  "packs": ["CN"],
+  "ingredients": [{"food":"wheat-flour-white","grams":75},{"food":"water","grams":35},{"food":"pork-minced-cooked","grams":70},{"food":"napa-cabbage-cooked","grams":100},{"food":"scallion-raw","grams":10},{"food":"ginger-raw","grams":4},{"food":"soy-sauce","grams":13},{"food":"sesame-oil","grams":4},{"food":"salt","grams":1.2},{"food":"vinegar-white","grams":10}],
+  "modifications": [
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"soy-sauce":0.6,"vinegar-white":0.5}}
+  ],
+  "note": {"en":"The wrappers are entered as flour and water; the vinegar dip is entered as white vinegar.","zh":"饺子皮按面粉和水计算;蘸醋以白醋计算。"}
+ },
+ {
+  "id": "egg-fried-rice",
+  "names": {"en":"Egg fried rice with vegetables","zh":"蔬菜蛋炒饭"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG","US"],
+  "ingredients": [{"food":"rice-white-cooked","grams":250},{"food":"egg-boiled","grams":60},{"food":"green-peas-cooked","grams":30},{"food":"carrot-raw","grams":25},{"food":"scallion-raw","grams":10},{"food":"canola-oil","grams":14},{"food":"soy-sauce","grams":8},{"food":"salt","grams":1}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}},
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"green-peas-cooked":2,"carrot-raw":2}}
+  ]
+ },
+ {
+  "id": "beef-noodle-soup",
+  "names": {"en":"Beef noodle soup","zh":"牛肉面"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese","northern_chinese"],
+  "packs": ["CN"],
+  "ingredients": [{"food":"wheat-noodles-cooked","grams":250},{"food":"beef-lean-cooked","grams":80},{"food":"bok-choy-cooked","grams":60},{"food":"daikon-cooked","grams":60},{"food":"water","grams":400},{"food":"soy-sauce","grams":10},{"food":"salt","grams":2},{"food":"ginger-raw","grams":4},{"food":"garlic-raw","grams":4},{"food":"scallion-raw","grams":6},{"food":"canola-oil","grams":6},{"food":"chili-powder","grams":0.5},{"food":"cilantro-raw","grams":3}],
+  "modifications": [
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"wheat-noodles-cooked":0.6}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"bok-choy-cooked":2}}
+  ],
+  "note": {"en":"The broth is entered as salted water with soy sauce.","zh":"汤底以盐水加酱油计算。"}
+ },
+ {
+  "id": "millet-sweet-potato-porridge",
+  "names": {"en":"Millet porridge with sweet potato","zh":"小米红薯粥"},
+  "kind": "home",
+  "meals": ["breakfast"],
+  "cuisines": ["chinese","northern_chinese"],
+  "packs": ["CN"],
+  "ingredients": [{"food":"millet-cooked","grams":200},{"food":"water","grams":150},{"food":"sweet-potato-cooked","grams":100}]
+ },
+ {
+  "id": "tempeh-stir-fry-rice",
+  "names": {"en":"Tempeh and long bean stir-fry with rice","zh":"天贝炒长豆配饭","ms":"Tempe goreng kacang panjang dengan nasi"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"tempeh","grams":100},{"food":"long-beans-cooked","grams":80},{"food":"onion-raw","grams":20},{"food":"garlic-raw","grams":4},{"food":"chili-red-raw","grams":6},{"food":"palm-oil","grams":12},{"food":"soy-sauce","grams":8},{"food":"sugar-brown","grams":4},{"food":"salt","grams":0.8},{"food":"rice-white-cooked","grams":200}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"palm-oil":0.5}}
+  ],
+  "note": {"en":"Sweet soy sauce (kicap manis) is entered as soy sauce and brown sugar.","zh":"甜酱油(kicap manis)以酱油加红糖计算。"}
+ },
+ {
+  "id": "grilled-fish-sambal-rice",
+  "names": {"en":"Grilled fish with sambal and rice","zh":"参巴烤鱼配饭","ms":"Ikan bakar dengan sambal dan nasi"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"mackerel-cooked","grams":110},{"food":"chili-sauce","grams":25},{"food":"shrimp-cooked","grams":3},{"food":"onion-raw","grams":15},{"food":"palm-oil","grams":8},{"food":"lime-juice","grams":8},{"food":"sugar-brown","grams":3},{"food":"salt","grams":1},{"food":"cucumber-raw","grams":40},{"food":"rice-white-cooked","grams":200}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"no-sambal","label":{"en":"No sambal","zh":"不要参巴辣椒"},"remove":["chili-sauce","shrimp-cooked","onion-raw","sugar-brown"],"scale":{"palm-oil":0.4}}
+  ],
+  "note": {"en":"Sambal is entered as chilli sauce with onion, sugar, oil and a little shrimp (for the shrimp paste).","zh":"参巴以辣椒酱加洋葱、糖、油和少量虾(代替虾酱)计算。"}
+ },
+ {
+  "id": "sayur-lodeh-rice",
+  "names": {"en":"Sayur lodeh (vegetables in light coconut gravy) with rice","zh":"椰汁杂菜(sayur lodeh)配饭","ms":"Sayur lodeh dengan nasi"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"cabbage-cooked","grams":80},{"food":"long-beans-cooked","grams":50},{"food":"carrot-raw","grams":30},{"food":"eggplant-cooked","grams":40},{"food":"tofu-fried","grams":26},{"food":"tempeh","grams":40},{"food":"coconut-milk","grams":60},{"food":"water","grams":150},{"food":"turmeric-ground","grams":1},{"food":"onion-raw","grams":15},{"food":"garlic-raw","grams":3},{"food":"chili-red-raw","grams":4},{"food":"palm-oil","grams":4},{"food":"sugar-white","grams":2},{"food":"salt","grams":2},{"food":"rice-white-cooked","grams":200}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"coconut-milk":0.5,"water":0.5,"salt":0.5,"palm-oil":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"cabbage-cooked":1.5,"long-beans-cooked":1.5,"eggplant-cooked":1.5}}
+  ],
+  "note": {"en":"Made here without dried shrimp or shrimp paste, which many recipes include.","zh":"此处不加虾米或虾酱,不少做法会加。"}
+ },
+ {
+  "id": "nasi-goreng",
+  "names": {"en":"Nasi goreng (fried rice with egg and chicken)","zh":"马来炒饭(nasi goreng)","ms":"Nasi goreng"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["malay"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-cooked","grams":250},{"food":"egg-boiled","grams":50},{"food":"chicken-breast-cooked","grams":50},{"food":"shrimp-cooked","grams":15},{"food":"onion-raw","grams":20},{"food":"garlic-raw","grams":4},{"food":"chili-sauce","grams":15},{"food":"soy-sauce","grams":10},{"food":"sugar-brown","grams":5},{"food":"palm-oil","grams":16},{"food":"green-peas-cooked","grams":20},{"food":"scallion-raw","grams":5},{"food":"cucumber-raw","grams":30},{"food":"salt","grams":0.8}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"palm-oil":0.5}},
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]},
+   {"id":"no-sambal","label":{"en":"No sambal","zh":"不要参巴辣椒"},"remove":["chili-sauce"]}
+  ],
+  "note": {"en":"Sweet soy sauce (kicap manis) is entered as soy sauce and brown sugar; the shrimp also covers the shrimp paste.","zh":"甜酱油(kicap manis)以酱油加红糖计算;虾也包括虾酱。"}
+ },
+ {
+  "id": "dhal-rice",
+  "names": {"en":"Dhal with rice","zh":"扁豆糊(dhal)配饭","ms":"Dal dengan nasi"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["indian"],
+  "packs": ["SG","US"],
+  "ingredients": [{"food":"lentils-cooked","grams":200},{"food":"rice-white-cooked","grams":200},{"food":"onion-raw","grams":25},{"food":"tomato-raw","grams":40},{"food":"garlic-raw","grams":4},{"food":"ginger-raw","grams":4},{"food":"canola-oil","grams":8},{"food":"turmeric-ground","grams":1},{"food":"cumin-seed","grams":1.5},{"food":"chili-powder","grams":0.5},{"food":"salt","grams":2.2},{"food":"water","grams":100},{"food":"cilantro-raw","grams":3}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"add":[{"food":"spinach-cooked","grams":80}]}
+  ]
+ },
+ {
+  "id": "chana-masala-chapati",
+  "names": {"en":"Chana masala with chapati","zh":"鹰嘴豆咖喱(chana masala)配印度薄饼"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["indian"],
+  "packs": ["SG","US"],
+  "ingredients": [{"food":"chickpeas-cooked","grams":180},{"food":"chapati-wholemeal","grams":100},{"food":"onion-raw","grams":40},{"food":"tomato-raw","grams":80},{"food":"garlic-raw","grams":4},{"food":"ginger-raw","grams":4},{"food":"canola-oil","grams":10},{"food":"curry-powder","grams":4},{"food":"cumin-seed","grams":1},{"food":"chili-powder","grams":0.5},{"food":"turmeric-ground","grams":0.5},{"food":"salt","grams":2.2},{"food":"water","grams":80},{"food":"cilantro-raw","grams":3}],
+  "modifications": [
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"add":[{"food":"spinach-cooked","grams":80}]}
+  ]
+ },
+ {
+  "id": "vegetable-curry-rice",
+  "names": {"en":"Vegetable curry with rice","zh":"蔬菜咖喱配饭","ms":"Kari sayur dengan nasi"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["indian"],
+  "packs": ["SG","US"],
+  "ingredients": [{"food":"potato-boiled","grams":80},{"food":"cauliflower-cooked","grams":80},{"food":"carrot-raw","grams":40},{"food":"green-peas-cooked","grams":40},{"food":"eggplant-cooked","grams":40},{"food":"onion-raw","grams":30},{"food":"tomato-raw","grams":50},{"food":"coconut-milk","grams":50},{"food":"canola-oil","grams":8},{"food":"curry-powder","grams":5},{"food":"turmeric-ground","grams":0.5},{"food":"garlic-raw","grams":4},{"food":"ginger-raw","grams":4},{"food":"salt","grams":2.2},{"food":"water","grams":120},{"food":"rice-white-cooked","grams":200}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-gravy","label":{"en":"Less gravy","zh":"少汁"},"scale":{"coconut-milk":0.5,"water":0.5,"salt":0.6}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}}
+  ]
+ },
+ {
+  "id": "tandoori-chicken-salad",
+  "names": {"en":"Tandoori-style chicken with salad","zh":"坦都里风味烤鸡配沙拉"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["indian"],
+  "packs": ["SG","US"],
+  "ingredients": [{"food":"chicken-thigh-skinless-cooked","grams":150},{"food":"yogurt-plain","grams":40},{"food":"lemon-juice","grams":10},{"food":"garlic-raw","grams":4},{"food":"ginger-raw","grams":4},{"food":"curry-powder","grams":2},{"food":"chili-powder","grams":1},{"food":"cumin-seed","grams":1},{"food":"turmeric-ground","grams":0.5},{"food":"canola-oil","grams":5},{"food":"salt","grams":1.5},{"food":"lettuce-romaine-raw","grams":60},{"food":"cucumber-raw","grams":60},{"food":"tomato-raw","grams":60},{"food":"onion-raw","grams":20}],
+  "modifications": [
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"lettuce-romaine-raw":2,"cucumber-raw":2,"tomato-raw":2}}
+  ]
+ },
+ {
+  "id": "curd-rice",
+  "names": {"en":"Curd rice (yogurt rice)","zh":"酸奶饭(curd rice)"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["south_indian","indian"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"rice-white-cooked","grams":200},{"food":"yogurt-plain","grams":150},{"food":"milk-whole","grams":30},{"food":"canola-oil","grams":4},{"food":"curry-powder","grams":1},{"food":"ginger-raw","grams":2},{"food":"chili-red-raw","grams":2},{"food":"cucumber-raw","grams":30},{"food":"carrot-raw","grams":15},{"food":"salt","grams":1.5},{"food":"cilantro-raw","grams":2}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}}
+  ],
+  "note": {"en":"Curry powder stands in for the tempering spices (mustard seed, curry leaves), which the source does not list.","zh":"以咖喱粉代替爆香用的香料(芥菜籽、咖喱叶),数据源中没有这些食材。"}
+ },
+ {
+  "id": "oatmeal-fruit-nuts",
+  "names": {"en":"Oatmeal with banana, blueberries and walnuts","zh":"燕麦粥配香蕉、蓝莓和核桃","es":"Avena con plátano, arándanos y nueces"},
+  "kind": "home",
+  "meals": ["breakfast"],
+  "cuisines": ["western","american"],
+  "packs": ["US","SG","CN"],
+  "ingredients": [{"food":"oatmeal-cooked","grams":235},{"food":"banana-raw","grams":60},{"food":"blueberries-raw","grams":50},{"food":"walnuts","grams":15},{"food":"cinnamon-ground","grams":1}]
+ },
+ {
+  "id": "greek-yogurt-bowl",
+  "names": {"en":"Greek yogurt bowl with berries, oats and honey","zh":"希腊酸奶碗(莓果、燕麦、蜂蜜)","es":"Bowl de yogur griego con frutos rojos, avena y miel"},
+  "kind": "home",
+  "meals": ["breakfast","snack"],
+  "cuisines": ["western","american"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"greek-yogurt-low-fat","grams":170},{"food":"strawberries-raw","grams":80},{"food":"blueberries-raw","grams":50},{"food":"oats-rolled-dry","grams":20},{"food":"almonds","grams":12},{"food":"honey","grams":7},{"food":"chia-seeds","grams":5}],
+  "modifications": [
+   {"id":"kosong","label":{"en":"No honey","zh":"不加蜂蜜"},"remove":["honey"]}
+  ]
+ },
+ {
+  "id": "wholemeal-toast-eggs",
+  "names": {"en":"Wholemeal toast with scrambled eggs","zh":"全麦吐司配炒蛋","es":"Pan integral tostado con huevos revueltos"},
+  "kind": "home",
+  "meals": ["breakfast"],
+  "cuisines": ["western","american"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"bread-wholemeal","grams":64},{"food":"egg-boiled","grams":100},{"food":"butter-salted","grams":5},{"food":"milk-whole","grams":15},{"food":"tomato-raw","grams":60},{"food":"salt","grams":0.5},{"food":"black-pepper","grams":0.2}]
+ },
+ {
+  "id": "avocado-toast",
+  "names": {"en":"Avocado toast on wholemeal bread","zh":"牛油果全麦吐司","es":"Pan integral tostado con aguacate"},
+  "kind": "home",
+  "meals": ["breakfast","lunch"],
+  "cuisines": ["western","american"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"bread-wholemeal","grams":64},{"food":"avocado-raw","grams":100},{"food":"lemon-juice","grams":5},{"food":"olive-oil","grams":3},{"food":"tomato-raw","grams":60},{"food":"pumpkin-seeds","grams":8},{"food":"salt","grams":0.6},{"food":"black-pepper","grams":0.2}]
+ },
+ {
+  "id": "chicken-salad",
+  "names": {"en":"Grilled chicken salad with olive oil dressing","zh":"烤鸡肉沙拉(橄榄油汁)","es":"Ensalada de pollo a la parrilla"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["western","american","mediterranean"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"chicken-breast-cooked","grams":120},{"food":"lettuce-romaine-raw","grams":90},{"food":"tomato-raw","grams":80},{"food":"cucumber-raw","grams":60},{"food":"bell-pepper-red-raw","grams":40},{"food":"carrot-raw","grams":30},{"food":"olive-oil","grams":12},{"food":"lemon-juice","grams":10},{"food":"salt","grams":1},{"food":"black-pepper","grams":0.2},{"food":"bread-wholemeal","grams":32}],
+  "modifications": [
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"olive-oil":0.5}}
+  ]
+ },
+ {
+  "id": "turkey-sandwich-wholemeal",
+  "names": {"en":"Turkey sandwich on wholemeal bread","zh":"火鸡胸肉全麦三明治","es":"Sándwich de pavo en pan integral"},
+  "kind": "home",
+  "meals": ["lunch"],
+  "cuisines": ["western","american"],
+  "packs": ["US"],
+  "ingredients": [{"food":"bread-wholemeal","grams":64},{"food":"turkey-breast-cooked","grams":70},{"food":"lettuce-romaine-raw","grams":20},{"food":"tomato-raw","grams":40},{"food":"mayonnaise","grams":8},{"food":"salt","grams":0.8}],
+  "modifications": [
+   {"id":"less-sauce","label":{"en":"Less mayonnaise","zh":"少蛋黄酱"},"scale":{"mayonnaise":0.5}}
+  ],
+  "note": {"en":"Roast turkey breast with salt added; packaged deli turkey is saltier.","zh":"按烤火鸡胸肉加盐计算;包装熟食火鸡肉片更咸。"}
+ },
+ {
+  "id": "salmon-quinoa-broccoli",
+  "names": {"en":"Baked salmon with quinoa and broccoli","zh":"烤三文鱼配藜麦和西兰花","es":"Salmón al horno con quinoa y brócoli"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["western","american"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"salmon-cooked","grams":120},{"food":"quinoa-cooked","grams":150},{"food":"broccoli-cooked","grams":120},{"food":"olive-oil","grams":6},{"food":"lemon-juice","grams":8},{"food":"garlic-raw","grams":3},{"food":"salt","grams":1.2},{"food":"black-pepper","grams":0.2}],
+  "modifications": [
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"broccoli-cooked":1.5}}
+  ]
+ },
+ {
+  "id": "pasta-tomato-chicken",
+  "names": {"en":"Pasta with tomato sauce and chicken","zh":"番茄酱鸡肉意面","es":"Pasta con salsa de tomate y pollo"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["western","mediterranean"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"pasta-cooked","grams":220},{"food":"pasta-sauce-tomato","grams":130},{"food":"chicken-breast-cooked","grams":80},{"food":"olive-oil","grams":6},{"food":"onion-raw","grams":20},{"food":"garlic-raw","grams":3},{"food":"basil-fresh","grams":3},{"food":"salt","grams":0.5}],
+  "modifications": [
+   {"id":"less-noodles","label":{"en":"Less pasta","zh":"少面"},"scale":{"pasta-cooked":0.6}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"pasta-sauce-tomato":0.6}}
+  ]
+ },
+ {
+  "id": "black-bean-burrito-bowl",
+  "names": {"en":"Black bean burrito bowl","zh":"墨西哥黑豆饭碗","es":"Bowl de burrito con frijoles negros"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["mexican","american"],
+  "packs": ["US"],
+  "ingredients": [{"food":"rice-brown-cooked","grams":150},{"food":"black-beans-cooked","grams":130},{"food":"corn-sweet-cooked","grams":50},{"food":"salsa","grams":60},{"food":"avocado-raw","grams":50},{"food":"lettuce-romaine-raw","grams":40},{"food":"tomato-raw","grams":50},{"food":"lime-juice","grams":8},{"food":"cilantro-raw","grams":4},{"food":"olive-oil","grams":4},{"food":"cumin-seed","grams":0.5},{"food":"salt","grams":0.8}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-brown-cooked":0.6}},
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"salsa":0.5}}
+  ]
+ },
+ {
+  "id": "chicken-tacos",
+  "names": {"en":"Chicken tacos (3, corn tortillas)","zh":"鸡肉玉米饼塔可(3个)","es":"Tacos de pollo (3, tortilla de maíz)"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["mexican","american"],
+  "packs": ["US"],
+  "ingredients": [{"food":"tortilla-corn","grams":75},{"food":"chicken-breast-cooked","grams":90},{"food":"salsa","grams":45},{"food":"avocado-raw","grams":40},{"food":"lettuce-romaine-raw","grams":30},{"food":"onion-raw","grams":20},{"food":"cilantro-raw","grams":5},{"food":"lime-juice","grams":8},{"food":"canola-oil","grams":5},{"food":"cumin-seed","grams":0.5},{"food":"chili-powder","grams":0.5},{"food":"salt","grams":0.8}],
+  "modifications": [
+   {"id":"less-sauce","label":{"en":"Less sauce","zh":"少酱"},"scale":{"salsa":0.5}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"lettuce-romaine-raw":2}}
+  ]
+ },
+ {
+  "id": "lentil-soup",
+  "names": {"en":"Lentil and vegetable soup with wholemeal bread","zh":"扁豆蔬菜汤配全麦面包","es":"Sopa de lentejas con verduras y pan integral"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["mediterranean","western"],
+  "packs": ["US"],
+  "ingredients": [{"food":"lentils-cooked","grams":200},{"food":"carrot-raw","grams":40},{"food":"celery-raw","grams":30},{"food":"onion-raw","grams":40},{"food":"tomato-raw","grams":80},{"food":"garlic-raw","grams":4},{"food":"olive-oil","grams":8},{"food":"water","grams":300},{"food":"cumin-seed","grams":1},{"food":"salt","grams":2.2},{"food":"black-pepper","grams":0.2},{"food":"bread-wholemeal","grams":32}]
+ },
+ {
+  "id": "chickpea-salad",
+  "names": {"en":"Chickpea salad with cucumber, tomato and olive oil","zh":"鹰嘴豆沙拉(黄瓜、番茄、橄榄油)","es":"Ensalada de garbanzos con pepino y tomate"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["mediterranean","middle_eastern"],
+  "packs": ["US"],
+  "ingredients": [{"food":"chickpeas-cooked","grams":160},{"food":"cucumber-raw","grams":80},{"food":"tomato-raw","grams":100},{"food":"bell-pepper-red-raw","grams":40},{"food":"onion-raw","grams":20},{"food":"olive-oil","grams":12},{"food":"lemon-juice","grams":12},{"food":"cilantro-raw","grams":4},{"food":"cumin-seed","grams":0.5},{"food":"salt","grams":1.2}],
+  "modifications": [
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"olive-oil":0.5}}
+  ]
+ },
+ {
+  "id": "vegetable-omelette",
+  "names": {"en":"Vegetable omelette with wholemeal toast","zh":"蔬菜煎蛋卷配全麦吐司","es":"Omelette de verduras con pan integral"},
+  "kind": "home",
+  "meals": ["breakfast","lunch"],
+  "cuisines": ["western","american"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"egg-boiled","grams":100},{"food":"mushroom-white-cooked","grams":40},{"food":"bell-pepper-red-raw","grams":30},{"food":"onion-raw","grams":20},{"food":"spinach-raw","grams":20},{"food":"olive-oil","grams":6},{"food":"salt","grams":0.8},{"food":"black-pepper","grams":0.2},{"food":"bread-wholemeal","grams":32}]
+ },
+ {
+  "id": "baked-potato-cottage-cheese",
+  "names": {"en":"Baked potato with cottage cheese and salad","zh":"烤土豆配茅屋奶酪和沙拉","es":"Papa al horno con queso cottage y ensalada"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["western","american"],
+  "packs": ["US"],
+  "ingredients": [{"food":"potato-baked","grams":250},{"food":"cottage-cheese","grams":115},{"food":"scallion-raw","grams":8},{"food":"olive-oil","grams":4},{"food":"lettuce-romaine-raw","grams":50},{"food":"tomato-raw","grams":60},{"food":"salt","grams":0.3},{"food":"black-pepper","grams":0.2}]
+ },
+ {
+  "id": "tuna-salad",
+  "names": {"en":"Tuna salad with egg, vegetables and wholemeal bread","zh":"金枪鱼沙拉(配鸡蛋、蔬菜和全麦面包)","es":"Ensalada de atún con huevo y verduras"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["western","american","mediterranean"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"tuna-canned-in-water","grams":100},{"food":"egg-boiled","grams":50},{"food":"lettuce-romaine-raw","grams":80},{"food":"tomato-raw","grams":80},{"food":"cucumber-raw","grams":60},{"food":"corn-sweet-cooked","grams":40},{"food":"olive-oil","grams":10},{"food":"lemon-juice","grams":10},{"food":"salt","grams":0.3},{"food":"black-pepper","grams":0.2},{"food":"bread-wholemeal","grams":32}],
+  "modifications": [
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"olive-oil":0.5}}
+  ]
+ },
+ {
+  "id": "salmon-rice-miso-soup",
+  "names": {"en":"Grilled salmon with rice and miso soup","zh":"烤三文鱼配饭和味噌汤"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["japanese"],
+  "packs": ["US","SG","CN"],
+  "ingredients": [{"food":"salmon-cooked","grams":90},{"food":"rice-white-cooked","grams":180},{"food":"miso","grams":15},{"food":"tofu-soft","grams":50},{"food":"seaweed-laver-raw","grams":8},{"food":"scallion-raw","grams":5},{"food":"water","grams":200},{"food":"soy-sauce","grams":4},{"food":"salt","grams":0.5}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}}
+  ],
+  "note": {"en":"The soup stock (dashi) is entered as water; fresh laver stands in for the wakame.","zh":"高汤(出汁)以水计算;以鲜紫菜代替裙带菜。"}
+ },
+ {
+  "id": "chicken-pho",
+  "names": {"en":"Vietnamese-style chicken noodle soup (pho ga)","zh":"越式鸡肉河粉"},
+  "kind": "home",
+  "meals": ["breakfast","lunch","dinner"],
+  "cuisines": ["vietnamese"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"rice-noodles-cooked","grams":220},{"food":"chicken-skinless-poached","grams":80},{"food":"bean-sprouts-raw","grams":40},{"food":"onion-raw","grams":15},{"food":"scallion-raw","grams":6},{"food":"cilantro-raw","grams":4},{"food":"basil-fresh","grams":3},{"food":"fish-sauce","grams":8},{"food":"lime-juice","grams":8},{"food":"ginger-raw","grams":4},{"food":"chili-red-raw","grams":3},{"food":"water","grams":400},{"food":"salt","grams":1.2}],
+  "modifications": [
+   {"id":"less-noodles","label":{"en":"Less noodles","zh":"少面"},"scale":{"rice-noodles-cooked":0.6}},
+   {"id":"more-vegetables","label":{"en":"More vegetables","zh":"加菜"},"scale":{"bean-sprouts-raw":2}}
+  ],
+  "note": {"en":"The broth is entered as salted water with fish sauce.","zh":"汤底以盐水加鱼露计算。"}
+ },
+ {
+  "id": "thai-basil-chicken-rice",
+  "names": {"en":"Thai basil chicken with rice and egg","zh":"泰式罗勒鸡肉饭(加蛋)"},
+  "kind": "home",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["thai"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"chicken-thigh-skinless-cooked","grams":110},{"food":"basil-fresh","grams":8},{"food":"garlic-raw","grams":6},{"food":"chili-red-raw","grams":8},{"food":"green-beans-cooked","grams":40},{"food":"canola-oil","grams":14},{"food":"fish-sauce","grams":6},{"food":"soy-sauce","grams":6},{"food":"oyster-sauce","grams":8},{"food":"sugar-white","grams":3},{"food":"rice-white-cooked","grams":200},{"food":"egg-boiled","grams":50}],
+  "modifications": [
+   {"id":"less-rice","label":{"en":"Less rice","zh":"少饭"},"scale":{"rice-white-cooked":0.6}},
+   {"id":"brown-rice","label":{"en":"Brown rice instead of white","zh":"换糙米饭"},"swap":{"rice-white-cooked":"rice-brown-cooked"}},
+   {"id":"less-oil","label":{"en":"Less oil","zh":"少油"},"scale":{"canola-oil":0.5}},
+   {"id":"no-egg","label":{"en":"No egg","zh":"不加蛋"},"remove":["egg-boiled"]}
+  ],
+  "note": {"en":"Sweet basil stands in for holy basil.","zh":"以甜罗勒代替打抛叶(圣罗勒)。"}
+ },
+ {
+  "id": "banana-snack",
+  "names": {"en":"Banana (1 medium)","zh":"香蕉1根","ms":"Pisang (1 biji)","es":"Plátano (1 mediano)"},
+  "kind": "snack",
+  "meals": ["snack"],
+  "cuisines": ["western","chinese","malay"],
+  "packs": ["SG","US","CN"],
+  "ingredients": [{"food":"banana-raw","grams":120}]
+ },
+ {
+  "id": "cut-fruit-cup",
+  "names": {"en":"Cut fruit cup (papaya, watermelon, pineapple)","zh":"切水果杯(木瓜、西瓜、菠萝)","ms":"Buah potong (betik, tembikai, nanas)"},
+  "kind": "snack",
+  "meals": ["snack"],
+  "cuisines": ["singapore_hawker"],
+  "packs": ["SG"],
+  "ingredients": [{"food":"papaya-raw","grams":100},{"food":"watermelon-raw","grams":100},{"food":"pineapple-raw","grams":80}]
+ },
+ {
+  "id": "apple-peanut-butter",
+  "names": {"en":"Apple slices with peanut butter","zh":"苹果片配花生酱","es":"Manzana con crema de cacahuate"},
+  "kind": "snack",
+  "meals": ["snack"],
+  "cuisines": ["american"],
+  "packs": ["US"],
+  "ingredients": [{"food":"apple-raw","grams":180},{"food":"peanut-butter","grams":16}]
+ },
+ {
+  "id": "almonds-handful",
+  "names": {"en":"Almonds (small handful)","zh":"杏仁一小把","es":"Almendras (un puñado pequeño)"},
+  "kind": "snack",
+  "meals": ["snack"],
+  "cuisines": ["western","american"],
+  "packs": ["SG","US","CN"],
+  "ingredients": [{"food":"almonds","grams":28}]
+ },
+ {
+  "id": "yogurt-mango",
+  "names": {"en":"Plain low-fat yogurt with mango","zh":"低脂原味酸奶配芒果","es":"Yogur natural con mango"},
+  "kind": "snack",
+  "meals": ["snack"],
+  "cuisines": ["western"],
+  "packs": ["SG","US","CN"],
+  "ingredients": [{"food":"yogurt-plain-low-fat","grams":125},{"food":"mango-raw","grams":80}]
+ },
+ {
+  "id": "soy-milk-unsweetened-cup",
+  "names": {"en":"Soy milk, unsweetened (1 cup)","zh":"无糖豆浆1杯","ms":"Susu soya tanpa gula (1 cawan)"},
+  "kind": "snack",
+  "meals": ["breakfast","snack"],
+  "cuisines": ["chinese","singapore_hawker"],
+  "packs": ["SG","CN"],
+  "ingredients": [{"food":"soy-milk-unsweetened","grams":250}],
+  "note": {"en":"The record is a calcium-fortified US soy milk; fresh soy milk has much less calcium.","zh":"数据来自美国的加钙豆奶;现磨豆浆的钙含量低得多。"}
+ },
+ {
+  "id": "boiled-egg-snack",
+  "names": {"en":"Boiled egg (1 large)","zh":"水煮蛋1个","ms":"Telur rebus (1 biji)","es":"Huevo duro (1 grande)"},
+  "kind": "snack",
+  "meals": ["breakfast","snack"],
+  "cuisines": ["western","chinese"],
+  "packs": ["SG","US","CN"],
+  "ingredients": [{"food":"egg-boiled","grams":50}]
+ },
+ {
+  "id": "edamame-snack",
+  "names": {"en":"Edamame, shelled (1/2 cup)","zh":"毛豆半杯(去荚)"},
+  "kind": "snack",
+  "meals": ["snack"],
+  "cuisines": ["japanese","chinese"],
+  "packs": ["SG","US","CN"],
+  "ingredients": [{"food":"edamame-cooked","grams":80},{"food":"salt","grams":0.3}]
+ },
+ {
+  "id": "wholemeal-crackers-peanut-butter",
+  "names": {"en":"Wholemeal crackers with peanut butter","zh":"全麦饼干配花生酱","es":"Galletas integrales con crema de cacahuate"},
+  "kind": "snack",
+  "meals": ["snack"],
+  "cuisines": ["western","american"],
+  "packs": ["US","SG"],
+  "ingredients": [{"food":"crackers-wholewheat","grams":28},{"food":"peanut-butter","grams":16}]
+ },
+ {
+  "id": "hummus-vegetable-sticks",
+  "names": {"en":"Hummus with carrot and cucumber sticks","zh":"鹰嘴豆泥配胡萝卜和黄瓜条","es":"Hummus con palitos de zanahoria y pepino"},
+  "kind": "snack",
+  "meals": ["snack"],
+  "cuisines": ["mediterranean","middle_eastern"],
+  "packs": ["US"],
+  "ingredients": [{"food":"hummus","grams":60},{"food":"carrot-raw","grams":80},{"food":"cucumber-raw","grams":60}]
+ },
+ {
+  "id": "red-date-goji-tea",
+  "names": {"en":"Red date and goji berry tea","zh":"红枣枸杞茶"},
+  "kind": "medicinal",
+  "meals": ["snack"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"jujube-dried","grams":15},{"food":"goji-berries-dried","grams":8},{"food":"water","grams":300}],
+  "note": {"en":"Assumes the fruit is eaten; the liquid alone has less.","zh":"按连同果肉一起吃计算;只喝汤水则较少。"}
+ },
+ {
+  "id": "mung-bean-soup",
+  "names": {"en":"Mung bean sweet soup","zh":"绿豆汤"},
+  "kind": "medicinal",
+  "meals": ["snack"],
+  "cuisines": ["chinese","cantonese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"mung-beans-cooked","grams":120},{"food":"sugar-white","grams":15},{"food":"water","grams":250}],
+  "modifications": [
+   {"id":"siew-dai","label":{"en":"Less sweet (half the sugar)","zh":"少甜(糖减半)"},"scale":{"sugar-white":0.5}},
+   {"id":"kosong","label":{"en":"No added sugar","zh":"不加糖"},"remove":["sugar-white"]}
+  ]
+ },
+ {
+  "id": "red-bean-soup",
+  "names": {"en":"Red bean sweet soup","zh":"红豆汤"},
+  "kind": "medicinal",
+  "meals": ["snack"],
+  "cuisines": ["chinese","cantonese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"adzuki-beans-cooked","grams":120},{"food":"sugar-white","grams":18},{"food":"water","grams":250}],
+  "modifications": [
+   {"id":"siew-dai","label":{"en":"Less sweet (half the sugar)","zh":"少甜(糖减半)"},"scale":{"sugar-white":0.5}},
+   {"id":"kosong","label":{"en":"No added sugar","zh":"不加糖"},"remove":["sugar-white"]}
+  ]
+ },
+ {
+  "id": "lotus-seed-longan-sweet-soup",
+  "names": {"en":"Lotus seed, longan and red date sweet soup","zh":"莲子桂圆红枣糖水"},
+  "kind": "medicinal",
+  "meals": ["snack"],
+  "cuisines": ["chinese","cantonese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"lotus-seeds-dried","grams":20},{"food":"longan-dried","grams":10},{"food":"jujube-dried","grams":12},{"food":"sugar-white","grams":10},{"food":"water","grams":300}],
+  "modifications": [
+   {"id":"siew-dai","label":{"en":"Less sweet (half the sugar)","zh":"少甜(糖减半)"},"scale":{"sugar-white":0.5}},
+   {"id":"kosong","label":{"en":"No added sugar","zh":"不加糖"},"remove":["sugar-white"]}
+  ],
+  "note": {"en":"Made without lily bulb, which the source does not list.","zh":"未加百合,数据源中没有这种食材。"}
+ },
+ {
+  "id": "chinese-yam-pork-rib-soup",
+  "names": {"en":"Chinese yam and pork rib soup","zh":"山药排骨汤"},
+  "kind": "medicinal",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"chinese-yam-cooked","grams":120},{"food":"pork-ribs-cooked","grams":70},{"food":"goji-berries-dried","grams":5},{"food":"jujube-dried","grams":8},{"food":"ginger-raw","grams":4},{"food":"water","grams":400},{"food":"salt","grams":1.8}],
+  "note": {"en":"The yam is entered with the closest record in the source, a steamed mountain yam.","zh":"山药以数据源中最接近的蒸山药(mountain yam)记录计算。"}
+ },
+ {
+  "id": "ginger-jujube-tea",
+  "names": {"en":"Ginger and red date tea","zh":"姜枣茶"},
+  "kind": "medicinal",
+  "meals": ["snack"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"ginger-raw","grams":8},{"food":"jujube-dried","grams":15},{"food":"sugar-brown","grams":8},{"food":"water","grams":300}],
+  "modifications": [
+   {"id":"siew-dai","label":{"en":"Less sweet (half the sugar)","zh":"少甜(糖减半)"},"scale":{"sugar-brown":0.5}},
+   {"id":"kosong","label":{"en":"No added sugar","zh":"不加糖"},"remove":["sugar-brown"]}
+  ],
+  "note": {"en":"Assumes the fruit is eaten; the liquid alone has less.","zh":"按连同果肉一起吃计算;只喝汤水则较少。"}
+ },
+ {
+  "id": "black-sesame-walnut-porridge",
+  "names": {"en":"Black sesame and walnut rice porridge","zh":"黑芝麻核桃粥"},
+  "kind": "medicinal",
+  "meals": ["breakfast","snack"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"rice-white-raw","grams":40},{"food":"sesame-seeds","grams":12},{"food":"walnuts","grams":12},{"food":"sugar-white","grams":8},{"food":"water","grams":400}],
+  "modifications": [
+   {"id":"siew-dai","label":{"en":"Less sweet (half the sugar)","zh":"少甜(糖减半)"},"scale":{"sugar-white":0.5}},
+   {"id":"kosong","label":{"en":"No added sugar","zh":"不加糖"},"remove":["sugar-white"]}
+  ],
+  "note": {"en":"The source has one sesame record for white and black seeds.","zh":"数据源对白芝麻和黑芝麻只有同一条记录。"}
+ },
+ {
+  "id": "barley-winter-melon-soup",
+  "names": {"en":"Pearl barley and winter melon soup","zh":"洋薏米冬瓜汤"},
+  "kind": "medicinal",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese","cantonese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"barley-pearled-cooked","grams":80},{"food":"winter-melon-cooked","grams":200},{"food":"ginger-raw","grams":3},{"food":"water","grams":350},{"food":"salt","grams":1.5}],
+  "note": {"en":"Made with pearl barley; Job's tears (薏米, coix seed) is not in the source. A light soup, usually part of a meal.","zh":"用洋薏米(珍珠大麦);数据源中没有薏米(薏苡仁)。清淡汤品,通常作为一餐的一部分。"}
+ },
+ {
+  "id": "steamed-pear-rock-sugar",
+  "names": {"en":"Steamed pear with rock sugar","zh":"冰糖炖雪梨"},
+  "kind": "medicinal",
+  "meals": ["snack"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"asian-pear-raw","grams":250},{"food":"sugar-white","grams":10},{"food":"goji-berries-dried","grams":3},{"food":"water","grams":100}],
+  "modifications": [
+   {"id":"siew-dai","label":{"en":"Less sweet (half the sugar)","zh":"少甜(糖减半)"},"scale":{"sugar-white":0.5}},
+   {"id":"kosong","label":{"en":"No added sugar","zh":"不加糖"},"remove":["sugar-white"]}
+  ],
+  "note": {"en":"Rock sugar is entered as white sugar.","zh":"冰糖以白砂糖计算。"}
+ },
+ {
+  "id": "chicken-soup-goji-jujube",
+  "names": {"en":"Chicken soup with goji berries and red dates","zh":"枸杞红枣鸡汤"},
+  "kind": "medicinal",
+  "meals": ["lunch","dinner"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"chicken-with-skin-poached","grams":120},{"food":"goji-berries-dried","grams":6},{"food":"jujube-dried","grams":12},{"food":"ginger-raw","grams":5},{"food":"shiitake-cooked","grams":20},{"food":"water","grams":400},{"food":"salt","grams":1.8}],
+  "modifications": [
+   {"id":"no-skin","label":{"en":"No skin","zh":"去皮"},"swap":{"chicken-with-skin-poached":"chicken-skinless-poached"}}
+  ]
+ },
+ {
+  "id": "longan-red-date-tea",
+  "names": {"en":"Longan and red date tea","zh":"桂圆红枣茶"},
+  "kind": "medicinal",
+  "meals": ["snack"],
+  "cuisines": ["chinese"],
+  "packs": ["CN","SG"],
+  "ingredients": [{"food":"longan-dried","grams":10},{"food":"jujube-dried","grams":12},{"food":"water","grams":300}],
+  "note": {"en":"Assumes the fruit is eaten; the liquid alone has less.","zh":"按连同果肉一起吃计算;只喝汤水则较少。"}
+ }
+]
