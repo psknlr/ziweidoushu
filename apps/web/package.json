@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "android:sync": "npm run build && cap sync android",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "capacitor:copy:after": "node scripts/strip-pwa-assets.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^7.6.8",

@@ -1,16 +1,63 @@
 {
+  "id": "./",
   "name": "紫析",
   "short_name": "紫析",
   "description": "紫析 · 紫微斗数、八字、星座三盘合一。医哲未来人工智能研究院(IMPF-AI)出品:确定性排盘 · 真太阳时 · 六级运限下钻 · 本地档案与合盘 · 可溯源 AI 解读",
   "lang": "zh-CN",
-  "start_url": ".",
-  "scope": ".",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
   "theme_color": "#12132b",
-  "background_color": "#0c0d1f",
+  "background_color": "#0d0e1e",
+  "categories": ["lifestyle", "utilities"],
+  "prefer_related_applications": false,
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/phone-chart.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "紫微命盘:十二宫、星曜亮度与四化"
+    },
+    {
+      "src": "screenshots/phone-agent.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "智能体对话:基于当前命盘提问"
+    },
+    {
+      "src": "screenshots/desktop-chart.jpg",
+      "sizes": "1920x1200",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "桌面端的紫微命盘"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "排盘与档案",
+      "short_name": "排盘",
+      "description": "输入出生信息排盘,或打开已保存的档案",
+      "url": "./?view=profile",
+      "icons": [{ "src": "shortcut-profile.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "智能体对话",
+      "short_name": "智能体",
+      "description": "就当前命盘向智能体提问,查看历史对话",
+      "url": "./?view=agent",
+      "icons": [{ "src": "shortcut-agent.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

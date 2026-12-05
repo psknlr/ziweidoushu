@@ -14,11 +14,13 @@ import { SettingsView } from './components/SettingsView.js';
 import { UnlockDialog } from './components/UnlockDialog.js';
 import { Logo } from './components/Logo.js';
 import { Toaster } from './components/Toaster.js';
-import { IconAgent, IconChart, IconProfile, IconSettings } from './components/Icons.js';
+import { IconAgent, IconChart, IconDownload, IconOffline, IconProfile, IconRetry, IconSettings } from './components/Icons.js';
+import { InstallSheet, runInstallPrompt } from './components/PwaInstall.js';
 import { createKeepAlive } from './lib/keep-alive.js';
 import { loadPreset, savePreset } from './lib/prefs.js';
 import { APP_NAME } from './lib/brand.js';
 import { loadProfiles, type Profile } from './lib/profiles.js';
+import { applyUpdate, parseLaunchView, usePwa } from './lib/pwa.js';
 import { chatRuntime, useRuntimeSnapshot } from './lib/runtime-instance.js';
 import { isNativeApp } from './lib/sw-lifecycle.js';
 import { toast } from './lib/toast.js';
@@ -45,10 +47,17 @@ const BOARD_ITEMS: { id: BoardView; label: string }[] = [
 /** 生成期间尽量保持页面活跃(Web Lock + 屏幕常亮) */
 const keepAlive = createKeepAlive();
 
+/** 主屏幕快捷方式(manifest shortcuts)用 ?view= 指定打开哪一页 */
+const LAUNCH_VIEW: View = parseLaunchView(typeof location === 'undefined' ? '' : location.href) ?? 'profile';
+
+interface LaunchQueue {
+  setConsumer(consumer: (params: { targetURL?: string }) => void): void;
+}
+
 export function App() {
-  const [view, setViewState] = useState<View>('profile');
+  const [view, setViewState] = useState<View>(LAUNCH_VIEW);
   // 每个页面各自记住滚动位置:切走再回来停在原处,新打开的页面从顶部开始
-  const viewRef = useRef<View>('profile');
+  const viewRef = useRef<View>(LAUNCH_VIEW);
   const scrollMemo = useRef<Partial<Record<View, number>>>({});
   const setView = useCallback((next: View) => {
     if (viewRef.current !== next) scrollMemo.current[viewRef.current] = window.scrollY;
@@ -102,6 +111,49 @@ export function App() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [generating]);
+
+  // ---- PWA:快捷方式、安装入口、更新提示 ----
+  const pwa = usePwa();
+  const [installOpen, setInstallOpen] = useState(false);
+
+  useEffect(() => {
+    // 地址栏里的 ?view= 用完即去掉,刷新时不再被它带着走
+    const url = new URL(location.href);
+    if (url.searchParams.has('view')) {
+      url.searchParams.delete('view');
+      history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    // 应用已经开着时再点快捷方式:系统只把窗口切到前台(manifest 的 launch_handler),由这里切换页面,不重载
+    const queue = (window as Window & { launchQueue?: LaunchQueue }).launchQueue;
+    queue?.setConsumer((params) => {
+      const target = params.targetURL ? parseLaunchView(params.targetURL) : null;
+      if (target) setView(target);
+    });
+  }, [setView]);
+
+  /** 启用新版本会刷新页面:有解读在生成时先不动,免得打断 */
+  const updateNow = useCallback(() => {
+    if (chatRuntime.getSnapshot().running.length > 0) {
+      toast('解读正在生成,完成后再更新,以免中断');
+      return;
+    }
+    applyUpdate();
+  }, []);
+
+  useEffect(() => {
+    if (pwa.updateReady) toast(`${APP_NAME}有新版本`, { action: { label: '更新', run: updateNow }, duration: 15000 });
+  }, [pwa.updateReady, updateNow]);
+
+  useEffect(() => {
+    if (pwa.justInstalled) toast(`${APP_NAME}已安装,可从主屏幕 / 桌面打开`, { tone: 'success' });
+  }, [pwa.justInstalled]);
+
+  const canOfferInstall =
+    pwa.web &&
+    !pwa.standalone &&
+    !pwa.justInstalled &&
+    !pwa.hintDismissed &&
+    (pwa.canPrompt || pwa.platform === 'ios-safari' || pwa.platform === 'ios-browser');
 
   const openConversation = useCallback(
     (id: string) => {
@@ -278,7 +330,8 @@ export function App() {
               <span className="brand-sub">医哲未来人工智能研究院 · IMPF-AI</span>
             </div>
           </div>
-          {view !== 'agent' && (generating || unseenCount > 0) && (
+          {/* 页头只放一个状态入口,按紧要程度取其一:后台生成 > 新版本 > 离线 > 安装 */}
+          {view !== 'agent' && (generating || unseenCount > 0) ? (
             <button
               type="button"
               className={generating ? 'run-chip live' : 'run-chip'}
@@ -290,7 +343,29 @@ export function App() {
               {generating ? <span className="spinner" aria-hidden="true" /> : <i className="nav-dot new" />}
               {generating ? '智能体生成中' : `${unseenCount} 条新解读`}
             </button>
-          )}
+          ) : pwa.updateReady ? (
+            <button type="button" className="run-chip" onClick={updateNow}>
+              <IconRetry size={14} />
+              更新
+            </button>
+          ) : !pwa.online ? (
+            <span className="run-chip muted" role="status" title="排盘、档案、历史对话可离线使用;AI 解读需要联网">
+              <IconOffline size={14} />
+              离线
+            </span>
+          ) : canOfferInstall ? (
+            <button
+              type="button"
+              className="run-chip quiet"
+              onClick={() => {
+                if (pwa.canPrompt) void runInstallPrompt();
+                else setInstallOpen(true);
+              }}
+            >
+              <IconDownload size={14} />
+              安装
+            </button>
+          ) : null}
           <nav className="nav-top" aria-label="主导航">
             {NAV_ITEMS.map((item) => navButton(item, 17))}
           </nav>
@@ -383,6 +458,7 @@ export function App() {
 
         {view === 'settings' && (
           <SettingsView
+            busy={generating}
             preset={preset}
             onPresetChange={changePreset}
             channel={channel}
@@ -419,6 +495,7 @@ export function App() {
           }}
         />
       )}
+      {installOpen && <InstallSheet onClose={() => setInstallOpen(false)} />}
       <Toaster />
     </div>
   );

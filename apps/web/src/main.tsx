@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
-import { setupServiceWorker } from './lib/sw-lifecycle.js';
+import { initPwa } from './lib/pwa.js';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -13,5 +13,5 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// 网页 / PWA:注册随构建号更新的 Service Worker;原生 App(Android / iOS)内注销 SW 并清除旧缓存
-if (import.meta.env.PROD) setupServiceWorker();
+// 网页 / PWA:安装入口、离线缓存与更新(Service Worker 只在生产构建里注册);原生 App 内注销 SW 并清除旧缓存
+initPwa({ serviceWorker: import.meta.env.PROD });

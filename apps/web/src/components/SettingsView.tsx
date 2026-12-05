@@ -13,12 +13,13 @@ import {
 } from '../lib/ai-channel.js';
 import { createBackup, parseBackup, restoreBackup, summarize, type BackupSummary } from '../lib/backup.js';
 import { APP_NAME, APP_PUBLISHER } from '../lib/brand.js';
+import { APP_VERSION } from '../lib/build-info.js';
 import { copyText } from '../lib/clipboard.js';
 import { saveTextFile } from '../lib/export-file.js';
 import { DAILY_LIMIT, isUnlocked, localDateKey, remainingToday, revokeUnlock, tryUnlock } from '../lib/usage-limit.js';
 import { hardReload, nativePlatform } from '../lib/sw-lifecycle.js';
+import { PwaPanel } from './PwaInstall.js';
 
-const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? '0.1.0-dev';
 const RELEASES = 'https://github.com/psknlr/ziweidoushu/releases/tag';
 const APK_URL = `${RELEASES}/apk-latest`;
 const IPA_URL = `${RELEASES}/ipa-latest`;
@@ -32,9 +33,11 @@ interface Props {
   onChannelChange: (channel: Channel) => void;
   /** 备份导入/恢复后,让应用重新读取本机数据(档案、通道、流派) */
   onDataRestored: () => void;
+  /** 有解读正在生成(此时不宜刷新页面启用新版本) */
+  busy: boolean;
 }
 
-export function SettingsView({ preset, onPresetChange, channel, onChannelChange, onDataRestored }: Props) {
+export function SettingsView({ preset, onPresetChange, channel, onChannelChange, onDataRestored, busy }: Props) {
   const platform = nativePlatform();
   const [providers, setProviders] = useState<[DirectProvider, DirectProvider]>(() => loadDirectProviders());
   const [key, setKey] = useState('');
@@ -294,6 +297,8 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
         {backupMsg && <p className="hint">{backupMsg}</p>}
         <p className="hint">备份包含:本地档案、对话历史、模型配置(含 API Key,请妥善保管文件)、通道与流派选择、研究权限。</p>
       </div>
+
+      <PwaPanel busy={busy} />
 
       <div className="panel">
         <h2>关于</h2>

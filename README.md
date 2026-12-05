@@ -8,7 +8,7 @@
 
 医哲未来人工智能研究院（IMPF-AI）参考实现
 
-[在线体验](https://psknlr.github.io/ziweidoushu/) · [Android APK](../../releases/tag/apk-latest) · [iOS IPA](../../releases/tag/ipa-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [Android 构建](docs/android.md) · [iOS 构建与安装](docs/ios.md)
+[在线体验](https://psknlr.github.io/ziweidoushu/) · [Android APK](../../releases/tag/apk-latest) · [iOS IPA](../../releases/tag/ipa-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [PWA 安装与离线](docs/pwa.md) · [Android 构建](docs/android.md) · [iOS 构建与安装](docs/ios.md)
 
 </div>
 
@@ -72,7 +72,8 @@
 - SVG 三方四正联动与本命至流时的六级时间导航。
 - 本地档案、多用户管理、任意人物组合点选（档案页与智能体页共用，当前盘可随时加入或退出组合，组合方案可保存复用）、双人合盘及双模型并行对比。
 - 星盘页「紫微盘 | 八字盘 | 星座盘」三盘切换；星座盘含星盘轮、行星表、元素平衡、相位与小限/过境流年。
-- 支持安装为 PWA；通过 Capacitor 7 封装 Android 与 iOS 原生工程（iOS 使用 Swift Package Manager，CI 在 macOS 运行器上产出 IPA）。
+- **可安装的 PWA**：在线版可一键安装到手机主屏幕或电脑桌面（iOS 给出「添加到主屏幕」步骤，微信等内置浏览器提示改用系统浏览器）；首次打开即缓存整套应用，之后断网也能排盘、看档案与历史对话；新版本在后台下载，提示后由用户确认更新，不打断正在生成的解读。详见 [PWA 说明](docs/pwa.md)。
+- 通过 Capacitor 7 封装 Android 与 iOS 原生工程（iOS 使用 Swift Package Manager，CI 在 macOS 运行器上产出 IPA）。
 - **后台生成**：智能体的生成任务由独立于界面的对话运行时持有，切换页面、换盘、打开其他对话都不会中断；输出过程定期落盘，连接在后台被掐断时回到前台自动从断点续写，未完成的回答可手动「继续生成」。
 - 排盘、档案与合盘可离线运行；AI 解读需要远程网关或用户自带模型接口。
 - APK 使用稳定签名密钥与递增版本号构建，可直接覆盖安装升级、数据保留；「设置 → 数据备份」可导出/导入全部本机数据。
@@ -113,6 +114,7 @@ ziweidoushu-main/
 │   └── gateway/                # 多模型 AI 网关、SSE、缓存、静态托管
 ├── docs/
 │   ├── ziwei-app-design-framework.md
+│   ├── pwa.md
 │   ├── android.md
 │   └── ios.md
 ├── examples/                   # 端到端演示
@@ -128,7 +130,7 @@ ziweidoushu-main/
 | 层级 | 技术 |
 |---|---|
 | 语言与工程 | TypeScript 5.6、Node.js 22、npm workspaces |
-| 前端 | React 19、Vite 6、PWA |
+| 前端 | React 19、Vite 6、PWA（Web App Manifest + 自研 Service Worker，无额外依赖） |
 | Android | Capacitor 7、Gradle |
 | iOS | Capacitor 7、Xcode、Swift Package Manager |
 | 排盘内核 | iztro 2.5.8（紫微）、lunar-typescript 1.8.6（八字历法）、astronomy-engine 2.1（星座天文历算） |
@@ -144,7 +146,7 @@ ziweidoushu-main/
 | 检查项 | 结果 |
 |---|---:|
 | TypeScript 类型检查 | 通过 |
-| 自动化测试 | **32 个测试文件，299 项测试全部通过** |
+| 自动化测试 | **35 个测试文件，344 项测试全部通过** |
 | Web 生产构建 | 通过 |
 | 黄金命例回归 | 55 项 |
 | 城市经纬度记录 | 3339 条 |
@@ -154,7 +156,7 @@ ziweidoushu-main/
 | 解读技法 | 20 类 |
 
 > [!NOTE]
-> 当前 Web 主 JavaScript 产物约 1.85 MB（gzip 约 606 KB），Vite 会提示大包警告。后续可通过动态导入、知识库分块和手动拆包降低首屏体积。
+> 当前 Web 主 JavaScript 产物约 1.88 MB（gzip 约 614 KB），Vite 会提示大包警告。后续可通过动态导入、知识库分块和手动拆包降低首屏体积。安装为 PWA 后这些文件只在版本更新时重新下载。
 
 ## 快速开始
 

@@ -49,6 +49,7 @@ import { deleteGroupPreset, loadGroupPresets, saveGroupPreset, type GroupPreset 
 import { horoscopeDigest } from '../lib/horoscope-text.js';
 import { Markdown } from '../lib/markdown.js';
 import type { Profile } from '../lib/profiles.js';
+import { usePwa } from '../lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
 import { toast } from '../lib/toast.js';
 import { localDateKey } from '../lib/usage-limit.js';
@@ -769,6 +770,7 @@ export function AIPanel({
   const channelText =
     channel === 'gateway' ? '网关' : channel === 'compare' ? '双模型对比' : `直连 · ${loadDirectProviders()[channel === 'directA' ? 0 : 1].label}`;
 
+  const { online } = usePwa();
   const hints: string[] = [];
   if (isGroup) {
     hints.push(
@@ -1104,6 +1106,8 @@ export function AIPanel({
               <p className="composer-note">
                 这段对话属于「{shown?.chartLabel}」,与当前{isGroup ? '组合' : '命盘'}不同,仅供查看与导出。要继续追问,请先在「档案」页载入对应命盘,或点右上角「新对话」就当前{isGroup ? '组合' : '命盘'}提问。
               </p>
+            ) : !online ? (
+              <p className="composer-note">当前离线:历史对话可以照常查看与导出,新的解读需要联网后再发送。</p>
             ) : (
               hints.length > 0 && <p className="composer-hint" title={hints.join(';')}>{hints.join(';')}</p>
             )}

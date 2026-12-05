@@ -1,8 +1,8 @@
 /**
- * Service Worker 生命周期:
+ * 运行平台判断与 Service Worker 清理:
  * - 原生 App(Capacitor,Android / iOS):资源随安装包打包在本地,不需要 SW。注销所有 SW 并删除旧缓存,
  *   避免覆盖安装升级后旧缓存继续顶替新界面(0.1.0.12 及以前的 App 存在此问题)。
- * - 网页 / PWA:注册按构建号变化的 sw.js,新版本部署后自动接管并刷新到新界面。
+ * - 网页 / PWA:SW 的注册、离线缓存与更新流程见 lib/pwa.ts。
  */
 import { Capacitor } from '@capacitor/core';
 
@@ -45,15 +45,4 @@ export async function purgeServiceWorkers(): Promise<boolean> {
 export async function hardReload(): Promise<void> {
   await purgeServiceWorkers().catch(() => false);
   location.reload();
-}
-
-export function setupServiceWorker(): void {
-  if (!('serviceWorker' in navigator)) return;
-  if (isNativeApp()) {
-    void purgeServiceWorkers().catch(() => false);
-    return;
-  }
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => undefined);
-  });
 }

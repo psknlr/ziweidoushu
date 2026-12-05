@@ -149,3 +149,19 @@ export const IconDownload = (p: IconProps) => (
     <path d="M12 4.5v10M7.5 10.5L12 15l4.5-4.5M5 19h14" />
   </Svg>
 );
+
+/** 分享(iOS 的「分享」按钮:方框 + 向上箭头) */
+export const IconShare = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 14.5V3.5M8 7l4-3.5L16 7" />
+    <path d="M8.5 10.5H7a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1.5" />
+  </Svg>
+);
+
+/** 离线:云 + 斜线 */
+export const IconOffline = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8.2 8.2A4.6 4.6 0 0 0 7.5 18h8.8M10.6 6.3a4.6 4.6 0 0 1 5.8 3.5 3.9 3.9 0 0 1 2.4 6.6" />
+    <path d="M4.5 4.5l15 15" />
+  </Svg>
+);
