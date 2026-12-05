@@ -14,11 +14,13 @@ import {
 import { createBackup, parseBackup, restoreBackup, summarize, type BackupSummary } from '../lib/backup.js';
 import { copyText } from '../lib/clipboard.js';
 import { saveTextFile } from '../lib/export-file.js';
-import { DAILY_LIMIT, isUnlocked, remainingToday, revokeUnlock, tryUnlock } from '../lib/usage-limit.js';
-import { hardReload } from '../lib/sw-lifecycle.js';
+import { DAILY_LIMIT, isUnlocked, localDateKey, remainingToday, revokeUnlock, tryUnlock } from '../lib/usage-limit.js';
+import { hardReload, nativePlatform } from '../lib/sw-lifecycle.js';
 
 const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? '0.1.0-dev';
-const RELEASE_URL = 'https://github.com/psknlr/ziweidoushu/releases/tag/apk-latest';
+const RELEASES = 'https://github.com/psknlr/ziweidoushu/releases/tag';
+const APK_URL = `${RELEASES}/apk-latest`;
+const IPA_URL = `${RELEASES}/ipa-latest`;
 const summaryText = (s: BackupSummary) =>
   `${s.profiles} 份档案、${s.conversations} 段对话${s.providersConfigured ? '、模型配置' : ''}${s.unlocked ? '、研究权限' : ''}`;
 
@@ -27,9 +29,12 @@ interface Props {
   onPresetChange: (preset: string) => void;
   channel: Channel;
   onChannelChange: (channel: Channel) => void;
+  /** 备份导入/恢复后,让应用重新读取本机数据(档案、通道、流派) */
+  onDataRestored: () => void;
 }
 
-export function SettingsView({ preset, onPresetChange, channel, onChannelChange }: Props) {
+export function SettingsView({ preset, onPresetChange, channel, onChannelChange, onDataRestored }: Props) {
+  const platform = nativePlatform();
   const [providers, setProviders] = useState<[DirectProvider, DirectProvider]>(() => loadDirectProviders());
   const [key, setKey] = useState('');
   const [unlockMsg, setUnlockMsg] = useState('');
@@ -53,7 +58,7 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
   const [backupMsg, setBackupMsg] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const currentSummary = summarize(createBackup(localStorage));
-  const backupName = () => `ziwei-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const backupName = () => `ziwei-backup-${localDateKey()}.json`;
 
   const exportBackup = async () => {
     const text = JSON.stringify(createBackup(localStorage, APP_VERSION), null, 2);
@@ -83,8 +88,9 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
         return;
       }
       const after = restoreBackup(localStorage, b, mode);
-      setBackupMsg(`✓ 已合并:现有 ${summaryText(after)}。请重新打开「档案」页查看`);
+      setBackupMsg(`✓ 已合并:现有 ${summaryText(after)}`);
       setProviders(loadDirectProviders());
+      onDataRestored();
       force((n) => n + 1);
     } catch (error) {
       setBackupMsg(`导入失败:${(error as Error).message}`);
@@ -102,8 +108,9 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
         return;
       }
       restoreBackup(localStorage, b, 'replace');
-      setBackupMsg('✓ 已整体恢复,建议重启 App 以刷新所有页面');
+      setBackupMsg('✓ 已整体恢复');
       setProviders(loadDirectProviders());
+      onDataRestored();
       force((n) => n + 1);
     } catch (error) {
       setBackupMsg(`恢复失败:${(error as Error).message}`);
@@ -126,30 +133,50 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
         {([0, 1] as const).map((i) => (
           <fieldset key={i} className="settings-fieldset">
             <legend>
-              模型{i === 0 ? 'A' : 'B'} · {providers[i].label}{' '}
-              {providerReady(providers[i]) ? '· 已配置' : i === 0 ? '· 填入 API Key 即可用' : '· 未配置'}
+              模型{i === 0 ? 'A' : 'B'} · {providers[i].label}
+              <em className={providerReady(providers[i]) ? 'state ok' : 'state'}>
+                {providerReady(providers[i]) ? '已配置' : i === 0 ? '填入 API Key 即可用' : '未配置'}
+              </em>
             </legend>
-            <input
-              placeholder="名称(如 MiniMax / DeepSeek / Qwen)"
-              value={providers[i].label}
-              onChange={(e) => updateProvider(i, { label: e.target.value })}
-            />
-            <input
-              placeholder="Base URL(OpenAI 兼容,如 https://api.minimaxi.com/v1)"
-              value={providers[i].baseUrl}
-              onChange={(e) => updateProvider(i, { baseUrl: e.target.value })}
-            />
-            <input
-              placeholder="模型名(如 deepseek-chat / MiniMax-Text-01)"
-              value={providers[i].model}
-              onChange={(e) => updateProvider(i, { model: e.target.value })}
-            />
-            <input
-              type="password"
-              placeholder="API Key(仅存本机)"
-              value={providers[i].apiKey}
-              onChange={(e) => updateProvider(i, { apiKey: e.target.value })}
-            />
+            <div className="provider-grid">
+              <label className="opt">
+                <span>名称</span>
+                <input
+                  placeholder="如 MiniMax / DeepSeek / Qwen"
+                  value={providers[i].label}
+                  maxLength={24}
+                  onChange={(e) => updateProvider(i, { label: e.target.value })}
+                />
+              </label>
+              <label className="opt">
+                <span>模型名</span>
+                <input
+                  autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                  placeholder="如 deepseek-chat / MiniMax-Text-01"
+                  value={providers[i].model}
+                  onChange={(e) => updateProvider(i, { model: e.target.value })}
+                />
+              </label>
+              <label className="opt wide">
+                <span>Base URL(OpenAI 兼容)</span>
+                <input
+                  inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                  placeholder="如 https://api.minimaxi.com/v1"
+                  value={providers[i].baseUrl}
+                  onChange={(e) => updateProvider(i, { baseUrl: e.target.value })}
+                />
+              </label>
+              <label className="opt wide">
+                <span>API Key(仅存本机)</span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  placeholder="sk-…"
+                  value={providers[i].apiKey}
+                  onChange={(e) => updateProvider(i, { apiKey: e.target.value })}
+                />
+              </label>
+            </div>
             {i === 0 && (
               <button
                 type="button"
@@ -163,7 +190,10 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
         ))}
         <p className="hint">
           默认通道为直连 · 模型A(MiniMax 国内版 api.minimaxi.com,模型 MiniMax-M3),只需填入 API Key。
-          Key 仅保存在本设备;App 内直连无浏览器 CORS 限制,亦可指向局域网 LiteLLM/Ollama 网关。
+          Key 仅保存在本设备。直连要求模型接口允许跨域(CORS),默认接口已允许;不允许跨域的接口请走网关,亦可指向自建的 LiteLLM/Ollama 网关。
+        </p>
+        <p className="hint">
+          解读开始生成后可以自由切换页面,智能体会在后台继续输出,完成时有提示;若系统在后台掐断了连接,回到前台会自动从断点续写。
         </p>
       </div>
 
@@ -186,16 +216,18 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
         {isUnlocked() ? (
           <>
             <p className="settings-text">✓ 研究权限已解锁,排盘不限次。</p>
-            <button
-              type="button"
-              className="primary alt"
-              onClick={() => {
-                revokeUnlock();
-                force((n) => n + 1);
-              }}
-            >
-              撤销本机解锁
-            </button>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  revokeUnlock();
+                  force((n) => n + 1);
+                }}
+              >
+                撤销本机解锁
+              </button>
+            </div>
           </>
         ) : (
           <>
@@ -206,11 +238,14 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
               <input
                 className="modal-input"
                 type="password"
+                aria-label="研究权限密钥"
+                autoComplete="off"
                 placeholder="32 位 16 进制密钥"
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && key.trim() && void unlock()}
               />
-              <button type="button" className="primary settings-unlock" onClick={() => void unlock()} disabled={!key.trim()}>
+              <button type="button" className="btn primary" onClick={() => void unlock()} disabled={!key.trim()}>
                 解锁
               </button>
             </div>
@@ -225,12 +260,12 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
           本机现有 {summaryText(currentSummary)}。所有数据只存本设备;升级 App(同签名覆盖安装)会自动保留,
           换机、重装或以防万一时,请在此导出备份。
         </p>
-        <div className="export-actions">
-          <button type="button" className="primary" onClick={() => void exportBackup()}>导出全部数据(JSON)</button>
-          <button type="button" className="primary alt" onClick={() => void copyBackup()}>复制备份 JSON</button>
+        <div className="btn-row">
+          <button type="button" className="btn primary" onClick={() => void exportBackup()}>导出全部数据(JSON)</button>
+          <button type="button" className="btn ghost" onClick={() => void copyBackup()}>复制备份 JSON</button>
         </div>
-        <div className="export-actions" style={{ marginTop: 8 }}>
-          <label className="primary alt file-btn">
+        <div className="btn-row">
+          <label className="btn ghost file-btn">
             从备份合并导入
             <input
               ref={fileRef}
@@ -242,7 +277,7 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
               }}
             />
           </label>
-          <label className="primary alt file-btn danger">
+          <label className="btn danger file-btn">
             用备份整体替换
             <input
               type="file"
@@ -266,14 +301,23 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange 
           确定性排盘引擎(iztro 紫微 + lunar-typescript 八字 + astronomy-engine 星座)+ 可溯源知识库(537 条,39 格局)+ 全星曜亮度/星性体系。
         </p>
         <p className="settings-text">
-          本版包含:紫微盘 · 八字盘 · <b>星座盘(西洋占星)</b>;智能体五种命理体系(紫微 / 八字 / 星座 / 紫微+八字 / 三系统互参);档案任意组合群盘。
+          本版包含:紫微盘 · 八字盘 · <b>星座盘(西洋占星)</b>;智能体五种命理体系(紫微 / 八字 / 星座 / 紫微+八字 / 三系统互参);档案任意组合群盘;<b>后台生成</b>(切换页面不中断解读)。
         </p>
         <p className="settings-text">
-          <a className="link" href={RELEASE_URL} target="_blank" rel="noopener noreferrer">检查更新(APK 最新版)</a>
-          <span className="hint"> · 同签名可直接覆盖安装,数据保留</span>
+          检查更新:
+          {platform !== 'ios' && (
+            <a className="link" href={APK_URL} target="_blank" rel="noopener noreferrer">Android 安装包(APK)</a>
+          )}
+          {platform === 'web' && ' · '}
+          {platform !== 'android' && (
+            <a className="link" href={IPA_URL} target="_blank" rel="noopener noreferrer">iOS 安装包(IPA)</a>
+          )}
+          <span className="hint inline">
+            {platform === 'ios' ? ' · 用同一 Apple ID 重签覆盖安装,数据保留' : ' · 同签名可直接覆盖安装,数据保留'}
+          </span>
         </p>
-        <div className="export-actions" style={{ marginTop: 8 }}>
-          <button type="button" className="primary alt" onClick={() => void hardReload()}>
+        <div className="btn-row">
+          <button type="button" className="btn ghost" onClick={() => void hardReload()}>
             清除页面缓存并重新载入
           </button>
         </div>

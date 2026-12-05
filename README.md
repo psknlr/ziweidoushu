@@ -6,7 +6,7 @@
 
 医哲未来人工智能研究院（IMPF-AI）参考实现
 
-[在线体验](https://psknlr.github.io/ziweidoushu/) · [Android APK](../../releases/tag/apk-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [Android 构建](docs/android.md)
+[在线体验](https://psknlr.github.io/ziweidoushu/) · [Android APK](../../releases/tag/apk-latest) · [iOS IPA](../../releases/tag/ipa-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [Android 构建](docs/android.md) · [iOS 构建与安装](docs/ios.md)
 
 </div>
 
@@ -25,7 +25,7 @@
 - **规则可配置**：安星体系、年界、晚子时、四化表与亮度表均显式建模。
 - **知识可追溯**：知识条目携带来源层级、出处、置信度及审核状态。
 - **AI 可替换**：通过统一网关接入 MiniMax、Azure OpenAI、Poe、LiteLLM 或其他 OpenAI 兼容模型。
-- **多端可运行**：同一套核心能力支持 Web、PWA、Docker 与 Capacitor Android。
+- **多端可运行**：同一套核心能力支持 Web、PWA、Docker 与 Capacitor Android / iOS。
 
 ## 核心能力
 
@@ -63,13 +63,14 @@
 - 内置进程级 LRU + TTL 缓存，默认最多 500 条、有效期 24 小时。
 - 支持单盘技法解读、自由提问、双盘合盘、任意 2~6 份档案点选组合的群盘（两两关系矩阵，可附各人八字与星座跨盘相位）解读，紫微 / 八字 / 星座 / 紫微+八字 / 三系统互参五种命理体系与多轮对话历史；推理型模型的思考过程与正文分流（`reasoning_content` 字段与 `<think>` 标签均支持）。
 
-### 5. Web、PWA 与 Android
+### 5. Web、PWA、Android 与 iOS
 
 - React 19 + Vite 6 构建的 4×4 宫位工作台。
 - SVG 三方四正联动与本命至流时的六级时间导航。
 - 本地档案、多用户管理、任意人物组合点选（档案页与智能体页共用，当前盘可随时加入或退出组合，组合方案可保存复用）、双人合盘及双模型并行对比。
 - 星盘页「紫微盘 | 八字盘 | 星座盘」三盘切换；星座盘含星盘轮、行星表、元素平衡、相位与小限/过境流年。
-- 支持安装为 PWA；通过 Capacitor 7 封装 Android 原生工程。
+- 支持安装为 PWA；通过 Capacitor 7 封装 Android 与 iOS 原生工程（iOS 使用 Swift Package Manager，CI 在 macOS 运行器上产出 IPA）。
+- **后台生成**：智能体的生成任务由独立于界面的对话运行时持有，切换页面、换盘、打开其他对话都不会中断；输出过程定期落盘，连接在后台被掐断时回到前台自动从断点续写，未完成的回答可手动「继续生成」。
 - 排盘、档案与合盘可离线运行；AI 解读需要远程网关或用户自带模型接口。
 - APK 使用稳定签名密钥与递增版本号构建，可直接覆盖安装升级、数据保留；「设置 → 数据备份」可导出/导入全部本机数据。
 
@@ -77,7 +78,7 @@
 
 ```mermaid
 flowchart LR
-    U[用户] --> W[Web / PWA / Android]
+    U[用户] --> W[Web / PWA / Android / iOS]
     W --> C[@ziwei/core\n排盘与分析]
     W --> K[@ziwei/knowledge\n知识检索与 Prompt]
     W --> L[(localStorage\n档案与直连配置)]
@@ -101,17 +102,18 @@ flowchart LR
 ```text
 ziweidoushu-main/
 ├── apps/
-│   └── web/                    # React Web、PWA 与 Capacitor Android
+│   └── web/                    # React Web、PWA 与 Capacitor Android / iOS
 ├── packages/
 │   ├── core/                   # 排盘内核、真太阳时、分析器、导出
 │   ├── knowledge/              # 知识库、检索、技法、Prompt、审核台账
 │   └── gateway/                # 多模型 AI 网关、SSE、缓存、静态托管
 ├── docs/
 │   ├── ziwei-app-design-framework.md
-│   └── android.md
+│   ├── android.md
+│   └── ios.md
 ├── examples/                   # 端到端演示
 ├── scripts/                    # 黄金命例与知识审核脚本
-├── .github/workflows/          # CI、Pages 与 Android APK 构建
+├── .github/workflows/          # CI、Pages、Android APK 与 iOS IPA 构建
 ├── Dockerfile
 ├── docker-compose.yml
 └── package.json
@@ -124,6 +126,7 @@ ziweidoushu-main/
 | 语言与工程 | TypeScript 5.6、Node.js 22、npm workspaces |
 | 前端 | React 19、Vite 6、PWA |
 | Android | Capacitor 7、Gradle |
+| iOS | Capacitor 7、Xcode、Swift Package Manager |
 | 排盘内核 | iztro 2.5.8（紫微）、lunar-typescript 1.8.6（八字历法）、astronomy-engine 2.1（星座天文历算） |
 | 数据校验 | Zod 3 |
 | 服务端 | Node.js 原生 HTTP、SSE |
@@ -137,7 +140,7 @@ ziweidoushu-main/
 | 检查项 | 结果 |
 |---|---:|
 | TypeScript 类型检查 | 通过 |
-| 自动化测试 | **31 个测试文件，279 项测试全部通过** |
+| 自动化测试 | **32 个测试文件，299 项测试全部通过** |
 | Web 生产构建 | 通过 |
 | 黄金命例回归 | 55 项 |
 | 城市经纬度记录 | 3339 条 |
@@ -147,7 +150,7 @@ ziweidoushu-main/
 | 解读技法 | 20 类 |
 
 > [!NOTE]
-> 当前 Web 主 JavaScript 产物约 1.23 MB（gzip 约 383 KB），Vite 会提示大包警告。后续可通过动态导入、知识库分块和手动拆包降低首屏体积。
+> 当前 Web 主 JavaScript 产物约 1.85 MB（gzip 约 606 KB），Vite 会提示大包警告。后续可通过动态导入、知识库分块和手动拆包降低首屏体积。
 
 ## 快速开始
 
@@ -156,6 +159,7 @@ ziweidoushu-main/
 - Node.js 22 或更高版本
 - npm 10 或更高版本
 - Android 构建另需 JDK 17+ 与 Android SDK
+- iOS 构建另需 macOS 与 Xcode 15+（或直接使用 GitHub Actions 的 macOS 运行器）
 
 ### 安装与验证
 
@@ -306,6 +310,20 @@ apps/web/android/app/build/outputs/apk/debug/app-debug.apk
 
 正式上架前需配置 release keystore、版本号、隐私政策、应用签名及商店合规材料。完整步骤见 [Android 构建指南](docs/android.md)。
 
+## iOS 构建
+
+需要 Mac 与 Xcode；没有 Mac 时可直接使用 GitHub Actions（`Build iOS IPA` 工作流）产出的安装包。
+
+```bash
+npm ci
+cd apps/web
+npm run build
+npx cap sync ios
+npx cap open ios        # 在 Xcode 中选择自己的 Team 后运行或 Archive
+```
+
+CI 始终产出未签名的 `ziwei-workbench-IMPF-AI-unsigned.ipa`；iOS 不允许直接安装未签名包，需用 Sideloadly / AltStore 等工具以自己的 Apple ID 重签后安装，或在仓库 Secrets 中配置 Apple 证书与描述文件，由 CI 额外产出已签名 IPA。安装方式、签名配置与后台生成在 iOS 上的限制见 [iOS 构建与安装指南](docs/ios.md)。
+
 ## 知识库审核
 
 ```bash
@@ -352,6 +370,7 @@ packages/knowledge/review/ledger.json
 - [ ] 建立隐私政策、数据处理清单及模型供应商合规说明。
 - [ ] 输出正式 npm 构建产物和稳定的公共 API 文档。
 - [ ] 完成 Android release 签名、AAB 构建及应用商店发布流程。
+- [ ] 在真实 Apple 证书下验证 iOS 签名流水线，完成 TestFlight / App Store 发布流程。
 
 ## 第三方依赖与致谢
 

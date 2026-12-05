@@ -19,6 +19,14 @@ export interface ChatTurn {
   /** 模型思考过程(推理型模型),与正文分开呈现,不进入历史上下文 */
   reasoning?: string;
   error?: boolean;
+  /** 仍在生成(由对话运行时维护;若启动时仍为 true,说明上次生成被系统中断) */
+  pending?: boolean;
+  /** 已输出部分内容后连接中断,可「继续生成」 */
+  interrupted?: boolean;
+  /** 用户主动停止(保留已输出内容) */
+  stopped?: boolean;
+  /** 附加状态说明(中断原因等),仅界面展示,不送模型 */
+  notice?: string;
 }
 
 export interface ConversationMember {
@@ -83,6 +91,44 @@ export function groupKey(hashes: string[]): string {
   return [...new Set(hashes)].sort().join('+');
 }
 
+/** 本地时间格式化(对话以 ISO/UTC 存储,展示一律按设备时区) */
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** HH:MM */
+export function formatClock(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+/** MM-DD HH:MM */
+export function formatStamp(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${formatClock(iso)}`;
+}
+/** YYYY-MM-DD HH:MM:SS */
+export function formatFull(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ''
+    : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${formatClock(iso)}:${pad2(d.getSeconds())}`;
+}
+
+/**
+ * 收敛「残留的生成中状态」:应用被系统终止或页面刷新时,回答可能停在 pending。
+ * 重新载入后没有任务在跑,把它们标成可续写(有内容)或可重试(无内容)。
+ */
+export function settleStale(conv: Conversation): Conversation {
+  if (!conv.turns.some((t) => t.pending)) return conv;
+  return {
+    ...conv,
+    turns: conv.turns.map((t): ChatTurn => {
+      if (!t.pending) return t;
+      const { pending: _pending, ...rest } = t;
+      return t.content.trim()
+        ? { ...rest, interrupted: true, notice: '上次生成被中断(应用被关闭或切到后台过久)' }
+        : { ...rest, content: '生成被中断,尚未收到内容', error: true };
+    }),
+  };
+}
+
 /** 对话标题:取首问前 24 字;空问题用技法名兜底 */
 export function conversationTitle(question: string, fallback: string): string {
   const q = question.replace(/\s+/g, ' ').trim();
@@ -113,7 +159,7 @@ export function conversationToMarkdown(conv: Conversation): string {
     `# ${conv.title || '紫微斗数对话'}`,
     '',
     `- 命盘:${conv.chartLabel}(hash ${conv.chartHash})`,
-    `- 时间:${conv.createdAt.slice(0, 19).replace('T', ' ')} ~ ${conv.updatedAt.slice(0, 19).replace('T', ' ')}`,
+    `- 时间:${formatFull(conv.createdAt)} ~ ${formatFull(conv.updatedAt)}`,
     '- 出品:紫微斗数工作台 · 医哲未来人工智能研究院(IMPF-AI)',
     '',
   ];
@@ -125,6 +171,7 @@ export function conversationToMarkdown(conv: Conversation): string {
       lines.push('<details><summary>思考过程</summary>', '', t.reasoning.trim(), '', '</details>', '');
     }
     lines.push(t.content.trim(), '');
+    if (t.role === 'assistant' && (t.interrupted || t.stopped || t.pending)) lines.push('> (本回答未生成完整)', '');
     if (t.role === 'user' && t.context) lines.push('> ' + t.context.split('\n').join('\n> '), '');
   }
   lines.push('---', '命理内容仅供文化研究与自我认知参考,不构成医疗/投资/重大决策建议。');
@@ -146,8 +193,21 @@ export class ChatStore {
     }
   }
 
-  private writeAll(list: Conversation[]): void {
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(list));
+  /**
+   * 写入全部对话。存储写满(配额超限)时不抛错:从最久未更新的一端逐步淘汰后重试,
+   * 保证「正在生成的这段」始终能落盘;返回是否写入成功。
+   */
+  private writeAll(list: Conversation[]): boolean {
+    let cur = list;
+    for (;;) {
+      try {
+        this.storage.setItem(STORAGE_KEY, JSON.stringify(cur));
+        return true;
+      } catch {
+        if (cur.length <= 1) return false;
+        cur = cur.slice(0, Math.max(1, Math.floor(cur.length * 0.75)));
+      }
+    }
   }
 
   /** 按最近更新倒序;传 chartHash 仅取该盘的对话 */
@@ -170,12 +230,21 @@ export class ChatStore {
   }
 
   remove(id: string): void {
-    this.writeAll(this.readAll().filter((c) => c.id !== id));
+    this.writeKept(this.readAll().filter((c) => c.id !== id));
   }
 
   /** 清空(可限定某张盘) */
   clear(chartHash?: string): void {
-    this.writeAll(chartHash ? this.readAll().filter((c) => c.chartHash !== chartHash) : []);
+    this.writeKept(chartHash ? this.readAll().filter((c) => c.chartHash !== chartHash) : []);
+  }
+
+  /** 删除类操作:只会让数据变小,写入失败(存储不可用)时静默忽略 */
+  private writeKept(list: Conversation[]): void {
+    try {
+      this.storage.setItem(STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      /* 存储不可用 */
+    }
   }
 
   exportJson(chartHash?: string): string {

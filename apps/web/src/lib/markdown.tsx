@@ -4,6 +4,7 @@
  * 面向流式输出:未闭合的表格/代码块按当前已有内容渲染,不抛错。
  */
 import type { ReactNode } from 'react';
+import { memo } from 'react';
 
 type Block =
   | { t: 'h'; level: number; text: string }
@@ -128,7 +129,8 @@ function lines(text: string): ReactNode[] {
   return parts.flatMap((l, i) => (i < parts.length - 1 ? [...renderInline(l), <br key={`br${i}`} />] : renderInline(l)));
 }
 
-export function Markdown({ text }: { text: string }) {
+/** 已生成完毕的回答文本不变 → 跳过重渲染;流式输出时只有正在生成的那条会重新解析 */
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const blocks = parseMarkdown(text);
   return (
     <div className="md">
@@ -160,4 +162,4 @@ export function Markdown({ text }: { text: string }) {
       })}
     </div>
   );
-}
+});

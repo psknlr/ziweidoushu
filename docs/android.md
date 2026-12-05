@@ -2,7 +2,7 @@
 
 工作台已通过 **Capacitor** 封装为原生 Android 工程(`apps/web/android/`)。
 排盘引擎、全国城市真太阳时、六级运限下钻、本地档案与合盘全部**离线运行**于 WebView;
-AI 解读在 App 内使用「直连模式」置入自己的 API Key(存于设备本地,无浏览器 CORS 限制),
+AI 解读在 App 内使用「直连模式」置入自己的 API Key(存于设备本地;模型接口需允许跨域,默认的 MiniMax 接口已允许),
 或配置远程网关地址。
 
 ## 构建 APK
@@ -65,8 +65,14 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 
 | 通道 | 配置 | 说明 |
 |---|---|---|
-| 直连模式(推荐) | App 内「AI 解读 → 模型配置」填 Base URL/模型/Key | Key 仅存设备 localStorage;WebView 无 CORS 限制,任何 OpenAI 兼容端点可用(含局域网 LiteLLM/Ollama 网关) |
+| 直连模式(推荐) | App 内「设置 → AI 通道」填 Base URL/模型/Key | Key 仅存设备 localStorage;请求从 WebView 发出,OpenAI 兼容端点需允许跨域(CORS),默认的 MiniMax 接口已允许;自建 LiteLLM/Ollama 网关可自行开启 |
 | 远程网关 | 构建时注入 `VITE_GATEWAY_URL=https://你的网关` | Key 在服务端,见 docker 部署 |
+
+## 后台生成
+
+智能体的生成任务不属于某个页面:在 App 内切换「档案 / 星盘 / 智能体 / 设置」、换盘、打开别的对话,生成都继续,
+完成时有提示。把 App 整个切到后台时,已生成内容立即落盘;若系统掐断了连接,回到前台会自动从断点续写,
+仍未完成的回答可点「继续生成」。iOS 版的说明见 [docs/ios.md](ios.md)。
 
 ## 多用户档案与本地配对
 

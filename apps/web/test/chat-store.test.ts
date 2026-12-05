@@ -7,8 +7,12 @@ import {
   conversationTitle,
   conversationToMarkdown,
   createMemoryStorage,
+  formatClock,
+  formatFull,
+  formatStamp,
   historyFor,
   newConversation,
+  type KeyValueStorage,
 } from '../src/lib/chat-store.js';
 
 const at = (s: string) => new Date(s).toISOString();
@@ -45,6 +49,46 @@ describe('ChatStore', () => {
     const storage = createMemoryStorage();
     storage.setItem('ziwei.chats.v1', '{not json');
     expect(new ChatStore(storage).list()).toEqual([]);
+  });
+
+  test('存储写满时淘汰最旧对话而不是抛错,最新一段始终落盘', () => {
+    const inner = createMemoryStorage();
+    const LIMIT = 2600;
+    const quota: KeyValueStorage = {
+      getItem: (k) => inner.getItem(k),
+      removeItem: (k) => inner.removeItem(k),
+      setItem(k, v) {
+        if (v.length > LIMIT) throw new DOMException('quota', 'QuotaExceededError');
+        inner.setItem(k, v);
+      },
+    };
+    const store = new ChatStore(quota);
+    const big = (id: string, day: string) => ({
+      ...newConversation('h', 'L'), id, updatedAt: at(`2026-01-${day}`),
+      turns: [{ role: 'assistant' as const, content: 'x'.repeat(500), at: at(`2026-01-${day}`) }],
+    });
+    for (let i = 1; i <= 9; i++) expect(() => store.save(big(`c${i}`, String(i).padStart(2, '0')))).not.toThrow();
+    const ids = store.list().map((c) => c.id);
+    expect(ids[0]).toBe('c9');
+    expect(ids.length).toBeGreaterThanOrEqual(1);
+    expect(ids.length).toBeLessThan(9);
+    // 留下的一定是最近更新的那几段
+    expect(ids).toEqual([...ids].sort().reverse());
+  });
+
+  test('存储完全不可用时保存与删除都不抛错', () => {
+    const broken: KeyValueStorage = {
+      getItem: () => null,
+      removeItem: () => undefined,
+      setItem() {
+        throw new Error('disabled');
+      },
+    };
+    const store = new ChatStore(broken);
+    expect(() => store.save({ ...newConversation('h', 'L'), id: 'a' })).not.toThrow();
+    expect(() => store.remove('a')).not.toThrow();
+    expect(() => store.clear()).not.toThrow();
+    expect(store.list()).toEqual([]);
   });
 
   test('导出 JSON 含全部对话', () => {
@@ -90,5 +134,22 @@ describe('historyFor / 标题 / Markdown', () => {
     expect(md).toContain('**答(A)**');
     expect(md).toContain('> [运限上下文]流年丙午');
     expect(md.endsWith('不构成医疗/投资/重大决策建议。')).toBe(true);
+  });
+});
+
+describe('时间展示按设备本地时区', () => {
+  test('formatClock / formatStamp / formatFull 与本地 Date 一致', () => {
+    const iso = '2026-03-05T16:07:09.000Z';
+    const d = new Date(iso);
+    const p = (n: number) => String(n).padStart(2, '0');
+    expect(formatClock(iso)).toBe(`${p(d.getHours())}:${p(d.getMinutes())}`);
+    expect(formatStamp(iso)).toBe(`${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`);
+    expect(formatFull(iso)).toBe(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`);
+  });
+
+  test('非法时间返回空串', () => {
+    expect(formatClock('nope')).toBe('');
+    expect(formatStamp('')).toBe('');
+    expect(formatFull('x')).toBe('');
   });
 });

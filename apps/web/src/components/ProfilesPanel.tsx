@@ -31,9 +31,10 @@ export function ProfilesPanel({
     onProfilesChange(saveProfile(name, currentInput));
     setName('');
   };
-  const remove = (id: string) => {
-    onProfilesChange(deleteProfile(id));
-    if (selectedIds.includes(id)) onToggleSelect(id);
+  const remove = (p: Profile) => {
+    if (!window.confirm(`确定删除档案「${p.name}」?与其相关的对话历史不受影响。`)) return;
+    onProfilesChange(deleteProfile(p.id));
+    if (selectedIds.includes(p.id)) onToggleSelect(p.id);
   };
   const selected = selectedIds.map((id) => profiles.find((p) => p.id === id)).filter((p): p is Profile => !!p);
   const canGroup = selected.length >= 2 || (selected.length === 1 && !!currentInput);
@@ -42,8 +43,16 @@ export function ProfilesPanel({
     <div className="panel profiles-panel">
       <h2>本地档案({profiles.length})</h2>
       <div className="profile-save">
-        <input placeholder="姓名/备注" value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="button" onClick={save} disabled={!currentInput} title={currentInput ? '' : '先排一张盘'}>
+        <input
+          placeholder={currentInput ? '姓名/备注' : '先排一张盘,再保存为档案'}
+          aria-label="档案姓名或备注"
+          value={name}
+          maxLength={24}
+          disabled={!currentInput}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && save()}
+        />
+        <button type="button" className="btn gold" onClick={save} disabled={!currentInput} title={currentInput ? '' : '先排一张盘'}>
           存当前盘
         </button>
       </div>
@@ -71,7 +80,7 @@ export function ProfilesPanel({
                 {p.input.year}-{p.input.month}-{p.input.day} {p.input.gender === 'male' ? '男' : '女'}{p.input.city ? ` · ${p.input.city}` : ''}
               </span>
               <span className="profile-actions">
-                <button type="button" className="pick danger" onClick={() => remove(p.id)} aria-label={`删除 ${p.name}`}>
+                <button type="button" className="pick danger" onClick={() => remove(p)} aria-label={`删除 ${p.name}`}>
                   ✕
                 </button>
               </span>
@@ -85,13 +94,13 @@ export function ProfilesPanel({
             已选 {selected.length} 人:{selected.map((p) => p.name).join(' × ')}
             <button type="button" className="chip-btn" onClick={onClearSelect}>清空</button>
           </div>
-          <div className="profile-combo-actions">
+          <div className="btn-row">
             {selected.length === 2 && (
-              <button type="button" className="primary alt" onClick={() => onSynastry(selected[0]!, selected[1]!)}>
+              <button type="button" className="btn ghost" onClick={() => onSynastry(selected[0]!, selected[1]!)}>
                 合盘比较
               </button>
             )}
-            <button type="button" className="primary" onClick={onGroup} disabled={!canGroup} title={canGroup ? '' : '再选一位,或先排一张当前盘'}>
+            <button type="button" className="btn primary" onClick={onGroup} disabled={!canGroup} title={canGroup ? '' : '再选一位,或先排一张当前盘'}>
               {selected.length >= 2 ? `群盘解读(${selected.length}人)→ 智能体` : '与当前盘组合 → 智能体'}
             </button>
           </div>

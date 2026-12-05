@@ -27,9 +27,16 @@ export function UnlockDialog({ onClose, onUnlocked }: Props) {
   };
 
   return (
-    <div className="modal-mask" role="dialog" aria-modal="true">
+    <div
+      className="modal-mask"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="unlock-title"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+    >
       <div className="modal panel">
-        <h2>今日排盘次数已用完</h2>
+        <h2 id="unlock-title">今日排盘次数已用完</h2>
         <p className="modal-text">
           为倡导健康理性地看待命理,工作台每日限排 {DAILY_LIMIT} 张盘。
           命盘不会因多算而改变——不妨明天再来,或先深读今日之盘。
@@ -38,17 +45,20 @@ export function UnlockDialog({ onClose, onUnlocked }: Props) {
         <input
           className="modal-input"
           type="password"
+          aria-label="特殊权限密钥"
+          autoComplete="off"
+          autoFocus
           placeholder="输入 32 位 16 进制密钥"
           value={key}
           onChange={(e) => setKey(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && !busy && void submit()}
+          onKeyDown={(e) => e.key === 'Enter' && !busy && key.trim() && void submit()}
         />
         {error && <p className="modal-error">{error}</p>}
-        <div className="modal-actions">
-          <button type="button" className="primary alt" onClick={onClose}>
+        <div className="btn-row modal-actions">
+          <button type="button" className="btn ghost" onClick={onClose}>
             明日再来
           </button>
-          <button type="button" className="primary" onClick={() => void submit()} disabled={busy || !key.trim()}>
+          <button type="button" className="btn primary" onClick={() => void submit()} disabled={busy || !key.trim()}>
             {busy ? '校验中…' : '解锁'}
           </button>
         </div>
