@@ -17,6 +17,7 @@ import { Toaster } from './components/Toaster.js';
 import { IconAgent, IconChart, IconProfile, IconSettings } from './components/Icons.js';
 import { createKeepAlive } from './lib/keep-alive.js';
 import { loadPreset, savePreset } from './lib/prefs.js';
+import { APP_NAME } from './lib/brand.js';
 import { loadProfiles, type Profile } from './lib/profiles.js';
 import { chatRuntime, useRuntimeSnapshot } from './lib/runtime-instance.js';
 import { isNativeApp } from './lib/sw-lifecycle.js';
@@ -24,7 +25,7 @@ import { toast } from './lib/toast.js';
 import { consumeUsage, isUnlocked, remainingToday } from './lib/usage-limit.js';
 
 const NOW = new Date();
-const BASE_TITLE = '紫微斗数工作台';
+const BASE_TITLE = APP_NAME;
 
 type View = 'profile' | 'chart' | 'agent' | 'settings';
 type BoardView = 'ziwei' | 'bazi' | 'astro';
@@ -267,13 +268,13 @@ export function App() {
   };
 
   return (
-    <div className="app">
+    <div className={view === 'agent' && chart ? 'app chat-mode' : 'app'}>
       <header className="app-header">
         <div className="app-header-inner">
           <div className="brand">
             <Logo size={36} />
             <div className="brand-text">
-              <h1>紫微斗数工作台</h1>
+              <h1>{APP_NAME}</h1>
               <span className="brand-sub">医哲未来人工智能研究院 · IMPF-AI</span>
             </div>
           </div>

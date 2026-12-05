@@ -12,6 +12,7 @@ import {
   type DirectProvider,
 } from '../lib/ai-channel.js';
 import { createBackup, parseBackup, restoreBackup, summarize, type BackupSummary } from '../lib/backup.js';
+import { APP_NAME, APP_PUBLISHER } from '../lib/brand.js';
 import { copyText } from '../lib/clipboard.js';
 import { saveTextFile } from '../lib/export-file.js';
 import { DAILY_LIMIT, isUnlocked, localDateKey, remainingToday, revokeUnlock, tryUnlock } from '../lib/usage-limit.js';
@@ -103,7 +104,7 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
     try {
       const b = parseBackup(await file.text());
       const s = summarize(b);
-      if (!window.confirm(`将用备份(${summaryText(s)})整体替换本机全部工作台数据,本机现有 ${summaryText(currentSummary)} 会被清除。确定?`)) {
+      if (!window.confirm(`将用备份(${summaryText(s)})整体替换本机全部${APP_NAME}数据,本机现有 ${summaryText(currentSummary)} 会被清除。确定?`)) {
         setBackupMsg('已取消');
         return;
       }
@@ -297,11 +298,11 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
       <div className="panel">
         <h2>关于</h2>
         <p className="settings-text">
-          紫微斗数工作台 v{APP_VERSION} · 医哲未来人工智能研究院(IMPF-AI)出品。
+          {APP_NAME} v{APP_VERSION} · {APP_PUBLISHER}出品。
           确定性排盘引擎(iztro 紫微 + lunar-typescript 八字 + astronomy-engine 星座)+ 可溯源知识库(537 条,39 格局)+ 全星曜亮度/星性体系。
         </p>
         <p className="settings-text">
-          本版包含:紫微盘 · 八字盘 · <b>星座盘(西洋占星)</b>;智能体五种命理体系(紫微 / 八字 / 星座 / 紫微+八字 / 三系统互参);档案任意组合群盘;<b>后台生成</b>(切换页面不中断解读)。
+          本版包含:紫微盘 · 八字盘 · <b>星座盘(西洋占星)</b>;智能体五种命理体系(紫微 / 八字 / 星座 / 紫微+八字 / 三系统互参);档案任意组合群盘;<b>后台生成</b>(切换页面不中断解读);<b>对话式智能体界面</b>(历史侧栏、居中对话流、一体化输入框)。
         </p>
         <p className="settings-text">
           检查更新:

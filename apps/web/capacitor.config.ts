@@ -7,7 +7,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'com.ziwei.workbench',
-  appName: '紫微斗数工作台',
+  // 桌面显示名;appId 保持不变,旧版(紫微斗数工作台)可直接覆盖升级
+  appName: '紫析',
   webDir: 'dist',
   // WebView 底色与页面一致:启动与回弹(overscroll)时不闪白
   backgroundColor: '#0d0e1e',

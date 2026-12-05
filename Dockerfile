@@ -1,4 +1,4 @@
-# 紫微斗数工作台 —— 单容器部署:网关(API)+ 静态托管(前端)同源单进程
+# 紫析(紫微斗数工作台)—— 单容器部署:网关(API)+ 静态托管(前端)同源单进程
 #
 #   docker build -t ziwei-app .
 #   docker run -p 8787:8787 -e MINIMAX_API_KEY=xxx ziwei-app

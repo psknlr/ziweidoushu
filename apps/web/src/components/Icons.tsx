@@ -62,3 +62,90 @@ export const IconStop = (p: IconProps) => (
     <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" />
   </Svg>
 );
+
+// ---- 对话界面 ----
+
+/** 侧栏(对话历史)开合 */
+export const IconSidebar = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+    <path d="M9.5 4.5v15" />
+  </Svg>
+);
+
+/** 新对话:落笔 */
+export const IconCompose = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M11.5 5H7.5a3 3 0 0 0-3 3v8.5a3 3 0 0 0 3 3H16a3 3 0 0 0 3-3v-4" />
+    <path d="M17.7 3.8a1.8 1.8 0 0 1 2.5 2.5L12.6 14l-3.3.8.8-3.3z" />
+  </Svg>
+);
+
+export const IconMore = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
+export const IconClose = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+  </Svg>
+);
+
+export const IconArrowUp = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 19V5.5M6 11.5l6-6 6 6" />
+  </Svg>
+);
+
+export const IconArrowDown = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5v13.5M6 12.5l6 6 6-6" />
+  </Svg>
+);
+
+export const IconCopy = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+    <path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5" />
+  </Svg>
+);
+
+export const IconRetry = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
+    <path d="M19.5 4.5v4.2h-4.2" />
+  </Svg>
+);
+
+/** 继续生成:接着往下写 */
+export const IconContinue = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.5 12h10M10.5 7.5L15 12l-4.5 4.5M19.5 6v12" />
+  </Svg>
+);
+
+export const IconTrash = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 7h14M9.5 7V5.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7" />
+    <path d="M7 7l.7 10.6a2 2 0 0 0 2 1.9h4.6a2 2 0 0 0 2-1.9L17 7M10.3 11v5M13.7 11v5" />
+  </Svg>
+);
+
+export const IconPeople = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="9" cy="9" r="3" />
+    <path d="M3.5 18.5c.6-2.9 2.8-4.5 5.5-4.5s4.9 1.6 5.5 4.5" />
+    <circle cx="16.8" cy="8.2" r="2.3" />
+    <path d="M16.8 13c2 0 3.4 1.2 3.9 3.4" />
+  </Svg>
+);
+
+export const IconDownload = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 4.5v10M7.5 10.5L12 15l4.5-4.5M5 19h14" />
+  </Svg>
+);

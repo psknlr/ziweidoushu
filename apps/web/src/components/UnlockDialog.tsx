@@ -2,6 +2,7 @@
  * 防沉迷提示与特殊权限解锁弹窗。
  */
 import { useState } from 'react';
+import { APP_NAME } from '../lib/brand.js';
 import { DAILY_LIMIT, tryUnlock } from '../lib/usage-limit.js';
 
 interface Props {
@@ -38,7 +39,7 @@ export function UnlockDialog({ onClose, onUnlocked }: Props) {
       <div className="modal panel">
         <h2 id="unlock-title">今日排盘次数已用完</h2>
         <p className="modal-text">
-          为倡导健康理性地看待命理,工作台每日限排 {DAILY_LIMIT} 张盘。
+          为倡导健康理性地看待命理,{APP_NAME}每日限排 {DAILY_LIMIT} 张盘。
           命盘不会因多算而改变——不妨明天再来,或先深读今日之盘。
         </p>
         <p className="modal-text dim">研究机构/专业用户可输入特殊权限密钥(16 进制)解除限制:</p>

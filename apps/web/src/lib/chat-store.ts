@@ -3,6 +3,8 @@
  * 存储后端可注入(测试 / 非浏览器环境),默认 localStorage;数据不上传。
  */
 
+import { APP_NAME, APP_PUBLISHER } from './brand.js';
+
 export interface ChatTurn {
   role: 'user' | 'assistant';
   content: string;
@@ -160,7 +162,7 @@ export function conversationToMarkdown(conv: Conversation): string {
     '',
     `- 命盘:${conv.chartLabel}(hash ${conv.chartHash})`,
     `- 时间:${formatFull(conv.createdAt)} ~ ${formatFull(conv.updatedAt)}`,
-    '- 出品:紫微斗数工作台 · 医哲未来人工智能研究院(IMPF-AI)',
+    `- 出品:${APP_NAME} · ${APP_PUBLISHER}`,
     '',
   ];
   if (conv.members?.length) lines.splice(3, 0, `- 参与人物:${conv.members.map((m) => m.name).join('、')}`);
@@ -250,7 +252,7 @@ export class ChatStore {
   exportJson(chartHash?: string): string {
     return JSON.stringify(
       {
-        generator: '紫微斗数工作台 · IMPF-AI',
+        generator: `${APP_NAME} · IMPF-AI`,
         exportedAt: new Date().toISOString(),
         conversations: this.list(chartHash),
       },

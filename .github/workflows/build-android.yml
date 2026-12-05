@@ -1,5 +1,6 @@
-# 构建 Android APK(医哲未来人工智能研究院 IMPF-AI 出品)。
-# 推 main 或手动触发;产物上传为 Artifact,并发布/更新到 "apk-latest" Release。
+# 构建「紫析」Android APK(医哲未来人工智能研究院 IMPF-AI 出品)。
+# 推 main 或手动触发;产物上传为 Artifact(zixi-apk),main 上同时发布/更新到 "apk-latest" Release
+# (其他分支的构建只产出 Artifact,不会覆盖公开发布的安装包)。
 #
 # 覆盖安装升级(不丢数据)的两个前提在此保证:
 # 1. 稳定签名:优先使用 Secrets 提供的私有密钥(ANDROID_KEYSTORE_BASE64 等),
@@ -72,31 +73,47 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
-      - name: Verify signature and version
+      - name: Verify signature, version and app name
         run: |
+          set -euo pipefail
           APK=apps/web/android/app/build/outputs/apk/release/app-release.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E "SHA-256|Signer" | head -3
-          "$BT/aapt" dump badging "$APK" | grep -oE "versionCode='[0-9]+' versionName='[^']+'"
+          echo "Signing key source: ${{ steps.key.outputs.source }}"
+          # 校验失败(未签名 / 签名损坏)时这一步直接失败,不会发布
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E "Verifies|Verified using|SHA-256 digest|certificate DN" | head -12
+          "$BT/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          grep -oE "package: name='[^']+' versionCode='[0-9]+' versionName='[^']+'" "$RUNNER_TEMP/badging.txt"
+          grep -E "^application-label:" "$RUNNER_TEMP/badging.txt"
+          grep -q "^application-label:'紫析'" "$RUNNER_TEMP/badging.txt"
+          grep -q "package: name='com.ziwei.workbench'" "$RUNNER_TEMP/badging.txt"
           mkdir -p out
-          cp "$APK" out/ziwei-workbench-IMPF-AI.apk
+          cp "$APK" out/zixi-IMPF-AI.apk
+          (cd out && sha256sum zixi-IMPF-AI.apk)
       - uses: actions/upload-artifact@v4
         with:
-          name: ziwei-workbench-apk
-          path: out/ziwei-workbench-IMPF-AI.apk
+          name: zixi-apk
+          path: out/zixi-IMPF-AI.apk
+          if-no-files-found: error
+      - name: Remove the pre-rename asset from apk-latest
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset apk-latest ziwei-workbench-IMPF-AI.apk --yes --repo "$GITHUB_REPOSITORY" || true
       - name: Publish to apk-latest release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          name: 紫微斗数工作台 APK(IMPF-AI)
+          name: 紫析 APK(IMPF-AI)
           body: |
+            「紫析」(原名「紫微斗数工作台」,自 0.4.0 起更名;包名不变,旧版可直接覆盖升级,数据保留)。
             医哲未来人工智能研究院(IMPF-AI)出品。版本 ${{ steps.ver.outputs.name }}(versionCode ${{ steps.ver.outputs.code }})。
             三盘合一:紫微盘 · 八字盘 · 星座盘(西洋占星:星盘轮、行星落座落宫、相位、元素平衡、小限与过境流年);
             智能体五种命理体系(紫微 / 八字 / 星座 / 紫微+八字 / 三系统互参),档案可任意点选组合做群盘多轮解读。
             排盘/全国城市真太阳时/六级运限下钻/本地档案与群盘全离线;
             AI 解读在 App 内「设置」置入自己的 API Key(直连模式)。
 
-            **确认版本**:安装后打开「设置 → 关于」,应显示 v${{ steps.ver.outputs.name }},且「星盘」页顶部有「紫微盘 | 八字盘 | 星座盘」三个按钮。
+            **确认版本**:安装后桌面图标为紫玉璧、名称为「紫析」;打开「设置 → 关于」,应显示 v${{ steps.ver.outputs.name }}。
             0.1.0.12 及更早的版本会缓存旧界面:从这些版本升级时,首次打开可能闪现旧界面并自动刷新一次;
             若仍看到旧界面,请在「设置 → 关于」点「清除页面缓存并重新载入」(档案、对话与设置不受影响)。
 
@@ -105,5 +122,5 @@ jobs:
             若手机上装的是 2026-09-17 之前的旧版(旧版每次构建签名不同),首次升级需先卸载旧版,
             请先在旧版「智能体 → 历史 → 导出全部历史」保存对话;此后即可在「设置 → 数据备份」一键备份/恢复。
             安装时允许「未知来源」。
-          files: out/ziwei-workbench-IMPF-AI.apk
+          files: out/zixi-IMPF-AI.apk
           prerelease: false

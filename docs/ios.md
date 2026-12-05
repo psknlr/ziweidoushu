@@ -1,12 +1,13 @@
 # iOS App 构建与安装指南
 
-工作台通过 **Capacitor 7** 封装为原生 iOS 工程(`apps/web/ios/`),与 Android 版共用同一套界面与功能:
+「紫析」(原名「紫微斗数工作台」)通过 **Capacitor 7** 封装为原生 iOS 工程(`apps/web/ios/`),与 Android 版共用同一套界面与功能:
 紫微盘 · 八字盘 · 星座盘、智能体多轮对话(切换页面后台继续生成)、档案与群盘、数据备份。
 排盘、档案、合盘全部离线运行于 WKWebView;AI 解读走「直连模式」(自己的 API Key,仅存本机)或远程网关。
 
 | 项目 | 值 |
 |---|---|
-| Bundle ID | `com.ziwei.workbench` |
+| 显示名称 | 紫析(`CFBundleDisplayName`) |
+| Bundle ID | `com.ziwei.workbench`(改名后保持不变,旧版可覆盖升级) |
 | 最低系统 | iOS 14.0(iPhone / iPad,arm64) |
 | 依赖管理 | Swift Package Manager(不需要 CocoaPods) |
 | 版本号 | `CFBundleShortVersionString` = `apps/web/package.json` 的版本;`CFBundleVersion` = `1000 + CI 运行序号` |
@@ -15,15 +16,15 @@
 
 `.github/workflows/build-ios.yml` 在 GitHub 的 macOS 运行器上构建,推送 `main` 或在 Actions 页手动触发(Run workflow):
 
-- **Artifact**:每次运行都会上传 `ziwei-workbench-ipa`(Actions → 对应运行 → Artifacts)。
+- **Artifact**:每次运行都会上传 `zixi-ipa`(Actions → 对应运行 → Artifacts)。
 - **Release**:`main` 分支的构建同时发布/更新到 [`ipa-latest`](../../releases/tag/ipa-latest)。
 
 产物有两种:
 
 | 文件 | 何时生成 | 说明 |
 |---|---|---|
-| `ziwei-workbench-IMPF-AI-unsigned.ipa` | 始终 | **未签名**。iOS 不允许直接安装未签名包,需按下文「方式一」重签后安装 |
-| `ziwei-workbench-IMPF-AI.ipa` | 仓库配置了 Apple 签名 Secrets 时 | 已签名,可按描述文件类型直接安装或分发(见「方式二」) |
+| `zixi-IMPF-AI-unsigned.ipa` | 始终 | **未签名**。iOS 不允许直接安装未签名包,需按下文「方式一」重签后安装 |
+| `zixi-IMPF-AI.ipa` | 仓库配置了 Apple 签名 Secrets 时 | 已签名,可按描述文件类型直接安装或分发(见「方式二」) |
 
 > Apple 的规则:任何装到真机上的 App 都必须用 Apple 颁发的证书签名。仓库无法内置一把「通用密钥」
 > (这与 Android 可以自带分发密钥不同),所以默认产物是未签名包,签名这一步由使用者用自己的 Apple ID 完成。
@@ -32,7 +33,7 @@
 
 ### 方式一:未签名 IPA + 自己的 Apple ID 重签(无需付费开发者账号)
 
-1. 从 Release 或 Artifact 下载 `ziwei-workbench-IMPF-AI-unsigned.ipa`。
+1. 从 Release 或 Artifact 下载 `zixi-IMPF-AI-unsigned.ipa`。
 2. 电脑上安装 [Sideloadly](https://sideloadly.io/)(Windows / macOS)或 [AltStore](https://altstore.io/),用数据线连接 iPhone / iPad。
 3. 把 IPA 拖进工具,登录自己的 Apple ID,开始安装;工具会用该 Apple ID 签发的证书重签并装到设备上。
 4. 首次打开前,在 iPhone「设置 → 通用 → VPN 与设备管理」里信任该开发者;iOS 16 及以上还需在
@@ -61,15 +62,27 @@ base64 -i 证书.p12 | pbcopy                    # macOS:复制 base64 到剪贴
 base64 -i 描述文件.mobileprovision | pbcopy
 ```
 
-配置后重新运行工作流,会额外生成 `ziwei-workbench-IMPF-AI.ipa`:
+配置后重新运行工作流(Actions → Build iOS IPA → Run workflow),会额外生成 `zixi-IMPF-AI.ipa`:
 
 - Bundle ID 与权限(entitlements)以描述文件为准;通配描述文件(`TEAMID.*`)则保留 `com.ziwei.workbench`。
 - **Ad Hoc / Development** 描述文件:只能装到描述文件里登记过 UDID 的设备,用 Apple Configurator、Xcode
   (Window → Devices and Simulators)或 Finder 拖入安装。
 - **App Store** 描述文件:用 Transporter 上传到 App Store Connect,走 TestFlight 或上架。
 
-> 这条签名路径已按 Apple 的标准流程写好(临时钥匙串 → 导入证书 → 从描述文件取权限 → 先签框架再签 App →
-> `codesign --verify`),但本仓库没有可用的 Apple 证书,**尚未在真实证书下跑通**;首次配置后请留意工作流日志。
+签名由 `apps/web/ios/sign-ipa.sh` 完成(临时钥匙串 → 导入证书 → 从描述文件取权限 → 先签框架再签 App →
+`codesign --verify` → 打包),有 Mac 时也可以不经 CI、直接在本机给未签名包签名:
+
+```bash
+P12_PASSWORD='证书口令' apps/web/ios/sign-ipa.sh \
+  --in zixi-IMPF-AI-unsigned.ipa --p12 证书.p12 --profile 描述文件.mobileprovision --out zixi-IMPF-AI.ipa
+```
+
+脚本会打印签名身份、描述文件名称与到期日、最终的 Bundle ID,并在「证书不在描述文件里」时给出警告
+(这种包签得上、装不上)。
+
+> 仓库里没有 Apple 证书时,CI 会用一张临时自签名证书把这个脚本完整走一遍(工作流里的
+> "Signing pipeline self-test" 步骤),用来确认流水线本身可用;自检产物不可安装、也不会上传。
+> **真实 Apple 证书下的签名与真机安装尚未验证**,首次配置 Secrets 后请留意工作流日志。
 
 ### 方式三:Xcode 本机构建(需要 Mac)
 
@@ -92,7 +105,7 @@ xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
   -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.app build/Payload/
-(cd build && zip -qry ziwei-unsigned.ipa Payload)
+(cd build && zip -qry zixi-unsigned.ipa Payload)
 ```
 
 ### 方式四:不装包,添加到主屏幕(PWA)
@@ -115,7 +128,7 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
 完成时底部有提示,导航上有标记。
 
 把 **App 整个切到后台**(回主屏幕、切到别的 App、锁屏)则受 iOS 约束:系统通常在几秒到几十秒内挂起 WebView,
-长时间后可能掐断网络连接。工作台的处理方式:
+长时间后可能掐断网络连接。紫析的处理方式:
 
 1. 进入后台的瞬间,把已生成的内容立即落盘;生成过程中也每隔约 1.5 秒落盘一次,因此即便 App 被系统终止,已输出的部分也不会丢。
 2. 回到前台时,若连接还在,输出自动接着显示;若连接已被掐断,自动从断点请求模型续写(同一条回答最多自动续写 2 次)。
@@ -138,7 +151,7 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
   `ITSAppUsesNonExemptEncryption = false`(只用系统 HTTPS,免出口合规问卷)。
 - `capacitor.config.ts`:`ios.contentInset = 'never'`,页面用 `env(safe-area-inset-*)` 自行避让刘海、灵动岛与底部横条。
 - `App/App/public/` 与 `capacitor.config.json` 由 `npx cap sync ios` 生成,不入库。
-- 图标 `Assets.xcassets/AppIcon.appiconset`(1024×1024 单图)与启动图 `Splash.imageset` 可直接替换同名文件。
+- 图标 `Assets.xcassets/AppIcon.appiconset`(1024×1024 单图,紫玉璧)与启动图 `Splash.imageset`(紫玉璧 + 「紫析」字标)可直接替换同名文件。
 
 ## 常见问题
 
