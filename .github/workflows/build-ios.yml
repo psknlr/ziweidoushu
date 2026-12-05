@@ -112,9 +112,14 @@ jobs:
         id: selftest
         if: steps.sign.outputs.signed != 'true'
         continue-on-error: true
+        timeout-minutes: 5
         run: |
           set -euo pipefail
+          # 任何一步等不到交互授权都不许卡住整条流水线:逐条限时
+          LIMIT='alarm shift; exec @ARGV or die "exec: $!"'
+          limit() { perl -e "$LIMIT" "$@"; }
           T="$RUNNER_TEMP/selftest"; mkdir -p "$T/x"
+          echo "::group::throwaway identity and profile"
           cat > "$T/cert.cnf" <<'CNF'
           [req]
           distinguished_name = dn
@@ -146,11 +151,16 @@ jobs:
           </dict></plist>
           PLIST
           /usr/bin/openssl smime -sign -binary -nodetach -outform der -in "$T/profile.plist" -signer "$T/cert.pem" -inkey "$T/key.pem" -out "$T/selftest.mobileprovision"
+          echo "::endgroup::"
           # 让 codesign 认可这张临时证书(仅本次运行的虚拟机)
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$T/cert.pem" || echo "could not add trust; continuing"
-          P12_PASSWORD=selftest SIGN_ALLOW_UNTRUSTED=1 bash apps/web/ios/sign-ipa.sh \
+          echo "trust: adding"
+          sudo perl -e "$LIMIT" 30 security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$T/cert.pem" \
+            && echo "trust: added" || echo "trust: could not add (continuing untrusted)"
+          echo "sign: start"
+          P12_PASSWORD=selftest SIGN_ALLOW_UNTRUSTED=1 SIGN_TRACE=1 limit 150 bash apps/web/ios/sign-ipa.sh \
             --in "$GITHUB_WORKSPACE/out/zixi-IMPF-AI-unsigned.ipa" \
             --p12 "$T/cert.p12" --profile "$T/selftest.mobileprovision" --out "$T/selftest.ipa"
+          echo "sign: done"
           unzip -q "$T/selftest.ipa" -d "$T/x"
           codesign -dvv "$T/x/Payload/App.app" 2> "$T/desc.txt" || true
           cat "$T/desc.txt"
@@ -159,7 +169,7 @@ jobs:
           codesign -d --entitlements :- "$T/x/Payload/App.app" 2>/dev/null | grep -q "SELFTEST01.com.ziwei.workbench"
           test -f "$T/x/Payload/App.app/embedded.mobileprovision"
           test -d "$T/x/Payload/App.app/_CodeSignature"
-          sudo security remove-trusted-cert -d "$T/cert.pem" || true
+          sudo perl -e "$LIMIT" 30 security remove-trusted-cert -d "$T/cert.pem" || true
           echo "Signing pipeline self-test passed."
       - uses: actions/upload-artifact@v4
         with:

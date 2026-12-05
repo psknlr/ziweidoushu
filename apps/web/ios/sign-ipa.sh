@@ -11,6 +11,8 @@
 #   写入 embedded.mobileprovision → 先签内嵌框架、再签 App → codesign 校验 → 打包 IPA。
 #   Bundle ID 以描述文件为准;通配描述文件(TEAMID.*)则保留工程的 com.ziwei.workbench。
 set -euo pipefail
+# SIGN_TRACE=1:逐条打印执行的命令(排查卡在哪一步;口令不会出现在命令行之外的输出里)
+step() { [ "${SIGN_TRACE:-}" = 1 ] && echo "· $*" >&2 || true; }
 
 usage() {
   sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -48,6 +50,7 @@ cleanup() {
 trap cleanup EXIT
 
 # ---- 取出 .app ----
+step "unpack"
 mkdir -p "$WORK/Payload"
 case "$IN" in
   *.ipa) unzip -q "$IN" -d "$WORK" ;;
@@ -58,21 +61,27 @@ APP="$(find "$WORK/Payload" -maxdepth 1 -name '*.app' -print -quit)"
 [ -n "$APP" ] && [ -d "$APP" ] || { echo "包里找不到 .app" >&2; exit 1; }
 
 # ---- 证书 → 临时钥匙串 ----
+step "keychain: create"
 security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
 security set-keychain-settings -lut 21600 "$KEYCHAIN"
 security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+step "keychain: import p12"
 security import "$P12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN" >/dev/null
+step "keychain: partition list"
 security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+step "keychain: search list"
 # shellcheck disable=SC2046
 security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
 
 # 用证书的 SHA-1 指定签名身份(不依赖证书名称)
+step "identity: find"
 IDENTITY_LINE="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/^ *[0-9]+\) / { print; exit }')"
 IDENTITY="$(printf '%s\n' "$IDENTITY_LINE" | awk '{ print $2 }')"
 IDENTITY_NAME="$(printf '%s\n' "$IDENTITY_LINE" | awk -F'"' '{ print $2 }')"
 [ -n "$IDENTITY" ] || { echo ".p12 里没有可用于代码签名的证书(需包含私钥)。" >&2; exit 1; }
 
 # ---- 描述文件 → 权限与 Bundle ID ----
+step "profile: decode"
 security cms -D -i "$PROFILE" > "$WORK/profile.plist" 2>/dev/null \
   || /usr/bin/openssl smime -inform der -verify -noverify -in "$PROFILE" -out "$WORK/profile.plist" 2>/dev/null \
   || { echo "无法解析描述文件:$PROFILE" >&2; exit 1; }
@@ -110,6 +119,7 @@ if [ "$CERT_IN_PROFILE" != yes ]; then
 fi
 
 # ---- 签名:先内嵌框架,再 App ----
+step "codesign: sign"
 cp "$PROFILE" "$APP/embedded.mobileprovision"
 rm -rf "$APP/_CodeSignature"
 if [ -d "$APP/Frameworks" ]; then
@@ -120,6 +130,7 @@ if [ -d "$APP/Frameworks" ]; then
 fi
 codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --entitlements "$WORK/entitlements.plist" "$APP"
 
+step "codesign: verify"
 if ! codesign --verify --deep --strict --verbose=2 "$APP"; then
   # 自签名的测试证书链不到 Apple 根证书,校验必然报不受信任;仅在显式允许时放行
   if [ "${SIGN_ALLOW_UNTRUSTED:-}" = 1 ]; then
@@ -131,6 +142,7 @@ if ! codesign --verify --deep --strict --verbose=2 "$APP"; then
 fi
 
 # ---- 打包 ----
+step "package"
 mkdir -p "$(dirname "$OUT")"
 OUT_ABS="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
 rm -f "$OUT_ABS"
