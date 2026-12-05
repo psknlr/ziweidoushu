@@ -16,7 +16,7 @@ name: Build iOS IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, claude/gifted-pascal-ffkgry]
+    branches: [main]
     paths:
       - 'apps/web/**'
       - 'packages/**'
