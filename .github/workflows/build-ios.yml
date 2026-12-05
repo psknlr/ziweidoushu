@@ -1,0 +1,163 @@
+# 构建 iOS 安装包 IPA(医哲未来人工智能研究院 IMPF-AI 出品)。
+# 推 main 或手动触发;产物上传为 Artifact,main 上同时发布/更新到 "ipa-latest" Release。
+#
+# 产物有两种:
+# 1. 未签名 IPA(始终生成):ziwei-workbench-IMPF-AI-unsigned.ipa
+#    iOS 不允许直接安装未签名包;用 Sideloadly / AltStore 等工具以自己的 Apple ID 重签后安装
+#    (免费 Apple ID 签名 7 天有效,到期重签即可,数据保留)。
+# 2. 已签名 IPA(配置了下列 Secrets 时额外生成):ziwei-workbench-IMPF-AI.ipa
+#    IOS_CERTIFICATE_P12_BASE64      签名证书 .p12 的 base64(Apple Development / Apple Distribution)
+#    IOS_CERTIFICATE_PASSWORD        .p12 的导出口令
+#    IOS_PROVISIONING_PROFILE_BASE64 描述文件 .mobileprovision 的 base64(Ad Hoc / Development / App Store)
+#    包的 Bundle ID 与权限以描述文件为准(通配描述文件则保留 com.ziwei.workbench)。
+# 详见 docs/ios.md。
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/gifted-pascal-ffkgry]
+    paths:
+      - 'apps/web/**'
+      - 'packages/**'
+      - '.github/workflows/build-ios.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Resolve version
+        id: ver
+        run: |
+          PKG=$(node -p "require('./apps/web/package.json').version")
+          echo "pkg=${PKG}" >> "$GITHUB_OUTPUT"
+          echo "build=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          echo "name=${PKG}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+      - name: Build web assets
+        env:
+          VITE_APP_VERSION: ${{ steps.ver.outputs.name }}
+        run: npm run -w @ziwei/web build
+      - name: Capacitor sync
+        working-directory: apps/web
+        run: npx cap sync ios
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Archive (unsigned)
+        working-directory: apps/web/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            MARKETING_VERSION="${{ steps.ver.outputs.pkg }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "^(error|warning: unable|\*\* |.*: error:)|Resolved source packages|ARCHIVE" || true
+          test -d "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" || { tail -n 80 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+      - name: Package unsigned IPA
+        run: |
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          test -f "$APP/public/index.html"
+          mkdir -p out "$RUNNER_TEMP/unsigned/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/unsigned/Payload/"
+          (cd "$RUNNER_TEMP/unsigned" && zip -qry "$GITHUB_WORKSPACE/out/ziwei-workbench-IMPF-AI-unsigned.ipa" Payload)
+          ls -lh out
+      - name: Sign IPA (only when Apple signing secrets are configured)
+        id: sign
+        env:
+          P12_B64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$P12_B64" ] || [ -z "$PROFILE_B64" ]; then
+            echo "No signing secrets: only the unsigned IPA is produced."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          set -euo pipefail
+          W="$RUNNER_TEMP/sign"; mkdir -p "$W/Payload"
+          KEYCHAIN="$RUNNER_TEMP/ziwei-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$P12_B64" | base64 --decode > "$W/cert.p12"
+          echo "$PROFILE_B64" | base64 --decode > "$W/profile.mobileprovision"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$W/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | awk -F'"' 'NR==1 {print $2}')
+          test -n "$IDENTITY" || { echo "No code signing identity found in the .p12"; exit 1; }
+
+          # 描述文件 → 权限(entitlements)与 Bundle ID
+          security cms -D -i "$W/profile.mobileprovision" > "$W/profile.plist"
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$W/profile.plist" > "$W/entitlements.plist"
+          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$W/profile.plist")
+          TEAM_PREFIX="${APP_ID%%.*}"
+          PROFILE_BUNDLE="${APP_ID#*.}"
+
+          cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" "$W/Payload/"
+          APP="$W/Payload/App.app"
+          if [[ "$PROFILE_BUNDLE" == *"*"* ]]; then
+            # 通配描述文件:保留工程 Bundle ID,把权限里的通配 app id 换成具体值
+            BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+            /usr/libexec/PlistBuddy -c "Set :application-identifier ${TEAM_PREFIX}.${BUNDLE_ID}" "$W/entitlements.plist"
+          else
+            BUNDLE_ID="$PROFILE_BUNDLE"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${BUNDLE_ID}" "$APP/Info.plist"
+          fi
+          echo "Signing ${BUNDLE_ID} as: ${IDENTITY}"
+          cp "$W/profile.mobileprovision" "$APP/embedded.mobileprovision"
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 \
+              | xargs -0 -I{} codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" {}
+          fi
+          codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --entitlements "$W/entitlements.plist" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          (cd "$W" && zip -qry "$GITHUB_WORKSPACE/out/ziwei-workbench-IMPF-AI.ipa" Payload)
+          security delete-keychain "$KEYCHAIN"
+          rm -f "$W/cert.p12" "$W/profile.mobileprovision"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          ls -lh "$GITHUB_WORKSPACE/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ziwei-workbench-ipa
+          path: out/*.ipa
+          if-no-files-found: error
+      - name: Publish to ipa-latest release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ipa-latest
+          name: 紫微斗数工作台 IPA(IMPF-AI)
+          body: |
+            医哲未来人工智能研究院(IMPF-AI)出品。版本 ${{ steps.ver.outputs.pkg }}(构建 ${{ steps.ver.outputs.build }},「设置 → 关于」显示 v${{ steps.ver.outputs.name }})。
+            与 Android 版同一套界面与功能:紫微盘 · 八字盘 · 星座盘、智能体多轮对话(切换页面后台继续生成)、档案与群盘、数据备份。
+
+            **安装方式**(本次构建已签名包:${{ steps.sign.outputs.signed }})
+            - `ziwei-workbench-IMPF-AI-unsigned.ipa`:未签名包。iOS 不能直接安装,需用 Sideloadly / AltStore 等工具以自己的 Apple ID 重签后安装(免费 Apple ID 签名 7 天有效,到期重签即可,数据保留)。
+            - `ziwei-workbench-IMPF-AI.ipa`(仅在仓库配置了 Apple 签名 Secrets 时提供):已签名包,可按描述文件类型用 Apple Configurator / Xcode / TestFlight 安装分发。
+            - 不想折腾签名:用 iPhone 的 Safari 打开在线版,「分享 → 添加到主屏幕」即可得到全屏 PWA。
+
+            签名配置、Xcode 本机构建与常见问题见仓库 `docs/ios.md`。
+          files: out/*.ipa
+          prerelease: false
