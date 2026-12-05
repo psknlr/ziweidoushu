@@ -135,13 +135,16 @@ jobs:
           # 系统自带的 LibreSSL 导出的 p12 用旧式加密,钥匙串才能导入
           /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$T/cert.cnf" -keyout "$T/key.pem" -out "$T/cert.pem" 2>/dev/null
           /usr/bin/openssl pkcs12 -export -inkey "$T/key.pem" -in "$T/cert.pem" -name "Zixi CI Selftest" -passout pass:selftest -out "$T/cert.p12"
-          cat > "$T/profile.plist" <<'PLIST'
+          # 描述文件里登记这张证书(DER 的 base64),连同「证书是否在描述文件内」的检查一起验证
+          CERT_B64="$(/usr/bin/openssl x509 -in "$T/cert.pem" -outform der | base64 | tr -d '\n')"
+          cat > "$T/profile.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>Name</key><string>Zixi CI Selftest</string>
             <key>TeamIdentifier</key><array><string>SELFTEST01</string></array>
             <key>ExpirationDate</key><date>2099-01-01T00:00:00Z</date>
+            <key>DeveloperCertificates</key><array><data>${CERT_B64}</data></array>
             <key>Entitlements</key><dict>
               <key>application-identifier</key><string>SELFTEST01.com.ziwei.workbench</string>
               <key>com.apple.developer.team-identifier</key><string>SELFTEST01</string>
@@ -159,17 +162,21 @@ jobs:
           echo "sign: start"
           P12_PASSWORD=selftest SIGN_ALLOW_UNTRUSTED=1 SIGN_TRACE=1 limit 150 bash apps/web/ios/sign-ipa.sh \
             --in "$GITHUB_WORKSPACE/out/zixi-IMPF-AI-unsigned.ipa" \
-            --p12 "$T/cert.p12" --profile "$T/selftest.mobileprovision" --out "$T/selftest.ipa"
+            --p12 "$T/cert.p12" --profile "$T/selftest.mobileprovision" --out "$T/selftest.ipa" 2> "$T/sign.err" \
+            || { cat "$T/sign.err"; exit 1; }
+          cat "$T/sign.err"
           echo "sign: done"
+          if grep -q "描述文件里没有找到这张证书" "$T/sign.err"; then echo "certificate/profile match check failed"; exit 1; fi
           unzip -q "$T/selftest.ipa" -d "$T/x"
           codesign -dvv "$T/x/Payload/App.app" 2> "$T/desc.txt" || true
           cat "$T/desc.txt"
           grep -q "^Authority=Zixi CI Selftest" "$T/desc.txt"
           grep -q "^Identifier=com.ziwei.workbench" "$T/desc.txt"
-          codesign -d --entitlements :- "$T/x/Payload/App.app" 2>/dev/null | grep -q "SELFTEST01.com.ziwei.workbench"
+          limit 30 codesign -d --entitlements - --xml "$T/x/Payload/App.app" > "$T/ent.xml" 2>/dev/null \
+            || limit 30 codesign -d --entitlements :- "$T/x/Payload/App.app" > "$T/ent.xml" 2>/dev/null || true
+          grep -q "SELFTEST01.com.ziwei.workbench" "$T/ent.xml"
           test -f "$T/x/Payload/App.app/embedded.mobileprovision"
           test -d "$T/x/Payload/App.app/_CodeSignature"
-          sudo perl -e "$LIMIT" 30 security remove-trusted-cert -d "$T/cert.pem" || true
           echo "Signing pipeline self-test passed."
       - uses: actions/upload-artifact@v4
         with:
