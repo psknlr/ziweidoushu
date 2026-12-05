@@ -18,7 +18,7 @@ name: Build iOS IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, claude/gifted-pascal-ffkgry] # 临时:分支构建验证,合并前移除
+    branches: [main]
     paths:
       - 'apps/web/**'
       - 'packages/**'
