@@ -1,0 +1,38 @@
+# The response headers of the files Cloudflare serves for https://zixi.impf.ai (Workers static assets read this file
+# from the assets directory; the deploy copies it into apps/web/dist, and it is not published as a file).  They do
+# not apply to what the Worker itself answers (/auth/*, /account/*: src/worker.ts sets its own).
+#
+# Content-Security-Policy, from what the app loads (checked in Chromium against a real build: README.md):
+#   script-src   the build's own module script (index.html has no inline script, and nothing uses eval), and
+#                Cloudflare Turnstile's script for sign-in
+#   style-src    the build's stylesheet, and no injected <style>.  style-src-attr allows style attributes (they run
+#                no code): the UI sets its styles from script, which no policy restricts, so today's build passes
+#                without it — it is there so that a component writing a style attribute does not break in
+#                production only
+#   img-src      the icons, data: (the SVG arrow in the stylesheet, the generated splash screens) and blob:
+#   connect-src  this origin, the TaoChronos relay and whatever https model endpoint a user sets up, and a model
+#                served on this machine (http://localhost, http://127.0.0.1)
+#   worker-src, manifest-src   sw.js and manifest.webmanifest
+#   frame-src    Turnstile's widget
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=15552000
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), browsing-topics=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+
+# the entry page, the service worker and the manifest are asked again on every visit (an unchanged file answers 304):
+# a new deploy is seen at once
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+
+# the build's scripts and styles carry a hash of their content in their names: a name never changes what it holds
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

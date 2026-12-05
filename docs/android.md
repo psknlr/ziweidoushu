@@ -1,8 +1,8 @@
 # Android App 构建指南
 
-工作台已通过 **Capacitor** 封装为原生 Android 工程(`apps/web/android/`)。
+「紫析」(原名「紫微斗数工作台」)已通过 **Capacitor** 封装为原生 Android 工程(`apps/web/android/`)。
 排盘引擎、全国城市真太阳时、六级运限下钻、本地档案与合盘全部**离线运行**于 WebView;
-AI 解读在 App 内使用「直连模式」置入自己的 API Key(存于设备本地,无浏览器 CORS 限制),
+AI 解读在 App 内使用「直连模式」置入自己的 API Key(存于设备本地;模型接口需允许跨域,默认的 MiniMax 接口已允许),
 或配置远程网关地址。
 
 ## 构建 APK
@@ -34,12 +34,15 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 |---|---|
 | 签名 | `app/build.gradle` 的 `signingConfigs.dist`:优先读环境变量 `ZIWEI_KEYSTORE_FILE / ZIWEI_KEYSTORE_PASSWORD / ZIWEI_KEY_ALIAS / ZIWEI_KEY_PASSWORD`;未提供时回退到仓库内置分发密钥 `android/keystore/ziwei-dist.jks`(别名 `ziwei`,口令 `ziwei-dist-2026`) |
 | 版本号 | `ZIWEI_VERSION_CODE`(CI 取 `1000 + GITHUB_RUN_NUMBER`)与 `ZIWEI_VERSION_NAME`(`包版本.构建号`,同时注入 `VITE_APP_VERSION` 显示在「设置 → 关于」) |
-| CI | `.github/workflows/build-android.yml` 构建 `assembleRelease`,用 `apksigner` 校验签名后发布到 `apk-latest` |
+| CI | `.github/workflows/build-android.yml` 构建 `assembleRelease`,用 `apksigner` 校验签名、`aapt` 校验包名与应用名后上传 Artifact `zixi-apk`(文件 `zixi-IMPF-AI.apk`);`main` 分支的构建同时发布到 `apk-latest` |
 
 内置分发密钥在公开仓库中,**只适用于侧载分发**(任何人都能用它签名)。正式上架请在 GitHub
 仓库 Settings → Secrets 添加 `ANDROID_KEYSTORE_BASE64`(`base64 -w0 your.jks`)、
 `ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`,CI 会自动改用私有密钥;
 注意换密钥后已装机的用户需卸载重装一次(可先用「设置 → 数据备份」导出再恢复)。
+
+**改名与升级**:应用自 0.4.0 起更名为「紫析」并换用紫玉璧图标,包名 `com.ziwei.workbench` 与签名密钥都没有变,
+旧版「紫微斗数工作台」直接覆盖安装即可,档案、对话与设置全部保留(桌面图标与名称随之更新)。
 
 **从旧版升级**:2026-09-17 之前的 CI 产物每次构建用随机 debug 密钥签名,首次升级到稳定签名版本
 必须先卸载旧版;旧版可在「智能体 → 历史 → 导出全部历史」保存对话,档案需重新录入。此后所有版本
@@ -49,12 +52,21 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 缓存名固定且 `sw.js` 内容每版相同,覆盖安装后 WebView 继续用旧缓存顶替新界面(例如看不到「星座盘」)。
 自 0.2.0 起:
 - App 内(Capacitor 原生)不再使用 Service Worker,启动时注销旧 SW 并删除 `ziwei*` 缓存;
-- `sw.js` 每次构建写入唯一构建号(`vite.config.ts` 的 `sw-build-id` 插件),旧版 App 的旧代码一检测到新 `sw.js`
-  就会安装新 SW,新 SW 删除旧缓存并把旧页面刷新到新版本(首次打开会自动刷新一次);
-- 页面导航改为网络优先,带哈希的 `/assets/` 缓存优先;
+- `sw.js` 每次构建写入唯一构建号(`vite.config.ts` 的 `sw-assets` 插件),旧版 App 的旧代码一检测到新 `sw.js`
+  就会安装新 SW;新 SW 发现自己运行在 App 的 WebView 里(源为 `https://localhost`)时不做任何缓存,
+  而是删除旧缓存、注销自己,并把旧页面刷新到安装包里的新版本(首次打开会自动刷新一次);
+- 网页版(PWA)的离线缓存与更新流程与 App 无关,见 [PWA 说明](pwa.md);
 - 兜底:「设置 → 关于 → 清除页面缓存并重新载入」。
 
-确认版本:「设置 → 关于」显示 `v0.2.0.<构建号>`,「星盘」页顶部为「紫微盘 | 八字盘 | 星座盘」。
+确认版本:「设置 → 关于」显示 `v0.5.0.<构建号>`,桌面名称为「紫析」。
+
+## 图标与启动页
+
+- 桌面图标:`res/mipmap-*/ic_launcher*.png`(旧版系统的方形 / 圆形图标)与自适应图标
+  (`mipmap-anydpi-v26/ic_launcher.xml`:前景 `ic_launcher_foreground.png` 紫玉璧,底色 `@color/ic_launcher_background`)。
+- 启动页:`values/styles.xml` 的 `AppTheme.NoActionBarLaunch`(androidx core-splashscreen),夜色底
+  (`@color/splash_background`)+ 居中的 `drawable-*/splash_icon.png`;Android 12+ 由系统启动页呈现,
+  更早的版本由兼容库按同一组属性绘制。替换图片时保持画布比例(288dp 画布,图形落在中央 192dp 圆内)。
 
 ## 数据备份
 
@@ -65,8 +77,14 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 
 | 通道 | 配置 | 说明 |
 |---|---|---|
-| 直连模式(推荐) | App 内「AI 解读 → 模型配置」填 Base URL/模型/Key | Key 仅存设备 localStorage;WebView 无 CORS 限制,任何 OpenAI 兼容端点可用(含局域网 LiteLLM/Ollama 网关) |
+| 直连模式(推荐) | App 内「设置 → AI 通道」填 Base URL/模型/Key | Key 仅存设备 localStorage;请求从 WebView 发出,OpenAI 兼容端点需允许跨域(CORS),默认的 MiniMax 接口已允许;自建 LiteLLM/Ollama 网关可自行开启 |
 | 远程网关 | 构建时注入 `VITE_GATEWAY_URL=https://你的网关` | Key 在服务端,见 docker 部署 |
+
+## 后台生成
+
+智能体的生成任务不属于某个页面:在 App 内切换「档案 / 星盘 / 智能体 / 设置」、换盘、打开别的对话,生成都继续,
+完成时有提示。把 App 整个切到后台时,已生成内容立即落盘;若系统掐断了连接,回到前台会自动从断点续写,
+仍未完成的回答可点「继续生成」。iOS 版的说明见 [docs/ios.md](ios.md)。
 
 ## 多用户档案与本地配对
 

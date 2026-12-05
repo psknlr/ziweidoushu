@@ -48,7 +48,7 @@ export function exportChartData(chart: Astrolabe, features: ChartFeatures, expor
   return {
     ...(bazi ? { bazi } : {}),
     ...(astro ? { astro } : {}),
-    generator: '紫微斗数工作台 · 医哲未来人工智能研究院(IMPF-AI)',
+    generator: '紫析 · 医哲未来人工智能研究院(IMPF-AI)',
     engine: chart.meta.engine,
     kernel: chart.meta.kernel,
     chartHash: chart.meta.chartHash,

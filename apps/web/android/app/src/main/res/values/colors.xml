@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 启动页与窗口底色:与页面背景色一致,启动、键盘弹出时都不闪白 -->
+    <color name="splash_background">#0D0E1E</color>
+</resources>

@@ -8,6 +8,7 @@ import {
   POINT_GLYPH, POINT_ZH, SIGN_ELEMENT, SIGN_GLYPH, SIGN_ZH, SIGNS,
   type Aspect, type AstroChart, type Element4, type Modality, type PlanetPosition, type PointKey, type SignKey,
 } from '@ziwei/core';
+import { YearField } from './YearField.js';
 
 interface Props {
   astro: AstroChart;
@@ -235,7 +236,7 @@ export function AstroBoard({ astro, year, onYearChange }: Props) {
           流年 <small>小限法(Annual Profection)+ 生日时刻慢行星过境</small>
           <span className="as-year-nav">
             <button type="button" className="chip-btn" onClick={() => onYearChange(year - 1)}>‹</button>
-            <input type="number" value={year} min={birthYear} max={birthYear + 120} onChange={(e) => onYearChange(Number(e.target.value) || year)} />
+            <YearField value={year} min={birthYear} max={birthYear + 120} onChange={onYearChange} ariaLabel="流年年份" />
             <button type="button" className="chip-btn" onClick={() => onYearChange(year + 1)}>›</button>
           </span>
         </h3>

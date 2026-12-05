@@ -1,16 +1,91 @@
 {
-  "name": "紫微斗数工作台",
-  "short_name": "紫微工作台",
-  "description": "医哲未来人工智能研究院(IMPF-AI)出品:确定性排盘 · 真太阳时 · 六级运限下钻 · 本地档案与合盘 · 可溯源 AI 解读",
+  "id": "./",
+  "name": "紫析",
+  "short_name": "紫析",
+  "description": "紫析 ZiXi · 个人生活智能体:认识自己,活得更好。探索(紫微斗数、八字、星座三盘合一)· 滋养(精准营养与餐食计划)· 成长(回想与规划)。医哲未来人工智能研究院(IMPF-AI)出品",
   "lang": "zh-CN",
-  "start_url": ".",
-  "scope": ".",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
   "theme_color": "#12132b",
-  "background_color": "#0c0d1f",
+  "background_color": "#0d0e1e",
+  "categories": ["lifestyle", "health", "food", "utilities"],
+  "prefer_related_applications": false,
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/phone-chat.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "对话首页:今天想聊点什么?"
+    },
+    {
+      "src": "screenshots/phone-nourish.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "滋养:符合饮食要求的一日餐食"
+    },
+    {
+      "src": "screenshots/phone-chart.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "探索:紫微命盘,十二宫、星曜亮度与四化"
+    },
+    {
+      "src": "screenshots/desktop-chat.jpg",
+      "sizes": "1920x1200",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "桌面端的对话首页"
+    },
+    {
+      "src": "screenshots/desktop-nourish.jpg",
+      "sizes": "1920x1200",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "桌面端的餐食计划与全天营养估算"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "对话 · Chat",
+      "short_name": "对话",
+      "description": "向紫析提问:饮食、生活规划与命盘解读",
+      "url": "./?view=chat",
+      "icons": [{ "src": "shortcut-agent.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "今日 · Today",
+      "short_name": "今日",
+      "description": "今日简报:餐食、提醒与一条来自指南的建议",
+      "url": "./?view=today",
+      "icons": [{ "src": "shortcut-today.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "滋养 · Nourish",
+      "short_name": "滋养",
+      "description": "餐食计划、饮食记录与营养目标",
+      "url": "./?view=nourish",
+      "icons": [{ "src": "shortcut-nourish.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "探索 · Discover",
+      "short_name": "探索",
+      "description": "输入出生信息排盘,或打开已保存的档案",
+      "url": "./?view=discover",
+      "icons": [{ "src": "shortcut-profile.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

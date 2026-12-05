@@ -325,6 +325,8 @@ describe('端到端 /api/interpret', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ziwei-static-'));
     writeFileSync(join(dir, 'index.html'), '<html>工作台</html>');
     writeFileSync(join(dir, 'app.js'), 'console.log(1)');
+    writeFileSync(join(dir, 'manifest.webmanifest'), '{"name":"紫析"}');
+    writeFileSync(join(dir, 'shot.jpg'), 'jpeg');
 
     const gateway = createGatewayServer({ provider: mockProvider(), staticDir: dir });
     await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
@@ -336,6 +338,13 @@ describe('端到端 /api/interpret', () => {
 
       const js = await fetch(`http://127.0.0.1:${port}/app.js`);
       expect(js.headers.get('content-type')).toContain('javascript');
+
+      // PWA 文件带正确的类型(安装对话框要读 manifest 与截图)
+      const manifest = await fetch(`http://127.0.0.1:${port}/manifest.webmanifest`);
+      expect(manifest.headers.get('content-type')).toContain('application/manifest+json');
+      expect(((await manifest.json()) as { name: string }).name).toBe('紫析');
+      const shot = await fetch(`http://127.0.0.1:${port}/shot.jpg`);
+      expect(shot.headers.get('content-type')).toBe('image/jpeg');
 
       // SPA 回退:未知深路径返回 index
       const deep = await fetch(`http://127.0.0.1:${port}/some/route`);

@@ -1,0 +1,12 @@
+{
+  "name": "zixi-worker",
+  "private": true,
+  "type": "module",
+  "description": "ZiXi: the Worker serving https://zixi.impf.ai — the static site, and sign-in passed on to the TaoChronos console (see README.md)",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.153.0"
+  }
+}

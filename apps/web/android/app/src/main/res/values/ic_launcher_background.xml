@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- 自适应图标底色:与紫玉璧图标的夜紫背景一致 -->
+    <color name="ic_launcher_background">#140F2C</color>
 </resources>

@@ -3,12 +3,19 @@
  * + 历史记录(按命盘/组合归档,本地存储)+ 对话/历史导出 + 命盘参数导出。
  * 命理体系:紫微 / 八字 / 星座(西洋占星)/ 紫微+八字 / 三系统互参。
  * 推理型模型的思考过程折叠展示、正文按 Markdown 渲染(表格/列表/标题)。
+ *
+ * 界面:对话式布局 —— 左侧为对话历史(桌面常驻可收起,窄屏为抽屉),中间是居中的对话流
+ * (用户消息靠右成气泡,回答不加框、通栏排版),底部是唯一的输入框:人物 / 体系 / 技法 / 运限
+ * 以胶囊排在输入框内,右侧一枚圆形发送(生成中变为停止)。
+ *
+ * 生成任务由对话运行时(lib/chat-runtime)持有,不属于本组件:切换页面、换盘、
+ * 打开别的对话都不会打断它;本组件常驻(切页只隐藏),回来即见最新进度。
  * 通道与 Key 在「设置」页配置;Prompt 由本地知识库装配,与网关同源同规则。
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   analyze, astroSignals, baziSignals, describeAstro, describeBaZi, exportChartData, zh,
-  type Astrolabe, type AstroChart, type BaZiChart, type BirthInput, type HoroscopeSnapshot, type ZiweiEngine,
+  type Astrolabe, type AstroChart, type BaZiChart, type BirthInput, type ChartFeatures, type HoroscopeSnapshot, type ZiweiEngine,
 } from '@ziwei/core';
 import {
   ALL_ENTRIES, ALL_SKILLS, analyzeGroup, buildAstroPrompt, buildBaZiPrompt, buildGroupPrompt, buildSystemPrompt, describeChart,
@@ -17,19 +24,23 @@ import {
 import {
   loadDirectProviders,
   providerReady,
+  channelChosen,
+  effectiveChannel,
   streamDirect,
   streamGateway,
   type Channel,
   type ChatMessage,
-  type StreamDelta,
 } from '../lib/ai-channel.js';
+import { CONTINUE_PROMPT, type RunTarget } from '../lib/chat-runtime.js';
 import {
-  ChatStore,
   conversationTitle,
   conversationToMarkdown,
+  formatClock,
+  formatStamp,
   groupKey,
   historyFor,
   newConversation,
+  settleStale,
   type ChatTurn,
   type Conversation,
   type ConversationMember,
@@ -40,7 +51,19 @@ import { deleteGroupPreset, loadGroupPresets, saveGroupPreset, type GroupPreset 
 import { horoscopeDigest } from '../lib/horoscope-text.js';
 import { Markdown } from '../lib/markdown.js';
 import type { Profile } from '../lib/profiles.js';
+import { usePwa } from '../lib/pwa.js';
+import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
+import { ZIXI_CONSTITUTION } from '../lib/agents.js';
+import { streamTao, TAO_LABEL, useTaoAccount } from '../lib/taochronos.js';
+import { toast } from '../lib/toast.js';
+import { localDateKey } from '../lib/usage-limit.js';
+import {
+  IconArrowDown, IconArrowUp, IconChart, IconClose, IconCompose, IconContinue, IconCopy, IconDownload,
+  IconMore, IconPeople, IconRetry, IconSidebar, IconStop, IconTrash,
+} from './Icons.js';
+import { Logo } from './Logo.js';
 import { HOUR_NAMES, type HoroscopeMode } from './TimeNav.js';
+import { YearField } from './YearField.js';
 
 export type { Channel } from '../lib/ai-channel.js';
 
@@ -52,6 +75,10 @@ interface Props {
   /** 当前盘的出生输入(用于识别其档案名) */
   lastInput: BirthInput | null;
   channel: Channel;
+  /** 智能体页当前是否可见(组件常驻,切页只隐藏) */
+  active: boolean;
+  /** 外部请求打开某段对话(「后台生成完成」提示里的「查看」) */
+  openRequest: { id: string; nonce: number } | null;
   /** 本地档案与人物组合选择(与档案页共用) */
   profiles: Profile[];
   groupIds: string[];
@@ -84,6 +111,7 @@ const SYSTEM_OPTIONS: { id: SystemMode; label: string; short: string }[] = [
   { id: 'all', label: '紫微 + 八字 + 星座 三系统互参', short: '三系统' },
 ];
 const systemShort = (id?: string) => SYSTEM_OPTIONS.find((s) => s.id === id)?.short ?? '';
+const isSystemMode = (v: unknown): v is SystemMode => SYSTEM_OPTIONS.some((s) => s.id === v);
 const usesZiwei = (s: SystemMode) => s === 'ziwei' || s === 'both' || s === 'all';
 const usesBazi = (s: SystemMode) => s === 'bazi' || s === 'both' || s === 'all';
 const usesAstro = (s: SystemMode) => s === 'astro' || s === 'all';
@@ -107,6 +135,7 @@ const SKILL_OPTIONS: { id: string; label: string }[] = [
   { id: 'annual', label: '流年吉凶' },
 ];
 const SINGLE_SKILLS = SKILL_OPTIONS.filter((s) => s.id && !s.id.startsWith('group-'));
+const skillLabelOf = (id?: string) => SKILL_OPTIONS.find((s) => s.id === id)?.label ?? '';
 
 const MODE_OPTIONS: { id: HoroscopeMode; label: string }[] = [
   { id: 'origin', label: '本命' }, { id: 'decadal', label: '大限' }, { id: 'yearly', label: '流年' },
@@ -114,11 +143,51 @@ const MODE_OPTIONS: { id: HoroscopeMode; label: string }[] = [
 ];
 const modeLabel = (id?: string) => MODE_OPTIONS.find((m) => m.id === id)?.label ?? '';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const GATEWAY_LABEL = '网关';
 
 const sameInput = (a: BirthInput, b: BirthInput) =>
   a.year === b.year && a.month === b.month && a.day === b.day && a.hour === b.hour &&
   (a.minute ?? 0) === (b.minute ?? 0) && a.gender === b.gender && (a.city ?? '') === (b.city ?? '');
+
+async function saveWithFeedback(name: string, text: string, mime: string): Promise<void> {
+  const result = await saveTextFile(name, text, mime);
+  if (result === 'shared') toast('已打开系统分享,可选「保存到文件」或发送到云盘');
+  else if (result === 'downloaded') toast(`已保存:${name}`, { tone: 'success' });
+  else {
+    const ok = await copyText(text);
+    toast(ok ? '设备不支持直接保存,已复制到剪贴板' : '保存失败', { tone: ok ? 'info' : 'error' });
+  }
+}
+
+async function copyWithFeedback(text: string, okText = '已复制'): Promise<void> {
+  const ok = await copyText(text);
+  toast(ok ? okText : '复制失败', { tone: ok ? 'success' : 'error' });
+}
+
+/**
+ * 胶囊下拉:看到的是紧凑的「标签 + 当前值」,真正接收点击的是铺满胶囊的透明原生 select ——
+ * 手机上弹系统选择器、键盘可达,且原生控件保持 16px 字号(iOS 聚焦不放大页面)。
+ */
+function PillSelect({ label, display, value, onChange, children }: {
+  label: string;
+  display: string;
+  value: string | number;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="pill select" title={label}>
+      <span className="pill-label">{label}</span>
+      <span className="pill-text">{display}</span>
+      <svg className="pill-caret" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2.5 4.5 6 8l3.5-3.5" />
+      </svg>
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+        {children}
+      </select>
+    </label>
+  );
+}
 
 /** 思考过程折叠块:流式时展开并显示动态省略号,正文开始后自动收起一次 */
 function ThinkingBlock({ reasoning, streaming, hasText }: { reasoning: string; streaming: boolean; hasText: boolean }) {
@@ -150,12 +219,99 @@ interface Member {
   isCurrent: boolean;
 }
 
+/** 一问及其回答(双模型对比时并排展示) */
+interface Exchange {
+  user?: { turn: ChatTurn; index: number };
+  answers: { turn: ChatTurn; index: number }[];
+}
+
+function toExchanges(turns: ChatTurn[]): Exchange[] {
+  const out: Exchange[] = [];
+  turns.forEach((turn, index) => {
+    if (turn.role === 'user') out.push({ user: { turn, index }, answers: [] });
+    else {
+      if (out.length === 0) out.push({ answers: [] });
+      out[out.length - 1]!.answers.push({ turn, index });
+    }
+  });
+  return out;
+}
+
+/** 空状态的「起手式」:点一下即按对应技法提问(q 为空时用该技法的完整解读) */
+interface Starter {
+  title: string;
+  desc: string;
+  q: string;
+  skill: string;
+}
+function buildStarters(system: SystemMode, isGroup: boolean, year: number): Starter[] {
+  if (isGroup) {
+    return [
+      { title: '关系总览', desc: '逐人定位、两两关系与群体动力', q: '', skill: '' },
+      { title: '伴侣合盘', desc: '吸引、磨合与长期相处', q: '', skill: 'group-couple' },
+      { title: '家庭群盘', desc: '家人之间的互动与分工', q: '', skill: 'group-family' },
+      { title: '合伙团队', desc: '角色互补、协作与风险点', q: '', skill: 'group-team' },
+    ];
+  }
+  const common: Starter[] = [
+    { title: '事业与财运', desc: '适合的方向、节奏与风险', q: '我的事业发展与财运如何?适合往什么方向走?', skill: 'career' },
+    { title: '感情婚恋', desc: '相处模式与缘分时机', q: '请分析我的感情与婚恋。', skill: 'marriage' },
+  ];
+  if (system === 'bazi') {
+    return [
+      { title: '八字命理', desc: '四柱十神、旺衰、格局与用神', q: '', skill: 'bazi' },
+      { title: `${year} 大运流年`, desc: '当前大运与这一年的起伏', q: '', skill: 'bazi-dayun' },
+      ...common,
+    ];
+  }
+  if (system === 'astro') {
+    return [
+      { title: '星座命盘', desc: '日月升、行星落座落宫与相位', q: '', skill: 'astro' },
+      { title: `${year} 星座流年`, desc: '小限与行星过境', q: '', skill: 'astro-year' },
+      ...common,
+    ];
+  }
+  return [
+    { title: '整体命格', desc: '格局、性情与一生主线', q: '', skill: 'overall' },
+    { title: `${year} 流年`, desc: '这一年的机会与需要留意之处', q: '', skill: 'annual' },
+    ...common,
+  ];
+}
+
+/** 历史按「今天 / 昨天 / 近 7 天 / 更早」分组(列表本身已按更新时间倒序) */
+function groupByDay(list: Conversation[], now = new Date()): { label: string; items: Conversation[] }[] {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const bucket = (iso: string) => {
+    const t = new Date(iso).getTime();
+    if (!(t < start)) return '今天';
+    if (t >= start - 86400000) return '昨天';
+    if (t >= start - 6 * 86400000) return '近 7 天';
+    return '更早';
+  };
+  const groups: { label: string; items: Conversation[] }[] = [];
+  for (const c of list) {
+    const label = bucket(c.updatedAt);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(c);
+    else groups.push({ label, items: [c] });
+  }
+  return groups;
+}
+
+const SIDE_KEY = 'ziwei.chat.side.v1';
+const isWide = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 921px)').matches;
+
 export function AIPanel({
-  engine, chart, bazi, astro, lastInput, channel, profiles, groupIds, onGroupIdsChange, includeCurrent, onIncludeCurrentChange,
+  engine, chart, bazi, astro, lastInput, channel: storedChannel, active, openRequest,
+  profiles, groupIds, onGroupIdsChange, includeCurrent, onIncludeCurrentChange,
   horoscope, horoscopeFor, mode, onModeChange,
   year, month, day, hourIndex, onYearChange, onMonthChange, onDayChange, onHourChange,
 }: Props) {
-  const store = useMemo(() => new ChatStore(), []);
+  // 页面隐藏时只跟随任务状态,不随每个字重渲染;回到本页即切回实时快照
+  const snap = useRuntimeSnapshot(active);
+  // 实际通道:本站有 TaoChronos 账户而自己没配模型时默认走 tao;选了 tao 而本站没有账户服务时退回直连
+  const tao = useTaoAccount();
+  const channel = effectiveChannel(storedChannel, channelChosen(), tao.state, providerReady(loadDirectProviders()[0]));
   const [system, setSystem] = useState<SystemMode>('ziwei');
   const chartHash = chart.meta.chartHash;
 
@@ -171,10 +327,15 @@ export function AIPanel({
     const picked = groupIds
       .map((id) => profiles.find((p) => p.id === id))
       .filter((p): p is Profile => !!p)
-      .map((p): Member => {
-        const c = engine.fromBirth(p.input);
-        return { id: p.id, label: p.name, chart: c, isCurrent: c.meta.chartHash === chartHash };
-      });
+      .map((p): Member | null => {
+        try {
+          const c = engine.fromBirth(p.input);
+          return { id: p.id, label: p.name, chart: c, isCurrent: c.meta.chartHash === chartHash };
+        } catch {
+          return null; // 档案数据损坏(如导入了不完整的备份):跳过,不拖垮整个页面
+        }
+      })
+      .filter((m): m is Member => !!m);
     const currentPicked = picked.some((m) => m.isCurrent);
     const list: Member[] = [];
     if (includeCurrent && !currentPicked) list.push({ id: currentProfile?.id ?? 'current', label: currentLabel, chart, isCurrent: true });
@@ -197,58 +358,131 @@ export function AIPanel({
     : undefined;
   const currentInPicked = members.some((m) => m.isCurrent && m.id !== 'current' && groupIds.includes(m.id));
 
-  const [conv, setConvState] = useState<Conversation | null>(null);
-  const convRef = useRef<Conversation | null>(null);
-  const setConv = (next: Conversation | null) => {
-    convRef.current = next;
-    setConvState(next);
-  };
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // ---- 当前展示的对话:选中项来自本组件,内容以运行时的实时副本为准 ----
+  const [conv, setConv] = useState<Conversation | null>(() => chatRuntime.runningFor(convKey) ?? null);
+  const shown: Conversation | null = conv ? snap.live[conv.id] ?? conv : null;
+  const busy = !!shown && snap.running.includes(shown.id);
+  /** 正在看的对话属于另一张盘 / 另一个组合:只读 */
+  const foreign = !!shown && shown.chartHash !== convKey;
+
+  /** 桌面:侧栏是否展开(记住选择);窄屏:历史抽屉是否打开 */
+  const [sideOpen, setSideOpen] = useState(() => {
+    try {
+      return localStorage.getItem(SIDE_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const [paramsOpen, setParamsOpen] = useState(false);
+  const [showJump, setShowJump] = useState(false);
   const [historyAll, setHistoryAll] = useState(false);
   const [historyTick, setHistoryTick] = useState(0);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [skillId, setSkillId] = useState('');
   const [question, setQuestion] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState('');
-  const abortRef = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const coarsePointer = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches, []);
+  /** 是否贴底跟随(用户上翻阅读时不强行拉回底部) */
+  const stickRef = useRef(true);
+  /** 上翻阅读时的滚动位置:切到别的页面再回来时还原(隐藏期间浏览器会把它清零) */
+  const scrollPosRef = useRef(0);
 
-  // 换盘/换组合 → 当前对话归零(仍可在「历史」中打开)
+  // 换盘/换组合 → 切到该盘正在生成的对话(若有),否则归零;被换走的对话在后台继续,历史里可打开
+  const prevKeyRef = useRef(convKey);
   useEffect(() => {
-    if (convRef.current && convRef.current.chartHash !== convKey) setConv(null);
+    if (prevKeyRef.current === convKey) return;
+    prevKeyRef.current = convKey;
+    setConv((cur) => (cur && cur.chartHash === convKey ? cur : chatRuntime.runningFor(convKey) ?? null));
+    stickRef.current = true;
   }, [convKey]);
 
-  // 流式输出时贴底
-  const last = conv ? conv.turns[conv.turns.length - 1] : undefined;
-  const lastLen = (last?.content.length ?? 0) + (last?.reasoning?.length ?? 0);
+  // 告诉运行时「用户此刻在看哪段对话」:不在看的对话完成时记为未读
+  const convId = conv?.id ?? null;
+  useEffect(() => {
+    chatRuntime.setViewing(active ? convId : null);
+    return () => chatRuntime.setViewing(null);
+  }, [active, convId]);
+
+  // 流式输出时贴底;切回本页时也回到底部
+  const lastTurn = shown ? shown.turns[shown.turns.length - 1] : undefined;
+  const progress = (shown?.turns.length ?? 0) * 1e7 + (lastTurn?.content.length ?? 0) + (lastTurn?.reasoning?.length ?? 0);
   useEffect(() => {
     const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [conv?.turns.length, lastLen]);
+    if (el && active && stickRef.current) el.scrollTop = progress > 0 ? el.scrollHeight : 0;
+  }, [progress, active, convId]);
+  useLayoutEffect(() => {
+    const el = logRef.current;
+    if (el && active && !stickRef.current) el.scrollTop = scrollPosRef.current;
+  }, [active]);
+  // 贴底时,版面变化(回答结束后出现操作行、输入框长高、软键盘弹出)也保持在最新一行
+  const progressRef = useRef(0);
+  progressRef.current = progress;
+  useEffect(() => {
+    const el = logRef.current;
+    if (!el || !active || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (stickRef.current && progressRef.current > 0) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [active]);
 
-  const skill = skillId ? ALL_SKILLS[skillId] : undefined;
+  // 输入框随内容长高(到上限后内部滚动)
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el || !active) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }, [question, active]);
+
+  // Esc 依次收起:参数弹窗 → 菜单 → 历史抽屉 → 人物选择
+  const overlayOpen = paramsOpen || menuOpen || drawerOpen || peopleOpen;
+  useEffect(() => {
+    if (!active || !overlayOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (paramsOpen) setParamsOpen(false);
+      else if (menuOpen) setMenuOpen(false);
+      else if (drawerOpen) setDrawerOpen(false);
+      else setPeopleOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, overlayOpen, paramsOpen, menuOpen, drawerOpen]);
+
+  const toggleSide = () => {
+    if (!isWide()) {
+      setDrawerOpen((v) => !v);
+      return;
+    }
+    setSideOpen((v) => {
+      try {
+        localStorage.setItem(SIDE_KEY, v ? '0' : '1');
+      } catch {
+        // 存不下就只在本次会话内生效
+      }
+      return !v;
+    });
+  };
+  const jumpToBottom = () => {
+    const el = logRef.current;
+    if (!el) return;
+    stickRef.current = true;
+    setShowJump(false);
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  };
+
   const features = useMemo(() => analyze(chart), [chart]);
   const history = useMemo(
-    () => store.list(historyAll ? undefined : convKey),
-    // historyTick / conv.updatedAt 变化时刷新列表
-    [store, historyAll, convKey, historyTick, conv?.updatedAt],
+    () => chatStore.list(historyAll ? undefined : convKey),
+    // 任务开始/结束、对话增删时刷新列表
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [historyAll, convKey, historyTick, snap.running, shown?.id, shown?.turns.length],
   );
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 2800);
-  };
-
-  const patchTurn = (index: number, fn: (t: ChatTurn) => ChatTurn) => {
-    const cur = convRef.current;
-    if (!cur) return;
-    const turns = cur.turns.slice();
-    const t = turns[index];
-    if (!t) return;
-    turns[index] = fn(t);
-    setConv({ ...cur, turns, updatedAt: new Date().toISOString() });
-  };
 
   /** 群盘成员(含主盘)与八字/星座 */
   const groupMembers = (sys: SystemMode): GroupMember[] =>
@@ -275,7 +509,8 @@ export function AIPanel({
   };
 
   /** 本地装配 system prompt(直连通道;与网关同源同规则) */
-  const buildLocalPrompt = (sys: SystemMode): string => {
+  const buildLocalPrompt = (sys: SystemMode, skillKey: string): string => {
+    const skill = skillKey ? ALL_SKILLS[skillKey] : undefined;
     if (isGroup) {
       const facts = analyzeGroup(groupMembers(sys));
       const extra = usesAstro(sys) ? facts.members.flatMap((m) => (m.astro ? astroSignals(m.astro) : [])) : [];
@@ -293,150 +528,226 @@ export function AIPanel({
     });
   };
 
-  const send = async () => {
-    if (busy) return;
-    const skillLabel = SKILL_OPTIONS.find((s) => s.id === skillId)?.label ?? '通用解读';
+  /**
+   * 取流函数工厂:把「这一问」需要的全部上下文在发起时就固化下来,
+   * 之后任务完全独立于界面(用户换盘、切页都不影响);partial 非空时为断点续写。
+   */
+  interface Ask {
+    sys: SystemMode;
+    skillKey: string;
+    hist: ChatMessage[];
+    sent: string;
+  }
+  const gatewayRunner = ({ sys, skillKey, hist, sent }: Ask): RunTarget['run'] => {
+    const body = {
+      chart: primary.chart, skill: skillKey || undefined, system: sys, year,
+      ...(isGroup ? { label: primary.label, members: others.map((m) => ({ label: m.label, chart: m.chart })) } : {}),
+    };
+    return (signal, partial) =>
+      streamGateway(
+        partial
+          ? { ...body, question: CONTINUE_PROMPT, history: [...hist, { role: 'user', content: sent }, { role: 'assistant', content: partial }] }
+          : { ...body, question: sent, history: hist },
+        signal,
+      );
+  };
+  const directRunner = (index: 0 | 1, { sys, skillKey, hist, sent }: Ask): RunTarget['run'] => {
+    const provider = loadDirectProviders()[index];
+    const messages: ChatMessage[] = [{ role: 'system', content: buildLocalPrompt(sys, skillKey) }, ...hist, { role: 'user', content: sent }];
+    return (signal, partial) =>
+      streamDirect(
+        provider,
+        partial ? [...messages, { role: 'assistant', content: partial }, { role: 'user', content: CONTINUE_PROMPT }] : messages,
+        signal,
+      );
+  };
+
+  /** TaoChronos 模型:提示词与直连同源,前面加上紫析的固定准则(文化解读与健康分开等) */
+  const taoRunner = ({ sys, skillKey, hist, sent }: Ask): RunTarget['run'] => {
+    const messages: ChatMessage[] = [{ role: 'system', content: `${ZIXI_CONSTITUTION}\n\n${buildLocalPrompt(sys, skillKey)}` }, ...hist, { role: 'user', content: sent }];
+    return (signal, partial) =>
+      streamTao(partial ? [...messages, { role: 'assistant', content: partial }, { role: 'user', content: CONTINUE_PROMPT }] : messages, signal, 'zh');
+  };
+
+  /** 当前通道下的回答方;直连模型未配置好时提示并返回 null */
+  const resolveAnswerers = (): { label: string; make: (ask: Ask) => RunTarget['run'] }[] | null => {
+    if (channel === 'tao') {
+      if (tao.state !== 'in') {
+        toast('请先到「我」页登录 TaoChronos 账户,或在设置里配置自己的模型', { tone: 'error' });
+        return null;
+      }
+      return [{ label: TAO_LABEL, make: taoRunner }];
+    }
+    if (channel === 'gateway') return [{ label: GATEWAY_LABEL, make: gatewayRunner }];
+    const providers = loadDirectProviders();
+    const picks: (0 | 1)[] = channel === 'compare' ? [0, 1] : channel === 'directA' ? [0] : [1];
+    for (const i of picks) {
+      if (!providerReady(providers[i])) {
+        toast(`请先到「设置」页为 ${providers[i].label} 填写 API Key(Base URL 与模型已预置)`, { tone: 'error' });
+        return null;
+      }
+    }
+    return picks.map((i) => ({ label: providers[i].label, make: (ask: Ask) => directRunner(i, ask) }));
+  };
+
+  /** 发送;override 来自空状态的起手式(指定技法与问题,不读输入框) */
+  const send = (override?: { q: string; skill: string }) => {
+    if (busy || foreign) return;
+    const answerers = resolveAnswerers();
+    if (!answerers) return;
+    const skillKey = override ? override.skill : skillId;
+    const text = override ? override.q : question;
+    const skillLabel = skillLabelOf(skillKey) || '通用解读';
     const sys = system;
     const sysText = sys === 'ziwei' ? '命盘' : sys === 'bazi' ? '八字' : sys === 'astro' ? '星座盘' : sys === 'both' ? '紫微与八字' : '紫微、八字与星座';
     const q =
-      question.trim() ||
+      text.trim() ||
       (isGroup
-        ? `请依照输出结构,为 ${convLabel} 这组人物做${skillId ? skillLabel : '群盘解读'}。`
-        : `请依照输出结构,为这张${sysText}做${skillId ? skillLabel : '解读'}。`);
+        ? `请依照输出结构,为 ${convLabel} 这组人物做${skillKey ? skillLabel : '群盘解读'}。`
+        : `请依照输出结构,为这张${sysText}做${skillKey ? skillLabel : '解读'}。`);
     const context = buildContext(sys);
     const sent = context ? `${q}\n\n${context}` : q;
 
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const providers = loadDirectProviders();
-    const targets: { label: string; run: (hist: ChatMessage[]) => AsyncGenerator<StreamDelta> }[] = [];
-    if (channel === 'gateway') {
-      targets.push({
-        label: '网关',
-        run: (hist) =>
-          streamGateway(
-            {
-              chart: primary.chart, skill: skillId || undefined, question: sent, history: hist, system: sys, year,
-              ...(isGroup ? { label: primary.label, members: others.map((m) => ({ label: m.label, chart: m.chart })) } : {}),
-            },
-            controller.signal,
-          ),
-      });
-    } else {
-      const picks = channel === 'compare' ? [0, 1] : channel === 'directA' ? [0] : [1];
-      for (const i of picks) {
-        const p = providers[i as 0 | 1];
-        if (!providerReady(p)) {
-          showToast(`请先到「设置」页为 ${p.label} 填写 API Key(Base URL 与模型已预置)`);
-          return;
-        }
-        targets.push({
-          label: p.label,
-          run: (hist) => streamDirect(p, [{ role: 'system', content: buildLocalPrompt(sys) }, ...hist, { role: 'user', content: sent }], controller.signal),
-        });
-      }
-    }
-
     const now = new Date().toISOString();
-    const base = convRef.current ?? newConversation(convKey, convLabel, new Date(), convMembers);
+    const base = shown ?? newConversation(convKey, convLabel, new Date(), convMembers);
     const userTurn: ChatTurn = {
       role: 'user', content: q, at: now,
-      ...(context ? { context } : {}), ...(skillId ? { skill: skillId } : {}), mode, system: sys,
+      ...(context ? { context } : {}), ...(skillKey ? { skill: skillKey } : {}), mode, system: sys,
     };
     const startIndex = base.turns.length + 1;
     const next: Conversation = {
       ...base,
-      title: base.title || conversationTitle(question, isGroup ? `${convLabel} 群盘` : skillLabel),
-      turns: [...base.turns, userTurn, ...targets.map((t): ChatTurn => ({ role: 'assistant', content: '', at: now, label: t.label }))],
+      title: base.title || conversationTitle(text, isGroup ? `${convLabel} 群盘` : skillLabel),
+      turns: [...base.turns, userTurn, ...answerers.map((a): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label }))],
       updatedAt: now,
     };
+    let targets: RunTarget[];
+    try {
+      targets = answerers.map((a, i) => ({
+        turnIndex: startIndex + i,
+        run: a.make({ sys, skillKey, hist: historyFor(base, a.label), sent }),
+      }));
+    } catch (error) {
+      toast(`Prompt 装配失败:${(error as Error).message}`, { tone: 'error' });
+      return;
+    }
+    if (!chatRuntime.start(next, targets)) return;
+    stickRef.current = true;
+    setShowJump(false);
     setConv(next);
-    store.save(next);
-    setQuestion('');
-    setBusy(true);
-
-    await Promise.all(
-      targets.map(async (t, i) => {
-        const idx = startIndex + i;
-        try {
-          for await (const d of t.run(historyFor(base, t.label))) {
-            if (d.reasoning) patchTurn(idx, (turn) => ({ ...turn, reasoning: (turn.reasoning ?? '') + d.reasoning }));
-            if (d.text) patchTurn(idx, (turn) => ({ ...turn, content: turn.content + d.text }));
-          }
-        } catch (error) {
-          if ((error as Error).name === 'AbortError') {
-            patchTurn(idx, (turn) => (turn.content ? turn : { ...turn, content: '(已停止)', error: true }));
-            return;
-          }
-          patchTurn(idx, (turn) => ({ ...turn, content: String(error), error: true }));
-        }
-      }),
-    );
-    setBusy(false);
-    if (convRef.current) store.save(convRef.current);
-    setHistoryTick((n) => n + 1);
+    if (override) setSkillId(override.skill);
+    else setQuestion('');
   };
 
-  const stop = () => abortRef.current?.abort();
+  /** 续写被中断/停止的回答,或重试出错的回答(沿用那一问当时的体系、技法与运限上下文) */
+  const regenerate = (index: number) => {
+    const cur = shown;
+    const turn = cur?.turns[index];
+    if (!cur || !turn || turn.role !== 'assistant' || busy || foreign) return;
+    let u = index - 1;
+    while (u >= 0 && cur.turns[u]!.role !== 'user') u--;
+    const userTurn = cur.turns[u];
+    if (!userTurn) return;
+    const label = turn.label ?? '';
+    const ask: Ask = {
+      sys: isSystemMode(userTurn.system) ? userTurn.system : 'ziwei',
+      skillKey: userTurn.skill && ALL_SKILLS[userTurn.skill] ? userTurn.skill : '',
+      hist: historyFor({ ...cur, turns: cur.turns.slice(0, u) }, label),
+      sent: userTurn.content + (userTurn.context ? `\n\n${userTurn.context}` : ''),
+    };
+    let run: RunTarget['run'];
+    try {
+      if (label === GATEWAY_LABEL) run = gatewayRunner(ask);
+      else if (label === TAO_LABEL) run = taoRunner(ask);
+      else {
+        const providers = loadDirectProviders();
+        const i = providers.findIndex((p) => p.label === label);
+        if (i < 0 || !providerReady(providers[i as 0 | 1])) {
+          toast(`找不到「${label || '原模型'}」的可用配置,请到「设置」页检查后重新提问`, { tone: 'error' });
+          return;
+        }
+        run = directRunner(i as 0 | 1, ask);
+      }
+    } catch (error) {
+      toast(`Prompt 装配失败:${(error as Error).message}`, { tone: 'error' });
+      return;
+    }
+    stickRef.current = true;
+    setShowJump(false);
+    chatRuntime.start(cur, [{ turnIndex: index, run }]);
+  };
 
+  const stop = () => {
+    if (shown) chatRuntime.stop(shown.id);
+  };
+
+  /** 新对话:正在生成的那段不会被打断,在后台继续并留在历史中 */
   const newChat = () => {
-    stop();
+    if (busy) toast('上一段对话在后台继续生成,完成后可在「历史」中查看');
+    stickRef.current = true;
+    setShowJump(false);
     setConv(null);
+    setDrawerOpen(false);
+    if (!coarsePointer) inputRef.current?.focus();
   };
 
   const openConv = (c: Conversation) => {
-    stop();
-    // 恢复组合选择(档案仍在时)
-    if (c.members?.length) {
-      const ids = c.members.map((m) => m.id).filter((id) => id !== 'current' && profiles.some((p) => p.id === id));
-      onGroupIdsChange(ids);
-      onIncludeCurrentChange(c.members.some((m) => m.id === 'current' || m.chartHash === chartHash));
-    } else {
+    const live = chatRuntime.get(c.id);
+    const target = live ?? settleStale(c);
+    // 能还原出同一组合(档案仍在)时恢复人物选择;否则只读查看,不动当前选择
+    if (target.members?.length) {
+      const mappable = target.members.every((m) => m.chartHash === chartHash || profiles.some((p) => p.id === m.id));
+      if (mappable) {
+        onGroupIdsChange(target.members.map((m) => m.id).filter((id) => id !== 'current' && profiles.some((p) => p.id === id)));
+        onIncludeCurrentChange(target.members.some((m) => m.id === 'current' || m.chartHash === chartHash));
+      }
+    } else if (target.chartHash === chartHash) {
       onGroupIdsChange([]);
     }
-    setConv(c);
-    setHistoryOpen(false);
+    stickRef.current = true;
+    setShowJump(false);
+    setConv(target);
+    setDrawerOpen(false);
   };
 
+  // 外部请求打开对话(后台完成提示的「查看」)
+  const handledOpenRef = useRef(0);
+  useEffect(() => {
+    if (!openRequest || openRequest.nonce === handledOpenRef.current) return;
+    handledOpenRef.current = openRequest.nonce;
+    const c = chatRuntime.get(openRequest.id) ?? chatStore.get(openRequest.id);
+    if (c) openConv(c);
+    // 只响应新的请求;openConv 读取的是当次渲染的最新状态
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
+
   const deleteConv = (id: string) => {
-    store.remove(id);
-    if (convRef.current?.id === id) setConv(null);
+    if (snap.running.includes(id) && !window.confirm('这段对话还在生成,删除会同时停止生成。确定删除?')) return;
+    chatStore.remove(id);
+    chatRuntime.release(id);
+    if (conv?.id === id) setConv(null);
     setHistoryTick((n) => n + 1);
   };
 
   const clearHistory = () => {
     const scopeText = historyAll ? '全部' : isGroup ? '当前组合的' : '当前命盘的';
-    if (!window.confirm(`确定清空${scopeText}对话历史?此操作不可恢复。`)) return;
-    store.clear(historyAll ? undefined : convKey);
-    if (!historyAll ? convRef.current?.chartHash === convKey : true) setConv(null);
+    if (!window.confirm(`确定清空${scopeText}对话历史?生成中的对话也会停止。此操作不可恢复。`)) return;
+    const doomed = chatStore.list(historyAll ? undefined : convKey).map((c) => c.id);
+    chatStore.clear(historyAll ? undefined : convKey);
+    for (const id of doomed) chatRuntime.release(id);
+    if (conv && doomed.includes(conv.id)) setConv(null);
     setHistoryTick((n) => n + 1);
   };
 
-  const saveWithFeedback = async (name: string, text: string, mime: string) => {
-    const result = await saveTextFile(name, text, mime);
-    if (result === 'shared') showToast('已打开系统分享,可选「保存到文件」或发送到云盘');
-    else if (result === 'downloaded') showToast(`已保存:${name}`);
-    else {
-      const ok = await copyText(text);
-      showToast(ok ? '设备不支持直接保存,已复制到剪贴板' : '保存失败');
-    }
-  };
-
   const exportConv = () => {
-    if (!conv) return;
-    void saveWithFeedback(`ziwei-chat-${today()}.md`, conversationToMarkdown(conv), 'text/markdown');
+    if (shown) void saveWithFeedback(`ziwei-chat-${localDateKey()}.md`, conversationToMarkdown(shown), 'text/markdown');
   };
   const exportAll = () => {
-    void saveWithFeedback(`ziwei-chat-history-${today()}.json`, store.exportJson(historyAll ? undefined : convKey), 'application/json');
+    chatRuntime.flush();
+    void saveWithFeedback(`ziwei-chat-history-${localDateKey()}.json`, chatStore.exportJson(historyAll ? undefined : convKey), 'application/json');
   };
-  const copyConv = async () => {
-    if (!conv) return;
-    const ok = await copyText(conversationToMarkdown(conv));
-    showToast(ok ? '已复制本次对话(Markdown)' : '复制失败');
-  };
-  const copyOne = async (text: string) => {
-    const ok = await copyText(text);
-    showToast(ok ? '已复制' : '复制失败');
+  const copyConv = () => {
+    if (shown) void copyWithFeedback(conversationToMarkdown(shown), '已复制本次对话(Markdown)');
   };
 
   const toggleMember = (id: string) => {
@@ -445,7 +756,7 @@ export function AIPanel({
       return;
     }
     if (groupIds.length >= MAX_GROUP_MEMBERS) {
-      showToast(`最多 ${MAX_GROUP_MEMBERS} 人`);
+      toast(`最多 ${MAX_GROUP_MEMBERS} 人`);
       return;
     }
     onGroupIdsChange([...groupIds, id]);
@@ -453,11 +764,10 @@ export function AIPanel({
 
   const savePreset = () => {
     if (!isGroup) return;
-    const primaryId = primary.id;
     const memberIds = members.slice(1).map((m) => m.id).filter((id) => id !== 'current');
-    setPresets(saveGroupPreset(presetName || convLabel, primaryId, memberIds));
+    setPresets(saveGroupPreset(presetName || convLabel, primary.id, memberIds));
     setPresetName('');
-    showToast('组合方案已保存');
+    toast('组合方案已保存', { tone: 'success' });
   };
   const applyPreset = (id: string) => {
     const g = presets.find((p) => p.id === id);
@@ -467,21 +777,502 @@ export function AIPanel({
       .filter((x) => profiles.some((p) => p.id === x))
       .slice(0, MAX_GROUP_MEMBERS);
     if (ids.length === 0) {
-      showToast('方案中的档案已不存在');
+      toast('方案中的档案已不存在', { tone: 'error' });
       return;
     }
-    stop();
-    setConv(null);
     onGroupIdsChange(ids);
     onIncludeCurrentChange(g.primaryId === 'current');
-    showToast(`已载入方案「${g.name}」`);
+    toast(`已载入方案「${g.name}」`, { tone: 'success' });
   };
   const removePreset = (id: string) => setPresets(deleteGroupPreset(id));
 
   const daysInMonth = new Date(year, month, 0).getDate();
   const withTime = usesZiwei(system);
 
-  // ---- 命盘参数导出 ----
+  const channelText =
+    channel === 'tao' ? TAO_LABEL : channel === 'gateway' ? '网关' : channel === 'compare' ? '双模型对比' : `直连 · ${loadDirectProviders()[channel === 'directA' ? 0 : 1].label}`;
+
+  const { online } = usePwa();
+  const hints: string[] = [];
+  if (isGroup) {
+    hints.push(
+      `群盘:Prompt 含逐人结构化事实与两两关系矩阵${usesBazi(system) ? '(附各人八字)' : ''}${usesAstro(system) ? '(附各人星座与跨盘相位)' : ''}` +
+        (mode !== 'origin' && withTime ? `;各成员 ${horoscope?.solarDate ?? ''} 的${modeLabel(mode)}四化摘要随问题携带` : ''),
+    );
+  } else {
+    if (groupIds.length > 0 && !includeCurrent) hints.push('已点选 1 位档案但当前盘未参与,仍按当前盘单人解读;点亮当前盘或再选一位即可组成群盘');
+    if (withTime && mode !== 'origin' && horoscope) hints.push(`随问题携带 ${horoscope.solarDate} 的${modeLabel(mode)}四化上下文`);
+    const parts: string[] = [];
+    if (usesBazi(system)) parts.push('八字事实(四柱十神、旺衰格局用神、大运)');
+    if (usesAstro(system)) parts.push(`星座事实(日月升、行星落座落宫、相位、元素平衡,小限与过境${astro && !astro.ascendant ? ';本盘缺出生地,无上升' : ''})`);
+    if (parts.length) hints.push(`${parts.join('与')}随 Prompt 注入,流年定位 ${year} 年`);
+  }
+
+  const exchanges = shown ? toExchanges(shown.turns) : [];
+  const lastUserIndex = shown ? shown.turns.map((t) => t.role).lastIndexOf('user') : -1;
+  const turnCount = shown?.turns.length ?? 0;
+  const wide = exchanges.some((ex) => ex.answers.length > 1);
+  const sendLabel = turnCount ? '发送' : isGroup ? '生成群盘解读' : channel === 'compare' ? '双模型对比解读' : '生成解读';
+  const starters = buildStarters(system, isGroup, year);
+  const historyGroups = groupByDay(history);
+  const othersRunning = snap.running.some((id) => id !== shown?.id);
+  const othersUnseen = snap.unseen.some((id) => id !== shown?.id);
+
+  const renderAnswer = (t: ChatTurn, i: number) => {
+    const streaming = busy && !!t.pending;
+    const canRegenerate = !busy && !foreign && i > lastUserIndex;
+    return (
+      <div key={i} className={`msg assistant${t.error ? ' error' : ''}${streaming ? ' streaming' : ''}`}>
+        <div className="msg-head">
+          <i className="msg-mark" aria-hidden="true" />
+          <span className="msg-who">{t.label || '智能体'}</span>
+          {streaming && <span className="msg-live">生成中</span>}
+          {t.stopped && <span className="msg-flag">已停止</span>}
+          {t.interrupted && <span className="msg-flag warn">未完成</span>}
+          <span className="msg-time">{formatClock(t.at)}</span>
+        </div>
+        {t.reasoning && <ThinkingBlock reasoning={t.reasoning} streaming={streaming} hasText={t.content.length > 0} />}
+        {(t.content || (streaming && !t.reasoning)) && (
+          <div className="msg-body">
+            {t.error ? t.content : t.content ? <Markdown text={t.content} /> : <span className="typing" aria-label="正在生成"><i /><i /><i /></span>}
+          </div>
+        )}
+        {t.notice && <div className="msg-notice">{t.notice}</div>}
+        {!streaming && (
+          <div className="msg-actions">
+            {t.content && !t.error && (
+              <button type="button" className="act-btn" onClick={() => void copyWithFeedback(t.content)} aria-label="复制" title="复制">
+                <IconCopy size={16} /><span>复制</span>
+              </button>
+            )}
+            {canRegenerate && (t.interrupted || t.stopped) && (
+              <button type="button" className="act-btn accent" onClick={() => regenerate(i)}>
+                <IconContinue size={16} /><span>继续生成</span>
+              </button>
+            )}
+            {canRegenerate && t.error && (
+              <button type="button" className="act-btn accent" onClick={() => regenerate(i)}>
+                <IconRetry size={16} /><span>重试</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const shellClass = `chat-shell${sideOpen ? '' : ' side-collapsed'}${drawerOpen ? ' drawer-open' : ''}`;
+
+  return (
+    <div className={shellClass}>
+      {/* ---------------- 侧栏:对话历史(桌面常驻、可收起;窄屏为抽屉) ---------------- */}
+      <aside className="chat-side" aria-label="对话历史">
+        <div className="side-head">
+          <button type="button" className="side-new" onClick={newChat}>
+            <IconCompose size={18} />新对话
+          </button>
+          <button type="button" className="icon-btn side-close" onClick={() => setDrawerOpen(false)} aria-label="关闭对话历史">
+            <IconClose size={18} />
+          </button>
+        </div>
+        <div className="side-scope">
+          <span className="seg small" role="tablist" aria-label="历史范围">
+            <button type="button" role="tab" aria-selected={!historyAll} className={historyAll ? 'seg-btn' : 'seg-btn active'} onClick={() => setHistoryAll(false)}>
+              {isGroup ? '当前组合' : '当前盘'}
+            </button>
+            <button type="button" role="tab" aria-selected={historyAll} className={historyAll ? 'seg-btn active' : 'seg-btn'} onClick={() => setHistoryAll(true)}>全部</button>
+          </span>
+          <span className="side-count">{history.length} 段</span>
+        </div>
+        <div className="side-list">
+          {history.length === 0 ? (
+            <p className="side-empty">暂无记录。发起提问后,对话会自动保存在这里(仅存本机)。</p>
+          ) : (
+            historyGroups.map((g) => (
+              <div key={g.label} className="side-group">
+                <div className="side-group-title">{g.label}</div>
+                {g.items.map((c) => {
+                  const running = snap.running.includes(c.id);
+                  const unseen = snap.unseen.includes(c.id);
+                  return (
+                    <div key={c.id} className={conv?.id === c.id ? 'side-item active' : 'side-item'}>
+                      <button type="button" className="side-item-main" onClick={() => openConv(c)} title={c.title || '(无标题)'}>
+                        <span className="side-item-title">
+                          {running && <em className="h-badge live">生成中</em>}
+                          {!running && unseen && <em className="h-badge new">新</em>}
+                          {c.title || '(无标题)'}
+                        </span>
+                        <span className="side-item-meta">
+                          {historyAll ? `${c.chartLabel} · ` : ''}{formatStamp(c.updatedAt)} · {c.turns.filter((t) => t.role === 'user').length} 问
+                        </span>
+                      </button>
+                      <button type="button" className="icon-btn sm danger side-item-del" onClick={() => deleteConv(c.id)} aria-label={`删除对话 ${c.title}`} title="删除">
+                        <IconTrash size={16} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ))
+          )}
+        </div>
+        <div className="side-foot">
+          <button type="button" className="chip-btn" onClick={exportAll} disabled={history.length === 0}>
+            导出{historyAll ? '全部' : '本盘'}历史
+          </button>
+          <button type="button" className="chip-btn danger" onClick={clearHistory} disabled={history.length === 0}>
+            清空
+          </button>
+        </div>
+      </aside>
+      <div className="chat-scrim" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+
+      {/* ---------------- 主区:标题栏 / 对话流 / 输入区 ---------------- */}
+      <section className="chat-main" aria-label="智能体对话">
+        <header className="chat-top">
+          <button type="button" className="icon-btn" onClick={toggleSide} aria-label="对话历史" title="对话历史">
+            <IconSidebar size={20} />
+            {(othersRunning || othersUnseen) && <i className={othersRunning ? 'nav-dot live' : 'nav-dot new'} />}
+          </button>
+          <div className="chat-heading">
+            <span className="chat-title" title={shown?.title || ''}>{shown?.title || '新对话'}</span>
+            <span className="chat-sub">{foreign ? shown?.chartLabel : convLabel} · {channelText}</span>
+          </div>
+          <button type="button" className="icon-btn" onClick={newChat} aria-label="新对话" title="新对话">
+            <IconCompose size={20} />
+          </button>
+          <div className="menu-wrap">
+            <button type="button" className="icon-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="更多操作" aria-haspopup="menu" aria-expanded={menuOpen} title="更多操作">
+              <IconMore size={20} />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="menu-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+                <div className="menu" role="menu">
+                  <button type="button" role="menuitem" disabled={!shown} onClick={() => { setMenuOpen(false); copyConv(); }}>
+                    <IconCopy size={17} />复制本次对话
+                  </button>
+                  <button type="button" role="menuitem" disabled={!shown} onClick={() => { setMenuOpen(false); exportConv(); }}>
+                    <IconDownload size={17} />导出本次对话(Markdown)
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setParamsOpen(true); }}>
+                    <IconChart size={17} />命盘参数导出…
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </header>
+
+        <div
+          className="chat-scroll"
+          ref={logRef}
+          onScroll={(e) => {
+            if (!active) return;
+            const el = e.currentTarget;
+            scrollPosRef.current = el.scrollTop;
+            const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            stickRef.current = near;
+            setShowJump(!near);
+          }}
+        >
+          <div className={wide ? 'chat-thread wide' : 'chat-thread'}>
+            {!shown || shown.turns.length === 0 ? (
+              <div className="chat-hero">
+                <Logo size={60} />
+                <h3>{isGroup ? `聊聊 ${convLabel}` : '今天想了解什么?'}</h3>
+                <p className="hero-sub">
+                  {isGroup
+                    ? '群盘解读:逐人定位 → 两两关系 → 群体动力 → 经营建议,追问会自动带上前文。'
+                    : `基于 ${currentLabel === '当前盘' ? chartLabel : `${currentLabel}(${chartLabel})`} 的命盘作答,追问会自动带上前文。`}
+                </p>
+                <div className="starters">
+                  {starters.map((s) => (
+                    <button key={s.title} type="button" className="starter" onClick={() => send({ q: s.q, skill: s.skill })}>
+                      <b>{s.title}</b>
+                      <span>{s.desc}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="hero-note">生成开始后可以自由切换到其他页面,解读会在后台继续。</p>
+              </div>
+            ) : (
+              exchanges.map((ex, k) => (
+                <div key={k} className="exchange">
+                  {ex.user && (
+                    <div className="msg user">
+                      <div className="msg-bubble">{ex.user.turn.content}</div>
+                      <div className="msg-meta">
+                        {ex.user.turn.system && ex.user.turn.system !== 'ziwei' && <span className="msg-tag">{systemShort(ex.user.turn.system)}</span>}
+                        {ex.user.turn.skill && <span className="msg-tag">{skillLabelOf(ex.user.turn.skill)}</span>}
+                        {ex.user.turn.mode && ex.user.turn.mode !== 'origin' && ex.user.turn.context && (
+                          <span className="msg-tag">{modeLabel(ex.user.turn.mode)}上下文{shown.members ? '·各人' : ''}</span>
+                        )}
+                        <span>{formatClock(ex.user.turn.at)}</span>
+                      </div>
+                    </div>
+                  )}
+                  {ex.answers.length > 0 && (
+                    <div className={ex.answers.length > 1 ? 'answers dual' : 'answers'}>
+                      {ex.answers.map((a) => renderAnswer(a.turn, a.index))}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="chat-dock">
+          <div className={wide ? 'chat-dock-inner wide' : 'chat-dock-inner'}>
+            {showJump && turnCount > 0 && (
+              <button type="button" className="jump-btn" onClick={jumpToBottom} aria-label="回到最新" title="回到最新">
+                <IconArrowDown size={18} />
+              </button>
+            )}
+            {busy && (
+              <div className="run-status" role="status">
+                <span className="spinner" aria-hidden="true" />
+                <span>正在生成 · 可切换到其他页面,后台继续</span>
+              </div>
+            )}
+
+            {peopleOpen && (
+              <div className="tray" role="group" aria-label="对话人物">
+                <div className="tray-head">
+                  <span>对话人物</span>
+                  <small>点选任意 2~{MAX_GROUP_MEMBERS} 人组成群盘;只有当前盘时为单人解读</small>
+                  <button type="button" className="icon-btn sm" onClick={() => setPeopleOpen(false)} aria-label="收起人物选择"><IconClose size={16} /></button>
+                </div>
+                <div className="members-row">
+                  {!currentInPicked && (
+                    <button
+                      type="button"
+                      className={`member-chip is-current${includeCurrent ? '' : ' off'}`}
+                      title={groupIds.length === 0 ? chartLabel : includeCurrent ? `${chartLabel} · 点击从组合中移出当前盘` : `${chartLabel} · 点击让当前盘加入组合`}
+                      onClick={() => onIncludeCurrentChange(!includeCurrent)}
+                      disabled={groupIds.length === 0}
+                      aria-pressed={includeCurrent}
+                    >
+                      {currentLabel}<small>{chart.solarDate}</small>
+                      {groupIds.length > 0 && <i>{includeCurrent ? '✓' : '○'}</i>}
+                    </button>
+                  )}
+                  {members.filter((m) => !(m.isCurrent && !currentInPicked)).map((m) => (
+                    <span key={m.id} className={`member-chip${m.isCurrent ? ' is-current' : ''}`} title={`${m.chart.solarDate} ${zh(m.chart.gender)}`}>
+                      {m.label}<small>{m.chart.solarDate}</small>
+                      <button type="button" onClick={() => toggleMember(m.id)} aria-label={`移除 ${m.label}`}>✕</button>
+                    </span>
+                  ))}
+                  {profiles.length === 0 && <span className="hint inline">到「档案」页保存人物后,可在此点选任意组合做群盘</span>}
+                </div>
+                {profiles.length > 0 && (
+                  <div className="members-picker">
+                    {profiles.map((p) => {
+                      const order = groupIds.indexOf(p.id);
+                      const isCur = lastInput ? sameInput(p.input, lastInput) : false;
+                      return (
+                        <label key={p.id} className={order >= 0 ? 'picker-item on' : 'picker-item'}>
+                          <input type="checkbox" checked={order >= 0} onChange={() => toggleMember(p.id)} disabled={order < 0 && groupIds.length >= MAX_GROUP_MEMBERS} />
+                          <span className="picker-name">{p.name}{isCur ? '(当前盘)' : ''}</span>
+                          <small>{p.input.year}-{p.input.month}-{p.input.day} {p.input.gender === 'male' ? '男' : '女'}</small>
+                          {order >= 0 && <b>{order + 1}</b>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {(isGroup || presets.length > 0 || groupIds.length > 0) && (
+                  <div className="members-row presets-row">
+                    {presets.length > 0 && (
+                      <select className="members-add" value="" onChange={(e) => applyPreset(e.target.value)} aria-label="载入组合方案">
+                        <option value="">载入组合方案…</option>
+                        {presets.map((g) => (
+                          <option key={g.id} value={g.id}>{g.name}({g.memberIds.length + 1}人)</option>
+                        ))}
+                      </select>
+                    )}
+                    {isGroup && (
+                      <>
+                        <input
+                          className="preset-name"
+                          placeholder={`方案名(默认:${convLabel})`}
+                          value={presetName}
+                          onChange={(e) => setPresetName(e.target.value)}
+                          aria-label="方案名"
+                        />
+                        <button type="button" className="chip-btn" onClick={savePreset}>存为方案</button>
+                      </>
+                    )}
+                    {presets.length > 0 && (
+                      <details className="presets-manage">
+                        <summary className="chip-btn">管理方案</summary>
+                        <ul>
+                          {presets.map((g) => (
+                            <li key={g.id}>
+                              <span>{g.name}</span>
+                              <small>{[g.primaryId, ...g.memberIds].map((id) => (id === 'current' ? '当前盘' : profiles.find((p) => p.id === id)?.name ?? '?')).join('、')}</small>
+                              <button type="button" className="chip-btn danger" onClick={() => removePreset(g.id)}>删除</button>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    <button type="button" className="chip-btn" onClick={() => onGroupIdsChange([])} disabled={groupIds.length === 0}>清空选择</button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {foreign ? (
+              <p className="composer-note">
+                这段对话属于「{shown?.chartLabel}」,与当前{isGroup ? '组合' : '命盘'}不同,仅供查看与导出。要继续追问,请先在「档案」页载入对应命盘,或点右上角「新对话」就当前{isGroup ? '组合' : '命盘'}提问。
+              </p>
+            ) : !online ? (
+              <p className="composer-note">当前离线:历史对话可以照常查看与导出,新的解读需要联网后再发送。</p>
+            ) : (
+              hints.length > 0 && <p className="composer-hint" title={hints.join(';')}>{hints.join(';')}</p>
+            )}
+
+            <div className={`composer-box${foreign ? ' disabled' : ''}`}>
+              <textarea
+                ref={inputRef}
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder={foreign ? '只读对话' : turnCount ? '继续追问…' : isGroup ? '问问这组人物…留空则做完整群盘解读' : '问点什么…留空则按所选技法做完整解读'}
+                rows={1}
+                disabled={foreign}
+                aria-label="提问内容"
+                enterKeyHint={coarsePointer ? 'enter' : 'send'}
+                onKeyDown={(e) => {
+                  // 输入法选词中的回车不算发送
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  // 桌面:Enter 发送、Shift+Enter 换行;触屏:Enter 换行,用按钮发送;Ctrl/⌘+Enter 总是发送
+                  if (e.ctrlKey || e.metaKey || (!e.shiftKey && !coarsePointer)) {
+                    e.preventDefault();
+                    if (!busy) send();
+                  }
+                }}
+              />
+              <div className="composer-bar">
+                <div className="composer-tools">
+                  <button
+                    type="button"
+                    className={`pill${peopleOpen ? ' active' : ''}${isGroup ? ' on' : ''}`}
+                    onClick={() => setPeopleOpen((v) => !v)}
+                    aria-expanded={peopleOpen}
+                    title="选择对话人物(单人 / 群盘)"
+                  >
+                    <IconPeople size={16} />
+                    <span className="pill-text">{isGroup ? `${members.length} 人群盘` : currentLabel}</span>
+                  </button>
+                  <PillSelect label="体系" display={systemShort(system)} value={system} onChange={(v) => setSystem(v as SystemMode)}>
+                    {SYSTEM_OPTIONS.map((s) => (
+                      <option key={s.id} value={s.id}>{s.label}</option>
+                    ))}
+                  </PillSelect>
+                  <PillSelect label="技法" display={skillLabelOf(skillId) || (isGroup ? '通用群盘' : '通用解读')} value={skillId} onChange={setSkillId}>
+                    {isGroup ? (
+                      <>
+                        <option value="">通用群盘解读</option>
+                        <optgroup label="群盘技法">
+                          {GROUP_SKILL_OPTIONS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                        </optgroup>
+                        <optgroup label="单盘技法(逐人套用)">
+                          {SINGLE_SKILLS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                        </optgroup>
+                      </>
+                    ) : (
+                      SKILL_OPTIONS.filter((s) => !s.id.startsWith('group-')).map((s) => (
+                        <option key={s.id} value={s.id}>{s.label}</option>
+                      ))
+                    )}
+                  </PillSelect>
+                  {withTime && (
+                    <PillSelect label="运限" display={modeLabel(mode)} value={mode} onChange={(v) => onModeChange(v as HoroscopeMode)}>
+                      {MODE_OPTIONS.map((m) => (
+                        <option key={m.id} value={m.id}>{m.label}</option>
+                      ))}
+                    </PillSelect>
+                  )}
+                  {(!withTime || mode !== 'origin') && (
+                    <label className="pill field" title="流年年份">
+                      <span className="pill-label">{withTime ? '年' : '流年'}</span>
+                      <YearField value={year} onChange={onYearChange} ariaLabel="流年年份" />
+                    </label>
+                  )}
+                  {withTime && (mode === 'monthly' || mode === 'daily' || mode === 'hourly') && (
+                    <PillSelect label="月" display={String(month)} value={month} onChange={(v) => onMonthChange(Number(v))}>
+                      {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                    </PillSelect>
+                  )}
+                  {withTime && (mode === 'daily' || mode === 'hourly') && (
+                    <PillSelect label="日" display={String(Math.min(day, daysInMonth))} value={Math.min(day, daysInMonth)} onChange={(v) => onDayChange(Number(v))}>
+                      {Array.from({ length: daysInMonth }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                    </PillSelect>
+                  )}
+                  {withTime && mode === 'hourly' && (
+                    <PillSelect label="时辰" display={`${HOUR_NAMES[hourIndex] ?? ''}时`} value={hourIndex} onChange={(v) => onHourChange(Number(v))}>
+                      {HOUR_NAMES.map((h, i) => <option key={i} value={i}>{h}时</option>)}
+                    </PillSelect>
+                  )}
+                </div>
+                {busy ? (
+                  <button type="button" className="send-btn stop" onClick={stop} aria-label="停止生成" title="停止生成">
+                    <IconStop size={20} />
+                  </button>
+                ) : (
+                  <button type="button" className="send-btn" onClick={() => send()} disabled={foreign} aria-label={sendLabel} title={coarsePointer ? sendLabel : `${sendLabel}(Enter)`}>
+                    <IconArrowUp size={20} />
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="chat-disclaimer">
+              <span title="在「设置」页切换通道">通道 · {channelText}</span> · 解读仅供参考,不构成医疗/投资/重大决策建议
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {paramsOpen && active && (
+        <div className="modal-mask" role="dialog" aria-modal="true" aria-label="命盘参数导出" onClick={() => setParamsOpen(false)}>
+          <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+            <ExportPanel
+              engine={engine} features={features} bazi={bazi} astro={astro} horoscope={horoscope} mode={mode} year={year}
+              primary={primary} others={others} isGroup={isGroup} convLabel={convLabel}
+              groupFacts={() => analyzeGroup(groupMembers('all'))}
+              groupContext={() => buildContext('ziwei')}
+              onClose={() => setParamsOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ 命盘参数导出
+
+interface ExportProps {
+  engine: ZiweiEngine;
+  features: ChartFeatures;
+  bazi: BaZiChart | null;
+  astro: AstroChart | null;
+  horoscope: HoroscopeSnapshot | null;
+  mode: HoroscopeMode;
+  year: number;
+  primary: Member;
+  others: Member[];
+  isGroup: boolean;
+  convLabel: string;
+  groupFacts: () => ReturnType<typeof analyzeGroup>;
+  groupContext: () => string;
+  onClose: () => void;
+}
+
+/** 只在弹窗打开时挂载:逐成员重算八字/星座的开销不落到平时的对话 */
+function ExportPanel({ engine, features, bazi, astro, horoscope, mode, year, primary, others, isGroup, convLabel, groupFacts, groupContext, onClose }: ExportProps) {
   const exportJson = useMemo(
     () =>
       JSON.stringify(
@@ -524,7 +1315,7 @@ export function AIPanel({
     lines.push('', describeBaZi(b, year));
     lines.push('', describeAstro(a, year));
     if (isGroup) {
-      const facts = analyzeGroup(groupMembers('all'));
+      const facts = groupFacts();
       for (const m of others) {
         lines.push('', `【${m.label}】`, describeChart(m.chart, analyze(m.chart)), describeBaZi(engine.bazi(m.chart), year), describeAstro(engine.astro(m.chart), year));
       }
@@ -532,336 +1323,37 @@ export function AIPanel({
       for (const p of facts.pairs) {
         lines.push(`${p.a} × ${p.b}:`, ...p.features.notes.map((n) => `  - ${n}`), ...(p.astro ? p.astro.notes.map((n) => `  - 星座:${n}`) : []));
       }
-      const ctx = buildContext('ziwei');
+      const ctx = groupContext();
       if (ctx) lines.push('', '【各人运限上下文】', ctx);
     }
     return lines.join('\n');
-    // groupMembers / buildContext 依赖的值均在依赖列表中
+    // groupFacts / groupContext 依赖的值均在依赖列表中
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [primary, others, features, horoscope, horoscopeFor, mode, bazi, astro, year, isGroup, engine]);
-
-  const channelText =
-    channel === 'gateway' ? '网关' : channel === 'compare' ? '双模型对比' : `直连 · ${loadDirectProviders()[channel === 'directA' ? 0 : 1].label}`;
-  const sysHint = (() => {
-    const parts: string[] = [];
-    if (usesBazi(system)) parts.push('八字事实(四柱十神、旺衰格局用神、大运)');
-    if (usesAstro(system)) parts.push(`星座事实(日月升、行星落座落宫、相位、元素平衡,小限与过境${astro && !astro.ascendant ? ';本盘缺出生地,无上升' : ''})`);
-    return parts.length ? `${parts.join('与')}随 Prompt 注入,流年定位 ${year} 年(在「星盘」页对应盘面点选调整)。` : '';
-  })();
+  }, [primary, others, features, horoscope, mode, bazi, astro, year, isGroup, engine]);
 
   return (
-    <div className="view-stack">
-      <div className="panel ai-panel">
-        <h2>智能体对话</h2>
-
-        <div className="chat-toolbar">
-          <button type="button" className="chip-btn" onClick={newChat}>新对话</button>
-          <button type="button" className={historyOpen ? 'chip-btn active' : 'chip-btn'} onClick={() => setHistoryOpen((v) => !v)}>
-            历史({history.length})
-          </button>
-          <span className="chat-title">{conv?.title || `${convLabel} · ${channelText}`}</span>
-          <button type="button" className="chip-btn" onClick={exportConv} disabled={!conv}>导出本次</button>
-          <button type="button" className="chip-btn" onClick={() => void copyConv()} disabled={!conv}>复制本次</button>
-        </div>
-
-        <div className="members-row">
-          <span className="members-label">人物</span>
-          {!currentInPicked && (
-            <button
-              type="button"
-              className={`member-chip primary${includeCurrent ? '' : ' off'}`}
-              title={includeCurrent ? `${chartLabel} · 点击从组合中移出当前盘` : `${chartLabel} · 点击让当前盘加入组合`}
-              onClick={() => onIncludeCurrentChange(!includeCurrent)}
-              disabled={busy || groupIds.length === 0}
-              aria-pressed={includeCurrent}
-            >
-              {currentLabel}<small>{chart.solarDate}</small>
-              {groupIds.length > 0 && <i>{includeCurrent ? '✓' : '○'}</i>}
-            </button>
-          )}
-          {members.filter((m) => !(m.isCurrent && !currentInPicked)).map((m) => (
-            <span key={m.id} className={`member-chip${m.isCurrent ? ' primary' : ''}`} title={`${m.chart.solarDate} ${zh(m.chart.gender)}`}>
-              {m.label}<small>{m.chart.solarDate}</small>
-              <button type="button" onClick={() => toggleMember(m.id)} aria-label="移除" disabled={busy}>✕</button>
-            </span>
-          ))}
-          {profiles.length > 0 && (
-            <button type="button" className={pickerOpen ? 'members-add active' : 'members-add'} disabled={busy} onClick={() => setPickerOpen((v) => !v)}>
-              {pickerOpen ? '收起' : `+ 点选档案组合(${groupIds.length}/${MAX_GROUP_MEMBERS})`}
-            </button>
-          )}
-          {profiles.length === 0 && <span className="hint">到「档案」页保存人物后,可在此点选任意组合做群盘</span>}
-        </div>
-        {pickerOpen && profiles.length > 0 && (
-          <div className="members-picker">
-            {profiles.map((p) => {
-              const order = groupIds.indexOf(p.id);
-              const isCur = lastInput ? sameInput(p.input, lastInput) : false;
-              return (
-                <label key={p.id} className={order >= 0 ? 'picker-item on' : 'picker-item'}>
-                  <input type="checkbox" checked={order >= 0} onChange={() => toggleMember(p.id)} disabled={busy || (order < 0 && groupIds.length >= MAX_GROUP_MEMBERS)} />
-                  <span className="picker-name">{p.name}{isCur ? '(当前盘)' : ''}</span>
-                  <small>{p.input.year}-{p.input.month}-{p.input.day} {p.input.gender === 'male' ? '男' : '女'}</small>
-                  {order >= 0 && <b>{order + 1}</b>}
-                </label>
-              );
-            })}
-            <div className="picker-foot">
-              <span className="hint">勾选任意 2~{MAX_GROUP_MEMBERS} 人;当前盘可点芯片切换是否参与。</span>
-              <button type="button" className="chip-btn" onClick={() => onGroupIdsChange([])} disabled={groupIds.length === 0}>清空</button>
-            </div>
-          </div>
-        )}
-        {(isGroup || presets.length > 0) && (
-          <div className="members-row presets-row">
-            <span className="members-label">方案</span>
-            {presets.length > 0 && (
-              <select className="members-add" value="" disabled={busy} onChange={(e) => applyPreset(e.target.value)}>
-                <option value="">载入组合方案…</option>
-                {presets.map((g) => (
-                  <option key={g.id} value={g.id}>{g.name}({g.memberIds.length + 1}人)</option>
-                ))}
-              </select>
-            )}
-            {isGroup && (
-              <>
-                <input
-                  className="preset-name"
-                  placeholder={`方案名(默认:${convLabel})`}
-                  value={presetName}
-                  onChange={(e) => setPresetName(e.target.value)}
-                />
-                <button type="button" className="chip-btn" onClick={savePreset}>存为方案</button>
-              </>
-            )}
-            {presets.length > 0 && (
-              <details className="presets-manage">
-                <summary className="chip-btn">管理</summary>
-                <ul>
-                  {presets.map((g) => (
-                    <li key={g.id}>
-                      <span>{g.name}</span>
-                      <small>{[g.primaryId, ...g.memberIds].map((id) => (id === 'current' ? '当前盘' : profiles.find((p) => p.id === id)?.name ?? '?')).join('、')}</small>
-                      <button type="button" className="chip-btn danger" onClick={() => removePreset(g.id)}>删除</button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
-        )}
-
-        {historyOpen && (
-          <div className="history-panel">
-            <div className="history-head">
-              <span>对话历史 · 仅存本机</span>
-              <button type="button" className={historyAll ? 'chip-btn' : 'chip-btn active'} onClick={() => setHistoryAll(false)}>
-                {isGroup ? '当前组合' : '当前盘'}
-              </button>
-              <button type="button" className={historyAll ? 'chip-btn active' : 'chip-btn'} onClick={() => setHistoryAll(true)}>全部</button>
-            </div>
-            {history.length === 0 ? (
-              <p className="hint">暂无记录。发起提问后,对话会自动保存在这里。</p>
-            ) : (
-              <div className="history-list">
-                {history.map((c) => (
-                  <div key={c.id} className={conv?.id === c.id ? 'history-item active' : 'history-item'}>
-                    <span className="h-title" title={c.title}>{c.title || '(无标题)'}</span>
-                    <span className="h-meta">
-                      {historyAll ? `${c.chartLabel} · ` : ''}{c.updatedAt.slice(5, 16).replace('T', ' ')} · {c.turns.length}轮
-                    </span>
-                    <button type="button" className="chip-btn" onClick={() => openConv(c)}>打开</button>
-                    <button type="button" className="chip-btn danger" onClick={() => deleteConv(c.id)}>删除</button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="history-foot">
-              <button type="button" className="chip-btn" onClick={exportAll} disabled={history.length === 0}>
-                导出{historyAll ? '全部' : '本盘'}历史(JSON)
-              </button>
-              <button type="button" className="chip-btn danger" onClick={clearHistory} disabled={history.length === 0}>
-                清空{historyAll ? '全部' : '本盘'}历史
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="chat-log" ref={logRef}>
-          {!conv || conv.turns.length === 0 ? (
-            <div className="chat-empty">
-              {isGroup ? (
-                <>基于 {convLabel} 的群盘开始多轮对话。<br />逐人定位 → 两两关系矩阵 → 群体动力 → 经营建议;追问会自动带上前文。</>
-              ) : (
-                <>基于这张命盘开始多轮对话。<br />可选命理体系(紫微 / 八字 / 星座 / 互参)与技法聚焦主题,选择运限上下文让 AI 结合流年/流月/流日/流时四化作答;追问会自动带上前文。</>
-              )}
-            </div>
-          ) : (
-            conv.turns.map((t, i) => {
-              const streaming = busy && i >= conv.turns.length - (conv.turns.filter((x) => x.role === 'assistant' && x.at === last?.at).length);
-              return (
-                <div key={i} className={`msg ${t.role}${t.error ? ' error' : ''}`}>
-                  <div className="msg-meta">
-                    {t.role === 'user' ? '问' : `答 · ${t.label ?? ''}`} · {t.at.slice(11, 16)}
-                    {t.role === 'user' && t.system && t.system !== 'ziwei' ? ` · ${systemShort(t.system)}` : ''}
-                    {t.role === 'user' && t.mode && t.mode !== 'origin' && t.context ? ` · 携${modeLabel(t.mode)}上下文${conv.members ? '(各人)' : ''}` : ''}
-                    {t.role === 'user' && t.skill ? ` · ${SKILL_OPTIONS.find((s) => s.id === t.skill)?.label ?? ''}` : ''}
-                  </div>
-                  {t.role === 'assistant' && t.reasoning && (
-                    <ThinkingBlock reasoning={t.reasoning} streaming={streaming && t.role === 'assistant'} hasText={t.content.length > 0} />
-                  )}
-                  {t.role === 'assistant' && !t.error ? (
-                    <div className="msg-body">{t.content ? <Markdown text={t.content} /> : busy && !t.reasoning ? '…' : ''}</div>
-                  ) : (
-                    <div className="msg-body">{t.content || (busy ? '…' : '')}</div>
-                  )}
-                  {t.role === 'assistant' && t.content && !t.error && (
-                    <div className="msg-actions">
-                      <button type="button" className="chip-btn" onClick={() => void copyOne(t.content)}>复制</button>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="chat-composer">
-          <div className="row">
-            <label>
-              命理体系
-              <select value={system} onChange={(e) => setSystem(e.target.value as SystemMode)}>
-                {SYSTEM_OPTIONS.map((s) => (
-                  <option key={s.id} value={s.id}>{s.label}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              技法
-              <select value={skillId} onChange={(e) => setSkillId(e.target.value)}>
-                {isGroup ? (
-                  <>
-                    <option value="">通用群盘解读</option>
-                    <optgroup label="群盘技法">
-                      {GROUP_SKILL_OPTIONS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                    </optgroup>
-                    <optgroup label="单盘技法(逐人套用)">
-                      {SINGLE_SKILLS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                    </optgroup>
-                  </>
-                ) : (
-                  SKILL_OPTIONS.filter((s) => !s.id.startsWith('group-')).map((s) => (
-                    <option key={s.id} value={s.id}>{s.label}</option>
-                  ))
-                )}
-              </select>
-            </label>
-            <label>
-              运限上下文
-              <select value={mode} onChange={(e) => onModeChange(e.target.value as HoroscopeMode)} disabled={!withTime}>
-                {MODE_OPTIONS.map((m) => (
-                  <option key={m.id} value={m.id}>{m.label}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {mode !== 'origin' && withTime && (
-            <div className="row time-row">
-              <label>
-                年
-                <input type="number" value={year} min={1900} max={2100} onChange={(e) => onYearChange(Number(e.target.value) || year)} />
-              </label>
-              {(mode === 'monthly' || mode === 'daily' || mode === 'hourly') && (
-                <label>
-                  月
-                  <select value={month} onChange={(e) => onMonthChange(Number(e.target.value))}>
-                    {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
-                  </select>
-                </label>
-              )}
-              {(mode === 'daily' || mode === 'hourly') && (
-                <label>
-                  日
-                  <select value={Math.min(day, daysInMonth)} onChange={(e) => onDayChange(Number(e.target.value))}>
-                    {Array.from({ length: daysInMonth }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
-                  </select>
-                </label>
-              )}
-              {mode === 'hourly' && (
-                <label>
-                  时辰
-                  <select value={hourIndex} onChange={(e) => onHourChange(Number(e.target.value))}>
-                    {HOUR_NAMES.map((h, i) => <option key={i} value={i}>{h}时</option>)}
-                  </select>
-                </label>
-              )}
-            </div>
-          )}
-          {!withTime && (
-            <div className="row time-row">
-              <label>
-                流年
-                <input type="number" value={year} min={1900} max={2100} onChange={(e) => onYearChange(Number(e.target.value) || year)} />
-              </label>
-            </div>
-          )}
-          {isGroup && (
-            <p className="hint">
-              群盘模式:{convLabel}。Prompt 含逐人结构化事实与两两关系矩阵{usesBazi(system) ? '(附各人八字)' : ''}{usesAstro(system) ? '(附各人星座与跨盘相位)' : ''}
-              {mode !== 'origin' && withTime ? `;各成员 ${horoscope?.solarDate ?? ''} 的${modeLabel(mode)}四化摘要随问题携带` : ''}。
-            </p>
-          )}
-          {!isGroup && groupIds.length > 0 && !includeCurrent && (
-            <p className="hint">已点选 1 位档案但当前盘未参与,仍按当前盘单人解读;点亮当前盘芯片或再选一位即可组成群盘。</p>
-          )}
-          {!isGroup && withTime && mode !== 'origin' && horoscope && (
-            <p className="hint">将随问题携带 {horoscope.solarDate} 的{modeLabel(mode)}四化上下文。</p>
-          )}
-          {!isGroup && sysHint && <p className="hint">{sysHint}</p>}
-          <textarea
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder={conv?.turns.length ? '继续追问…' : isGroup ? '想问这组人物什么?留空做完整群盘解读' : '想问什么?留空按所选体系与技法做完整解读'}
-            rows={3}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send();
-            }}
-          />
-          <div className="chat-send-row">
-            <button type="button" className="primary" onClick={() => void send()} disabled={busy}>
-              {busy ? '生成中…' : conv?.turns.length ? '发送追问' : isGroup ? '生成群盘解读' : channel === 'compare' ? '双模型对比解读' : '生成解读'}
-            </button>
-            {busy && (
-              <button type="button" className="primary alt stop" onClick={stop}>停止</button>
-            )}
-          </div>
-          {toast && <p className="toast">{toast}</p>}
-          <p className="hint">通道:{channelText}(在「设置」页切换)。解读仅供参考,不构成医疗/投资/重大决策建议。</p>
-        </div>
+    <section className="panel">
+      <button type="button" className="icon-btn modal-close" onClick={onClose} aria-label="关闭"><IconClose size={18} /></button>
+      <h2>参数导出{isGroup ? `(${convLabel})` : ''}</h2>
+      <div className="btn-row">
+        <button type="button" className="btn primary" onClick={() => void copyWithFeedback(exportDigest, '已复制精简文本')}>
+          复制精简文本(贴给任意 AI)
+        </button>
+        <button type="button" className="btn ghost" onClick={() => void copyWithFeedback(exportJson, '已复制完整 JSON')}>
+          复制完整 JSON
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => void saveWithFeedback(`ziwei-chart-${isGroup ? 'group-' : ''}${primary.chart.meta.chartHash}.json`, exportJson, 'application/json')}
+        >
+          保存 JSON 到本地
+        </button>
       </div>
-
-      <div className="panel">
-        <h2>参数导出{isGroup ? `(${convLabel})` : ''}</h2>
-        <div className="export-actions">
-          <button type="button" className="primary" onClick={() => void copyOne(exportDigest)}>
-            复制精简文本(贴给任意 AI)
-          </button>
-          <button type="button" className="primary alt" onClick={() => void copyOne(exportJson)}>
-            复制完整 JSON
-          </button>
-          <button
-            type="button"
-            className="primary alt"
-            onClick={() => void saveWithFeedback(`ziwei-chart-${isGroup ? 'group-' : ''}${primary.chart.meta.chartHash}.json`, exportJson, 'application/json')}
-          >
-            保存 JSON 到本地
-          </button>
-        </div>
-        <textarea className="export-preview" readOnly value={exportDigest} rows={9} onFocus={(e) => e.target.select()} />
-        <p className="hint">
-          精简文本含十二宫全星曜(亮度/四化)、八字与星座事实及当前运限上下文{isGroup ? ',以及各成员盘面与两两关系(含星座比较)' : ''};JSON 为全量结构化参数(含星性能量、格局、亮度汇总、八字、星座{isGroup ? '、群盘成员' : ''})。
-        </p>
-      </div>
-    </div>
+      <textarea className="export-preview" readOnly value={exportDigest} rows={9} onFocus={(e) => e.target.select()} aria-label="精简文本预览" />
+      <p className="hint">
+        精简文本含十二宫全星曜(亮度/四化)、八字与星座事实及当前运限上下文{isGroup ? ',以及各成员盘面与两两关系(含星座比较)' : ''};JSON 为全量结构化参数(含星性能量、格局、亮度汇总、八字、星座{isGroup ? '、群盘成员' : ''})。
+      </p>
+    </section>
   );
 }

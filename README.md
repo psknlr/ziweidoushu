@@ -1,21 +1,43 @@
 <div align="center">
 
-# 紫微斗数工作台
+# 紫析
 
-**确定性排盘 · 真太阳时 · 可溯源知识 · 合盘分析 · 多模型 AI 解读**
+**ZiXi · 个人生活智能体 · Personal Life Intelligence Agent**
+
+Know Yourself. Live Better. · 认识自己,活得更好
+
+探索(紫微斗数 · 八字 · 星座)· 滋养(营养引擎与餐食规划)· 成长(每日简报、回想与提醒)
 
 医哲未来人工智能研究院（IMPF-AI）参考实现
 
-[在线体验](https://psknlr.github.io/ziweidoushu/) · [Android APK](../../releases/tag/apk-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [Android 构建](docs/android.md)
+[在线体验](https://psknlr.github.io/ziweidoushu/) · [0.5 版本说明](docs/zixi-product.md) · [营养引擎](docs/nutrition.md) · [部署到 zixi.impf.ai](docs/deploy-zixi.md) · [Android APK](../../releases/tag/apk-latest) · [iOS IPA](../../releases/tag/ipa-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [PWA 安装与离线](docs/pwa.md) · [Android 构建](docs/android.md) · [iOS 构建与安装](docs/ios.md)
 
 </div>
 
 > [!IMPORTANT]
 > 本项目用于传统文化数字化研究、算法验证与软件工程实践。命理解读具有不确定性，仅供文化研究和自我认知参考，不构成医疗、投资、法律、婚姻或其他重大决策建议。
+>
+> 「滋养」部分提供面向适合成年人的一般性饮食与营养信息，**未经临床审核，不是医疗器械，也不构成医疗或营养治疗建议**；孕期与哺乳期、未成年人及需要医疗团队管理的疾病，应用不给出个人化目标。
+
+## 0.5:从命理工作台到 ZiXi
+
+0.5 版把应用扩展为三个领域,并始终遵守一条硬性原则:**文化与命理解读绝不决定医学、生理、热量或食疗方面的任何结论**(由代码与测试保证,见 [版本说明](docs/zixi-product.md))。
+
+| 领域 | 内容 |
+|---|---|
+| **探索 Discover** | 原有的紫微斗数、八字、星座排盘与解读 |
+| **滋养 Nourish** | 新增:确定性营养引擎 `@ziwei/nutrition`(版本化指南登记表、新加坡 / 美国 / 中国大陆三个国家包、能量区间与目标、食物库、过敏原与饮食要求的硬约束、餐食规划、饮食记录、新加坡小贩点餐与 Nutri-Grade 估算、清真三态信息、二十四节气与食养传统) |
+| **成长 Evolve** | 新增:每日简报、回想提示、由用户掌控的提醒、按领域授权的本地记忆 |
+
+- **五个标签页**:对话、今日、滋养、探索、我;界面支持 English / 简体中文(命盘盘面与命盘解读仍为中文)。
+- **账户与模型**:部署在 `zixi.impf.ai` 时可用 TaoChronos 账户登录并使用其模型服务;其他环境(GitHub Pages、Android / iOS App、自托管)仍使用自己配置的模型接口。
+- **数据留在本机**:营养档案、饮食记录、记忆与命盘都保存在浏览器;服务器不保存任何个人数据。
+- **如实标注**:未经核实的指南数值不会启用并显示为"缺口";借用其他地区的数值会标明;菜品营养均为按标准做法的估算;食物成分只取自 USDA SR Legacy(公有领域),缺失值显示为"未知"而非 0。
+- **尚未实现**:订阅与付费、拍照识别、条码、可穿戴设备、马来语 / 泰米尔语 / 西班牙语界面等,详见 [版本说明](docs/zixi-product.md)。
 
 ## 项目简介
 
-紫微斗数工作台是医哲未来人工智能研究院开发的跨端工程参考项目，采用模块化架构，分层实现确定性排盘、真太阳时校正、流派配置、格局分析、知识检索、合盘与人工智能解读。项目支持网页、渐进式应用、容器及安卓部署，内置全国城市经纬度、可溯源知识库和多模型网关，并通过完整自动化测试保障核心算法稳定，适合命理数字化研究、教学演示与产品原型开发。
+紫析（原名「紫微斗数工作台」）是医哲未来人工智能研究院开发的跨端工程参考项目，采用模块化架构，分层实现确定性排盘、真太阳时校正、流派配置、格局分析、知识检索、合盘与人工智能解读。项目支持网页、渐进式应用、容器及安卓部署，内置全国城市经纬度、可溯源知识库和多模型网关，并通过完整自动化测试保障核心算法稳定，适合命理数字化研究、教学演示与产品原型开发。
 
 ## 设计目标
 
@@ -25,7 +47,7 @@
 - **规则可配置**：安星体系、年界、晚子时、四化表与亮度表均显式建模。
 - **知识可追溯**：知识条目携带来源层级、出处、置信度及审核状态。
 - **AI 可替换**：通过统一网关接入 MiniMax、Azure OpenAI、Poe、LiteLLM 或其他 OpenAI 兼容模型。
-- **多端可运行**：同一套核心能力支持 Web、PWA、Docker 与 Capacitor Android。
+- **多端可运行**：同一套核心能力支持 Web、PWA、Docker 与 Capacitor Android / iOS。
 
 ## 核心能力
 
@@ -63,21 +85,25 @@
 - 内置进程级 LRU + TTL 缓存，默认最多 500 条、有效期 24 小时。
 - 支持单盘技法解读、自由提问、双盘合盘、任意 2~6 份档案点选组合的群盘（两两关系矩阵，可附各人八字与星座跨盘相位）解读，紫微 / 八字 / 星座 / 紫微+八字 / 三系统互参五种命理体系与多轮对话历史；推理型模型的思考过程与正文分流（`reasoning_content` 字段与 `<think>` 标签均支持）。
 
-### 5. Web、PWA 与 Android
+### 5. Web、PWA、Android 与 iOS
 
 - React 19 + Vite 6 构建的 4×4 宫位工作台。
+- **对话式智能体界面**：左侧对话历史（桌面常驻可收起，手机为抽屉，按今天 / 昨天 / 更早分组），中间居中的对话流（用户消息靠右成气泡，回答通栏排版、支持表格与思考过程折叠），底部唯一的输入框内以胶囊选择人物 / 体系 / 技法 / 运限；空状态提供四个「起手式」，桌面 Enter 发送、Shift+Enter 换行（中文输入法选词不误发）。
 - SVG 三方四正联动与本命至流时的六级时间导航。
 - 本地档案、多用户管理、任意人物组合点选（档案页与智能体页共用，当前盘可随时加入或退出组合，组合方案可保存复用）、双人合盘及双模型并行对比。
 - 星盘页「紫微盘 | 八字盘 | 星座盘」三盘切换；星座盘含星盘轮、行星表、元素平衡、相位与小限/过境流年。
-- 支持安装为 PWA；通过 Capacitor 7 封装 Android 原生工程。
+- **可安装的 PWA**：在线版可一键安装到手机主屏幕或电脑桌面（iOS 给出「添加到主屏幕」步骤，微信等内置浏览器提示改用系统浏览器）；首次打开即缓存整套应用，之后断网也能排盘、看档案与历史对话；新版本在后台下载，提示后由用户确认更新，不打断正在生成的解读。详见 [PWA 说明](docs/pwa.md)。
+- 通过 Capacitor 7 封装 Android 与 iOS 原生工程（iOS 使用 Swift Package Manager，CI 在 macOS 运行器上产出 IPA）。
+- **后台生成**：智能体的生成任务由独立于界面的对话运行时持有，切换页面、换盘、打开其他对话都不会中断；输出过程定期落盘，连接在后台被掐断时回到前台自动从断点续写，未完成的回答可手动「继续生成」。
 - 排盘、档案与合盘可离线运行；AI 解读需要远程网关或用户自带模型接口。
 - APK 使用稳定签名密钥与递增版本号构建，可直接覆盖安装升级、数据保留；「设置 → 数据备份」可导出/导入全部本机数据。
+- 改名说明：应用自 0.4.0 起更名为「紫析」，包名 / Bundle ID 仍为 `com.ziwei.workbench`，旧版「紫微斗数工作台」可直接覆盖升级，档案与对话保留。
 
 ## 系统架构
 
 ```mermaid
 flowchart LR
-    U[用户] --> W[Web / PWA / Android]
+    U[用户] --> W[Web / PWA / Android / iOS]
     W --> C[@ziwei/core\n排盘与分析]
     W --> K[@ziwei/knowledge\n知识检索与 Prompt]
     W --> L[(localStorage\n档案与直连配置)]
@@ -101,17 +127,25 @@ flowchart LR
 ```text
 ziweidoushu-main/
 ├── apps/
-│   └── web/                    # React Web、PWA 与 Capacitor Android
+│   └── web/                    # React Web、PWA 与 Capacitor Android / iOS
 ├── packages/
 │   ├── core/                   # 排盘内核、真太阳时、分析器、导出
 │   ├── knowledge/              # 知识库、检索、技法、Prompt、审核台账
+│   ├── nutrition/              # 营养引擎:指南登记表、国家包、食物库、安全校验、餐食规划
 │   └── gateway/                # 多模型 AI 网关、SSE、缓存、静态托管
+├── cloud/
+│   └── zixi/                   # Cloudflare Worker:托管 zixi.impf.ai 并转发 TaoChronos 登录
 ├── docs/
+│   ├── zixi-product.md         # 0.5 版本说明:做了什么、没做什么
+│   ├── nutrition.md            # 营养引擎
+│   ├── deploy-zixi.md          # 部署到 zixi.impf.ai 的操作清单
 │   ├── ziwei-app-design-framework.md
-│   └── android.md
+│   ├── pwa.md
+│   ├── android.md
+│   └── ios.md
 ├── examples/                   # 端到端演示
-├── scripts/                    # 黄金命例与知识审核脚本
-├── .github/workflows/          # CI、Pages 与 Android APK 构建
+├── scripts/                    # 黄金命例、知识审核与食物库生成脚本
+├── .github/workflows/          # CI、Pages、zixi.impf.ai、Android APK 与 iOS IPA 构建
 ├── Dockerfile
 ├── docker-compose.yml
 └── package.json
@@ -122,13 +156,15 @@ ziweidoushu-main/
 | 层级 | 技术 |
 |---|---|
 | 语言与工程 | TypeScript 5.6、Node.js 22、npm workspaces |
-| 前端 | React 19、Vite 6、PWA |
+| 前端 | React 19、Vite 6、PWA（Web App Manifest + 自研 Service Worker，无额外依赖） |
 | Android | Capacitor 7、Gradle |
+| iOS | Capacitor 7、Xcode、Swift Package Manager |
 | 排盘内核 | iztro 2.5.8（紫微）、lunar-typescript 1.8.6（八字历法）、astronomy-engine 2.1（星座天文历算） |
 | 数据校验 | Zod 3 |
 | 服务端 | Node.js 原生 HTTP、SSE |
 | 测试 | Vitest 3 |
-| 部署 | Docker、Docker Compose、GitHub Pages、GitHub Actions |
+| 营养数据 | USDA FoodData Central SR Legacy(CC0)、各国官方膳食指南与参考摄入量(逐条标注来源) |
+| 部署 | Docker、Docker Compose、GitHub Pages、Cloudflare Workers(zixi.impf.ai)、GitHub Actions |
 
 ## 当前质量状态
 
@@ -137,7 +173,7 @@ ziweidoushu-main/
 | 检查项 | 结果 |
 |---|---:|
 | TypeScript 类型检查 | 通过 |
-| 自动化测试 | **31 个测试文件，279 项测试全部通过** |
+| 自动化测试 | **48 个测试文件，650 项测试全部通过** |
 | Web 生产构建 | 通过 |
 | 黄金命例回归 | 55 项 |
 | 城市经纬度记录 | 3339 条 |
@@ -145,9 +181,12 @@ ziweidoushu-main/
 | 知识条目 | 433 条 |
 | 知识审核状态 | 426 draft / 5 reviewed / 2 verified |
 | 解读技法 | 20 类 |
+| 营养规则登记 | 287 条(282 条生效,5 条因缺值/待核实而未启用) |
+| 食物 / 菜谱 | 212 种 / 92 道 |
+| ZiXiBench(营养引擎) | 过敏原、饮食约束、能量区间、可追溯性均为 0 违规 |
 
 > [!NOTE]
-> 当前 Web 主 JavaScript 产物约 1.23 MB（gzip 约 383 KB），Vite 会提示大包警告。后续可通过动态导入、知识库分块和手动拆包降低首屏体积。
+> 当前 Web 主 JavaScript 产物约 2.60 MB（gzip 约 807 KB，其中包含营养引擎与 212 种食物、92 道菜谱的数据），Vite 会提示大包警告。后续可通过动态导入、知识库分块和手动拆包降低首屏体积。安装为 PWA 后这些文件只在版本更新时重新下载。
 
 ## 快速开始
 
@@ -156,6 +195,7 @@ ziweidoushu-main/
 - Node.js 22 或更高版本
 - npm 10 或更高版本
 - Android 构建另需 JDK 17+ 与 Android SDK
+- iOS 构建另需 macOS 与 Xcode 15+（或直接使用 GitHub Actions 的 macOS 运行器）
 
 ### 安装与验证
 
@@ -295,16 +335,30 @@ cd apps/web
 npm run build
 npx cap sync android
 cd android
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
 
-调试 APK 位于：
+已签名的发布包位于：
 
 ```text
-apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+apps/web/android/app/build/outputs/apk/release/app-release.apk
 ```
 
-正式上架前需配置 release keystore、版本号、隐私政策、应用签名及商店合规材料。完整步骤见 [Android 构建指南](docs/android.md)。
+没有 Android 开发环境时，可直接使用 GitHub Actions（`Build Android APK` 工作流）产出的 `zixi-IMPF-AI.apk`。默认用仓库内置的分发密钥签名（适合侧载分发，所有版本可互相覆盖升级）；上架应用商店前请在仓库 Secrets 中配置私有 keystore，并准备隐私政策与商店合规材料。完整步骤见 [Android 构建指南](docs/android.md)。
+
+## iOS 构建
+
+需要 Mac 与 Xcode；没有 Mac 时可直接使用 GitHub Actions（`Build iOS IPA` 工作流）产出的安装包。
+
+```bash
+npm ci
+cd apps/web
+npm run build
+npx cap sync ios
+npx cap open ios        # 在 Xcode 中选择自己的 Team 后运行或 Archive
+```
+
+CI 始终产出未签名的 `zixi-IMPF-AI-unsigned.ipa`；iOS 不允许直接安装未签名包，需用 Sideloadly / AltStore 等工具以自己的 Apple ID 重签后安装，或在仓库 Secrets 中配置 Apple 证书与描述文件，由 CI 额外产出已签名的 `zixi-IMPF-AI.ipa`。安装方式、签名配置与后台生成在 iOS 上的限制见 [iOS 构建与安装指南](docs/ios.md)。
 
 ## 知识库审核
 
@@ -327,6 +381,8 @@ packages/knowledge/review/ledger.json
 ## 隐私与安全说明
 
 - 本地档案、每日使用次数及直连模型配置保存在浏览器或 App 的 `localStorage` 中。
+- 营养档案、饮食记录、餐食计划、记忆与提醒同样只保存在本机,并包含在用户自己导出的备份文件里;记忆按领域授权,关闭某个领域即删除其中内容,命理类与健康类记忆互不流通。
+- 在 `zixi.impf.ai` 使用 TaoChronos 账户时:登录请求经本站 Worker 转发给 TaoChronos 账户服务;模型调用只发送本次对话的消息,紫析不调用 TaoChronos 的日志、反馈或活动接口,也不会把营养或健康数据写入 TaoChronos 的研究数据库。中继服务自身的留存策略以 TaoChronos 为准。
 - 网关模式下，模型 API Key 保存在服务端环境变量中。
 - **请求 AI 解读时会发送结构化命盘数据**；当前结构包含归一化阳历日期、时辰索引、性别、流派配置、宫位与星曜等信息。部署者应在隐私政策中明确说明数据字段、处理目的、模型供应商和保存期限。
 - 直连模式会从用户设备直接请求第三方模型接口，API Key 存储于本机；公共或共享设备不建议使用。
@@ -335,11 +391,12 @@ packages/knowledge/review/ledger.json
 
 ## 已知边界
 
+0. 营养引擎的指南数值只做过"对照官方来源核对",**没有任何临床或营养专业人员审核**;食物库是 212 种食物、92 道菜的种子数据,菜品为估算值;过敏原信息描述的是常见配料,无法覆盖具体品牌或摊位,也无法排除交叉接触。详见 [营养引擎说明](docs/nutrition.md)。
 1. 当前 376 条知识中有 369 条仍为 `draft`，数量不等于完成专家审核；正式产品应继续开展逐条校勘、流派标注与交叉验证。
 2. 生成式 AI 只负责解释结构化结果，不能替代确定性排盘，也不能保证判断正确。
 3. 当前前端主包较大，知识库与核心模块尚未按需加载。
 4. 网关缺少生产级身份认证、持久化审计、分布式缓存与租户配额管理。
-5. Android 工作流当前生成调试签名 APK；正式发布必须使用受控 release 签名。
+5. Android 发布包默认用仓库内置的公开分发密钥签名（可安装、可覆盖升级，但任何人都能用同一密钥签名）；上架应用商店或需要防冒签时必须改用私有 keystore。iOS 安装包必须用 Apple 颁发的证书签名，仓库无法内置。
 6. 仓库包含若干第三方项目源码压缩包，仅作为调研存档，不属于运行时依赖，其版权与许可证归原作者所有。
 
 ## 建议路线图
@@ -351,7 +408,8 @@ packages/knowledge/review/ledger.json
 - [ ] 增加网关认证、限流、审计、密钥轮换与多租户隔离。
 - [ ] 建立隐私政策、数据处理清单及模型供应商合规说明。
 - [ ] 输出正式 npm 构建产物和稳定的公共 API 文档。
-- [ ] 完成 Android release 签名、AAB 构建及应用商店发布流程。
+- [ ] 以私有 keystore 完成 Android AAB 构建及应用商店发布流程。
+- [ ] 在真实 Apple 证书下验证 iOS 签名流水线，完成 TestFlight / App Store 发布流程。
 
 ## 第三方依赖与致谢
 

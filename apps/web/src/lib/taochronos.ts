@@ -1,0 +1,431 @@
+/**
+ * TaoChronos accounts and models for ZiXi.
+ *
+ * Accounts are TaoChronos's own (the same people, passwords, codes and passkeys as chat.impf.ai and
+ * console.impf.ai). On zixi.impf.ai the site's Worker passes /auth/... on to the account service, so the page
+ * only ever talks to its own origin: the session is an HttpOnly cookie no script can read, and the page knows
+ * only what /auth/me answers. Anywhere else (GitHub Pages, the installed apps, a self-hosted copy) /auth/me is
+ * not there, nobody signs in, and ZiXi works as before with a model of the person's own.
+ *
+ * Models go through TaoChronos's relay (chat-api.impf.ai), which keeps no session: each call carries a short
+ * pass the account service signed for this person. ZiXi sends the relay nothing but the chat request itself; it
+ * never calls the relay's logging or feedback endpoints, so no ZiXi conversation is submitted to TaoChronos's
+ * research records.
+ */
+import { useSyncExternalStore } from 'react';
+import { deltasFromJson, ThinkTagSplitter, type StreamDelta } from './reasoning.js';
+
+export const TAO_SITE = 'https://chat.impf.ai';
+export const TAO_RELAY = 'https://chat-api.impf.ai/v1';
+export const TAO_MODEL = 'Tao-R1';
+export const TAO_LABEL = 'TaoChronos · Tao-R1';
+/** the relay allows more; ZiXi answers are short */
+const MAX_OUTPUT_TOKENS = 8192;
+
+export interface TaoMe {
+  user: string;
+  address: string;
+  locale?: string;
+  password: boolean;
+  passkeys: number;
+  tier?: string;
+}
+
+export interface TaoConfig {
+  registration: string;
+  turnstile: string | null;
+  password?: { least: number; most: number };
+}
+
+export interface TaoAnswer {
+  ok: boolean;
+  status: number;
+  error?: string;
+  retry?: number | null;
+  left?: number | null;
+  [key: string]: unknown;
+}
+
+/** none: this site has no accounts; out: signed out; in: signed in */
+export type TaoState = 'unknown' | 'none' | 'out' | 'in';
+
+export interface TaoAccount {
+  state: TaoState;
+  me: TaoMe | null;
+  config: TaoConfig | null;
+  /** the last look could not reach the account service */
+  trouble: boolean;
+}
+
+let account: TaoAccount = { state: 'unknown', me: null, config: null, trouble: false };
+const listeners = new Set<() => void>();
+const set = (patch: Partial<TaoAccount>) => {
+  account = { ...account, ...patch };
+  for (const fn of listeners) fn();
+};
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+export const getTaoAccount = (): TaoAccount => account;
+export const useTaoAccount = (): TaoAccount => useSyncExternalStore(subscribe, getTaoAccount, getTaoAccount);
+
+type Fetch = typeof fetch;
+let doFetch: Fetch = (...args) => fetch(...args);
+/** Tests replace the network. */
+export function setTaoFetch(fn: Fetch | null): void {
+  doFetch = fn ?? ((...args) => fetch(...args));
+}
+/** Tests start from a clean slate. */
+export function resetTao(): void {
+  account = { state: 'unknown', me: null, config: null, trouble: false };
+  pass = null;
+  asking = null;
+  probing = null;
+}
+
+/** A request to this origin's account API: its JSON, with `ok` and `status`; a network failure is status 0. */
+export async function taoApi(method: 'GET' | 'POST', path: string, body?: unknown): Promise<TaoAnswer> {
+  try {
+    const res = await doFetch(path, {
+      method,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: body !== undefined ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { ...(data && typeof data === 'object' && !Array.isArray(data) ? data : {}), ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false, status: 0, error: 'unavailable' };
+  }
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+let probing: Promise<TaoState> | null = null;
+
+/** The site that is served together with the account service. */
+export const TAO_HOST = 'zixi.impf.ai';
+
+/**
+ * Whether this copy of ZiXi is served together with TaoChronos's account service: zixi.impf.ai itself, or a
+ * build made for such a deployment (VITE_TAO_ACCOUNTS=1). Everywhere else (GitHub Pages, the installed apps, a
+ * self-hosted copy) there is nothing at /auth/..., so the page does not ask.
+ */
+export function taoAccountsHere(hostname: string, protocol: string, flag: string | undefined): boolean {
+  if (!/^https?:$/.test(protocol)) return false;
+  return flag === '1' || hostname === TAO_HOST;
+}
+
+/**
+ * Who is signed in here, if anyone, and whether this site has accounts at all. An answer that is not the
+ * account service's (no such path, a host's own 404 page) means no accounts here. A service that does not
+ * answer is asked again, then treated as signed out with `trouble` set.
+ */
+export function probeTao(retryDelayMs = 1000, here?: boolean): Promise<TaoState> {
+  probing ??= (async () => {
+    const served = here ?? (typeof location !== 'undefined' && taoAccountsHere(location.hostname, location.protocol, (import.meta.env as Record<string, string | undefined> | undefined)?.VITE_TAO_ACCOUNTS));
+    if (!served) {
+      set({ state: 'none', me: null, trouble: false });
+      return 'none' as const;
+    }
+    for (let i = 0; i < 3; i++) {
+      const r = await taoApi('GET', '/auth/me');
+      if (r.ok && /^usr_/.test(String(r.user ?? ''))) {
+        set({ state: 'in', me: r as unknown as TaoMe, trouble: false });
+        return 'in' as const;
+      }
+      if (r.status === 401 && (r.error === 'session' || r.sign_in)) {
+        pass = null;
+        set({ state: 'out', me: null, trouble: false });
+        return 'out' as const;
+      }
+      if (r.status !== 0 && r.status !== 429 && r.status < 500) {
+        set({ state: 'none', me: null, trouble: false });
+        return 'none' as const;
+      }
+      if (i < 2) await wait(retryDelayMs * (i + 1));
+    }
+    set({ state: 'out', me: null, trouble: true });
+    return 'out' as const;
+  })().finally(() => {
+    probing = null;
+  });
+  return probing;
+}
+
+export async function loadTaoConfig(): Promise<TaoConfig> {
+  const r = await taoApi('GET', '/auth/config');
+  const config: TaoConfig = r.ok ? { registration: String(r.registration ?? 'off'), turnstile: typeof r.turnstile === 'string' && r.turnstile ? r.turnstile : null, ...(r.password ? { password: r.password as { least: number; most: number } } : {}) } : { registration: 'off', turnstile: null };
+  set({ config });
+  return config;
+}
+
+/** A password as it is sent: Unicode compatibility form, so that what one keyboard types another types too. */
+export const normalPassword = (password: string): string => String(password ?? '').normalize('NFKC');
+
+export const taoPasswordSignIn = (email: string, password: string, turnstile: string) => taoApi('POST', '/auth/password/signin', { email, password: normalPassword(password), turnstile });
+export const taoStartCode = (email: string, turnstile: string, locale: string) => taoApi('POST', '/auth/signin/start', { email, turnstile, locale });
+export const taoResendCode = (flow: string) => taoApi('POST', '/auth/flow/resend', { flow });
+export const taoVerifyCode = (flow: string, code: string) => taoApi('POST', '/auth/flow/verify', { flow, code });
+/** The second step for an account a passkey guards: a recovery code. */
+export const taoSecondStep = (grant: string, recovery: string) => taoApi('POST', '/auth/second', { grant, recovery });
+
+export async function taoSignOut(): Promise<TaoAnswer> {
+  const r = await taoApi('POST', '/auth/signout', {});
+  pass = null;
+  set({ state: 'out', me: null });
+  return r;
+}
+
+// ---- passkeys
+const b64u = {
+  enc(buf: ArrayBuffer): string {
+    const bytes = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  },
+  dec(text: string): ArrayBuffer {
+    const s = String(text).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(s + '==='.slice((s.length + 3) % 4));
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer as ArrayBuffer;
+  },
+};
+
+export const passkeysWork = (): boolean => typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'function' && Boolean(navigator.credentials);
+
+interface PasskeyOptions {
+  challenge: string;
+  allowCredentials?: { id: string; type: 'public-key'; transports?: AuthenticatorTransport[] }[];
+  [key: string]: unknown;
+}
+
+/** A passkey sign-in: the authenticator says whose it is. `cancelled` when the person closed the dialog. */
+export async function taoPasskeySignIn(): Promise<TaoAnswer> {
+  const o = await taoApi('POST', '/auth/passkey/options', {});
+  if (!o.ok) return o;
+  const pk = o.publicKey as PasskeyOptions | undefined;
+  if (!pk?.challenge) return { ok: false, status: 0, error: 'challenge' };
+  let cred: PublicKeyCredential | null;
+  try {
+    cred = (await navigator.credentials.get({
+      publicKey: { ...pk, challenge: b64u.dec(pk.challenge), allowCredentials: (pk.allowCredentials ?? []).map((c) => ({ ...c, id: b64u.dec(c.id) })) } as PublicKeyCredentialRequestOptions,
+    })) as PublicKeyCredential | null;
+  } catch {
+    return { ok: false, status: 0, error: 'cancelled' };
+  }
+  if (!cred) return { ok: false, status: 0, error: 'cancelled' };
+  const r = cred.response as AuthenticatorAssertionResponse;
+  const credential = {
+    id: cred.id,
+    rawId: b64u.enc(cred.rawId),
+    type: cred.type,
+    authenticatorAttachment: cred.authenticatorAttachment ?? null,
+    response: { clientDataJSON: b64u.enc(r.clientDataJSON), authenticatorData: b64u.enc(r.authenticatorData), signature: b64u.enc(r.signature), userHandle: r.userHandle ? b64u.enc(r.userHandle) : null },
+    clientExtensionResults: cred.getClientExtensionResults?.() ?? {},
+  };
+  return taoApi('POST', '/auth/passkey/verify', { credential });
+}
+
+// ---- Turnstile, when the account service asks for it
+interface TurnstileApi {
+  render(box: HTMLElement, options: Record<string, unknown>): string;
+  getResponse(id: string): string | undefined;
+  reset(id: string): void;
+}
+let turnstileReady: Promise<TurnstileApi | null> | null = null;
+function loadTurnstile(): Promise<TurnstileApi | null> {
+  if (!account.config?.turnstile || typeof document === 'undefined') return Promise.resolve(null);
+  turnstileReady ??= new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.async = true;
+    s.addEventListener('load', () => resolve((window as unknown as { turnstile?: TurnstileApi }).turnstile ?? null));
+    s.addEventListener('error', () => {
+      turnstileReady = null;
+      resolve(null);
+    });
+    document.head.append(s);
+  });
+  return turnstileReady;
+}
+
+export interface TurnstileWidget {
+  token(): string;
+  reset(): void;
+  /** false when the account service asks for a check that could not be loaded */
+  available: boolean;
+}
+
+/** A Turnstile widget in `box` for one step (`password`, `signin`). Without Turnstile on the site, a token of nothing. */
+export async function turnstileWidget(box: HTMLElement, action: string, lang: 'en' | 'zh'): Promise<TurnstileWidget> {
+  if (!account.config?.turnstile) return { token: () => '', reset: () => {}, available: true };
+  const ts = await loadTurnstile();
+  if (!ts) return { token: () => '', reset: () => {}, available: false };
+  const id = ts.render(box, { sitekey: account.config.turnstile, action, language: lang === 'zh' ? 'zh-cn' : 'en', theme: 'dark' });
+  return {
+    token: () => ts.getResponse(id) ?? '',
+    reset: () => {
+      try {
+        ts.reset(id);
+      } catch {
+        // gone with its box
+      }
+    },
+    available: true,
+  };
+}
+
+// ---- the relay's pass
+let pass: { pass: string; until: number } | null = null;
+let asking: Promise<string | null> | null = null;
+
+/** This person's pass for the relay, asked of the account service through this origin and renewed two minutes before it ends. */
+export function relayPass(): Promise<string | null> {
+  if (account.state !== 'in') return Promise.resolve(null);
+  if (pass && pass.until - Date.now() > 120_000) return Promise.resolve(pass.pass);
+  asking ??= (async () => {
+    const asked = Date.now();
+    const r = await taoApi('POST', '/auth/pass', {});
+    if (r.ok && typeof r.pass === 'string') {
+      const life = Math.min(Number(r.seconds) || 600, 3600) * 1000;
+      pass = { pass: r.pass, until: asked + life - 10_000 };
+      return pass.pass;
+    }
+    if (r.status === 401) {
+      pass = null;
+      set({ state: 'out', me: null });
+    }
+    return pass && pass.until > Date.now() ? pass.pass : null;
+  })().finally(() => {
+    asking = null;
+  });
+  return asking;
+}
+
+export class TaoError extends Error {
+  constructor(
+    message: string,
+    readonly kind: 'sign_in' | 'rate_limit' | 'refused' | 'unavailable',
+  ) {
+    super(message);
+    this.name = 'TaoError';
+  }
+}
+
+export interface TaoMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+const newTurnId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+
+/**
+ * One streamed answer from TaoChronos's default model. The request is the plain chat call the relay expects
+ * from a page: the pass, a name for the turn, the messages. Nothing else is sent.
+ */
+export async function* streamTao(messages: TaoMessage[], signal?: AbortSignal, lang: 'en' | 'zh' = 'en'): AsyncGenerator<StreamDelta> {
+  const say = (en: string, zh: string) => (lang === 'zh' ? zh : en);
+  const token = await relayPass();
+  if (!token) throw new TaoError(say('Please sign in to your TaoChronos account first (You → Account).', '请先登录 TaoChronos 账户(「我」→ 账户)。'), 'sign_in');
+  let response: Response;
+  try {
+    response = await doFetch(`${TAO_RELAY}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Tao-Account': token, 'X-Tao-Turn': newTurnId() },
+      body: JSON.stringify({ model: TAO_MODEL, messages, stream: true, stream_options: { include_usage: true }, max_completion_tokens: MAX_OUTPUT_TOKENS }),
+      ...(signal ? { signal } : {}),
+    });
+  } catch (error) {
+    if ((error as { name?: string })?.name === 'AbortError') throw error;
+    throw new TaoError(say('The TaoChronos model service could not be reached. Check your connection and try again.', '无法连接 TaoChronos 模型服务,请检查网络后重试。'), 'unavailable');
+  }
+  if (!response.ok || !response.body) {
+    const detail = (await response.json().catch(() => null)) as { error?: { message?: string; type?: string } } | null;
+    const type = detail?.error?.type ?? '';
+    if (response.status === 401 || type === 'sign_in') {
+      pass = null;
+      void probeTao();
+      throw new TaoError(say('Your TaoChronos sign-in has ended. Please sign in again (You → Account).', 'TaoChronos 登录已失效,请重新登录(「我」→ 账户)。'), 'sign_in');
+    }
+    if (response.status === 429) {
+      const retry = Number(response.headers.get('Retry-After')) || 0;
+      throw new TaoError(
+        say(`TaoChronos's usage limit was reached${retry ? `; try again in about ${Math.max(1, Math.ceil(retry / 60))} min` : ''}. You can also use a model of your own in Settings.`, `已达到 TaoChronos 的用量上限${retry ? `,约 ${Math.max(1, Math.ceil(retry / 60))} 分钟后可再试` : ''}。也可以在设置里改用自己的模型。`),
+        'rate_limit',
+      );
+    }
+    const message = String(detail?.error?.message ?? '').slice(0, 200);
+    throw new TaoError(say(`TaoChronos answered ${response.status}${message ? `: ${message}` : ''}.`, `TaoChronos 返回 ${response.status}${message ? `:${message}` : ''}。`), response.status >= 500 ? 'unavailable' : 'refused');
+  }
+  const splitter = new ThinkTagSplitter();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+    let sep: number;
+    while ((sep = buffer.indexOf('\n\n')) !== -1) {
+      const event = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      for (const line of event.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (data === '[DONE]') {
+          yield* splitter.flush();
+          return;
+        }
+        let parsed: { error?: { message?: string } } | null = null;
+        try {
+          parsed = JSON.parse(data) as { error?: { message?: string } };
+        } catch {
+          continue; // a heartbeat line
+        }
+        if (parsed?.error) throw new TaoError(String(parsed.error.message ?? say('The model service reported an error.', '模型服务报告了一个错误。')).slice(0, 300), 'unavailable');
+        yield* deltasFromJson(data, splitter);
+      }
+    }
+  }
+  yield* splitter.flush();
+}
+
+/** The account service's words for a refusal, in the interface language. */
+const WORDS: Record<string, { en: string; zh: string }> = {
+  email: { en: 'That email address does not look right.', zh: '邮箱地址的格式不对。' },
+  turnstile: { en: 'The human check did not pass. Wait a moment and try again.', zh: '人机验证没有通过,请稍候重试。' },
+  password: { en: 'The email or password is not right.', zh: '邮箱或密码不对。' },
+  attempts: { en: 'Too many wrong passwords: password sign-in is paused for an hour. You can sign in with an email code instead.', zh: '密码错误的次数太多:一小时内不能再用密码登录。可以改用邮箱验证码登录。' },
+  network: { en: 'Too many requests from this network. Please try again later.', zh: '这个网络的请求太频繁,请稍后再试。' },
+  address: { en: 'Too many emails were sent to this address. Please try again later.', zh: '发往这个邮箱的邮件太多,请稍后再试。' },
+  service: { en: "Today's verification emails have run out. Please try again tomorrow.", zh: '今天的验证邮件已发完,请明天再试。' },
+  cooldown: { en: 'A code was just sent. Please wait before asking for another.', zh: '刚刚发过验证码,请稍等再重新发送。' },
+  sends: { en: 'Enough emails were sent for this attempt. Please start again.', zh: '这次验证发的邮件已经够多了,请重新开始。' },
+  code: { en: 'That code is not right.', zh: '验证码不对。' },
+  expired: { en: 'The code has expired. Please send a new one.', zh: '验证码已过期,请重新发送。' },
+  flow: { en: 'This verification is no longer valid. Please start again.', zh: '这次验证已失效,请重新开始。' },
+  grant: { en: 'This step is no longer valid. Please start again.', zh: '这一步已失效,请重新开始。' },
+  recovery: { en: 'That recovery code is not right.', zh: '恢复码不对。' },
+  passkey_unknown: { en: 'This passkey does not belong to any account.', zh: '这个通行密钥不属于任何账户。' },
+  passkey_user: { en: 'This passkey does not belong to any account.', zh: '这个通行密钥不属于任何账户。' },
+  challenge: { en: 'The passkey check expired. Please try again.', zh: '这次通行密钥验证已失效,请重试。' },
+  cancelled: { en: 'Cancelled.', zh: '已取消。' },
+  session: { en: 'Your sign-in has ended. Please sign in again.', zh: '登录已失效,请重新登录。' },
+  origin: { en: 'This site is not yet allowed to use TaoChronos accounts. Please open zixi.impf.ai, or tell the site owner.', zh: '本站点尚未获准使用 TaoChronos 账户。请从 zixi.impf.ai 打开,或联系站点管理员。' },
+  unavailable: { en: 'The account service is unavailable for the moment. Please try again later.', zh: '账户服务暂时不可用,请稍后再试。' },
+  accounts_off: { en: 'This site has no accounts.', zh: '这个网站没有账户。' },
+};
+
+export function taoSaid(r: TaoAnswer, lang: 'en' | 'zh'): string {
+  const code = String(r.error ?? (r.status === 0 ? 'unavailable' : `HTTP ${r.status}`));
+  const word = WORDS[code];
+  const base = word ? word[lang] : lang === 'zh' ? `出错了(${code})。` : `Something went wrong (${code}).`;
+  if (r.left !== null && r.left !== undefined && (code === 'password' || code === 'code')) return `${base} ${lang === 'zh' ? `还可以再试 ${r.left} 次。` : `${r.left} more ${Number(r.left) === 1 ? 'try' : 'tries'} left.`}`;
+  if (r.retry) {
+    const minutes = Math.max(1, Math.ceil(Number(r.retry) / 60));
+    return `${base} ${lang === 'zh' ? `请 ${minutes} 分钟后再试。` : `Try again in ${minutes} min.`}`;
+  }
+  return base;
+}

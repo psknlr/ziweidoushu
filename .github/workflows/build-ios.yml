@@ -1,0 +1,203 @@
+# 构建「紫析」iOS 安装包 IPA(医哲未来人工智能研究院 IMPF-AI 出品)。
+# 推 main 或手动触发;产物上传为 Artifact,main 上同时发布/更新到 "ipa-latest" Release。
+#
+# 产物有两种:
+# 1. 未签名 IPA(始终生成):zixi-IMPF-AI-unsigned.ipa
+#    iOS 不允许直接安装未签名包;用 Sideloadly / AltStore 等工具以自己的 Apple ID 重签后安装
+#    (免费 Apple ID 签名 7 天有效,到期重签即可,数据保留)。
+# 2. 已签名 IPA(配置了下列 Secrets 时额外生成):zixi-IMPF-AI.ipa
+#    IOS_CERTIFICATE_P12_BASE64      签名证书 .p12 的 base64(Apple Development / Apple Distribution)
+#    IOS_CERTIFICATE_PASSWORD        .p12 的导出口令
+#    IOS_PROVISIONING_PROFILE_BASE64 描述文件 .mobileprovision 的 base64(Ad Hoc / Development / App Store)
+#    包的 Bundle ID 与权限以描述文件为准(通配描述文件则保留 com.ziwei.workbench)。
+#    签名由 apps/web/ios/sign-ipa.sh 完成(本机手动签名用的是同一个脚本);没有配置 Secrets 时,
+#    流水线会用一张临时自签名证书把这个脚本走一遍(自检),确认导入证书、取权限、签名、打包各步可用。
+# 详见 docs/ios.md。
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/**'
+      - '.github/workflows/build-ios.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Resolve version
+        id: ver
+        run: |
+          PKG=$(node -p "require('./apps/web/package.json').version")
+          echo "pkg=${PKG}" >> "$GITHUB_OUTPUT"
+          echo "build=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          echo "name=${PKG}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+      - name: Build web assets
+        env:
+          VITE_APP_VERSION: ${{ steps.ver.outputs.name }}
+        run: npm run -w @ziwei/web build
+      - name: Capacitor sync
+        working-directory: apps/web
+        run: npx cap sync ios
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Archive (unsigned)
+        working-directory: apps/web/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            MARKETING_VERSION="${{ steps.ver.outputs.pkg }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "^(error|warning: unable|\*\* |.*: error:)|Resolved source packages|ARCHIVE" || true
+          test -d "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" || { tail -n 80 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+      - name: Package unsigned IPA
+        run: |
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist")" = "紫析"
+          test -f "$APP/public/index.html"
+          mkdir -p out "$RUNNER_TEMP/unsigned/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/unsigned/Payload/"
+          (cd "$RUNNER_TEMP/unsigned" && zip -qry "$GITHUB_WORKSPACE/out/zixi-IMPF-AI-unsigned.ipa" Payload)
+          ls -lh out
+      - name: Sign IPA (only when Apple signing secrets are configured)
+        id: sign
+        env:
+          P12_B64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$P12_B64" ] || [ -z "$PROFILE_B64" ]; then
+            echo "No Apple signing secrets: only the unsigned IPA is produced."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          set -euo pipefail
+          S="$RUNNER_TEMP/sign"; mkdir -p "$S"
+          echo "$P12_B64" | base64 --decode > "$S/cert.p12"
+          echo "$PROFILE_B64" | base64 --decode > "$S/profile.mobileprovision"
+          bash apps/web/ios/sign-ipa.sh \
+            --in "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" \
+            --p12 "$S/cert.p12" --profile "$S/profile.mobileprovision" \
+            --out "$GITHUB_WORKSPACE/out/zixi-IMPF-AI.ipa"
+          rm -rf "$S"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          ls -lh "$GITHUB_WORKSPACE/out"
+      # 没有 Apple 证书时,用一张临时自签名证书把签名脚本完整走一遍,确认流水线本身可用。
+      # 产物不可安装、不上传;这一步失败不影响未签名包的产出。
+      - name: Signing pipeline self-test (throwaway self-signed identity)
+        id: selftest
+        if: steps.sign.outputs.signed != 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          # 任何一步等不到交互授权都不许卡住整条流水线:逐条限时
+          LIMIT='alarm shift; exec @ARGV or die "exec: $!"'
+          limit() { perl -e "$LIMIT" "$@"; }
+          T="$RUNNER_TEMP/selftest"; mkdir -p "$T/x"
+          echo "::group::throwaway identity and profile"
+          cat > "$T/cert.cnf" <<'CNF'
+          [req]
+          distinguished_name = dn
+          x509_extensions = ext
+          prompt = no
+          [dn]
+          CN = Zixi CI Selftest
+          [ext]
+          basicConstraints = critical,CA:FALSE
+          keyUsage = critical,digitalSignature
+          extendedKeyUsage = critical,codeSigning
+          CNF
+          # 系统自带的 LibreSSL 导出的 p12 用旧式加密,钥匙串才能导入
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$T/cert.cnf" -keyout "$T/key.pem" -out "$T/cert.pem" 2>/dev/null
+          /usr/bin/openssl pkcs12 -export -inkey "$T/key.pem" -in "$T/cert.pem" -name "Zixi CI Selftest" -passout pass:selftest -out "$T/cert.p12"
+          # 描述文件里登记这张证书(DER 的 base64),连同「证书是否在描述文件内」的检查一起验证
+          CERT_B64="$(/usr/bin/openssl x509 -in "$T/cert.pem" -outform der | base64 | tr -d '\n')"
+          cat > "$T/profile.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>Name</key><string>Zixi CI Selftest</string>
+            <key>TeamIdentifier</key><array><string>SELFTEST01</string></array>
+            <key>ExpirationDate</key><date>2099-01-01T00:00:00Z</date>
+            <key>DeveloperCertificates</key><array><data>${CERT_B64}</data></array>
+            <key>Entitlements</key><dict>
+              <key>application-identifier</key><string>SELFTEST01.com.ziwei.workbench</string>
+              <key>com.apple.developer.team-identifier</key><string>SELFTEST01</string>
+              <key>get-task-allow</key><false/>
+              <key>keychain-access-groups</key><array><string>SELFTEST01.*</string></array>
+            </dict>
+          </dict></plist>
+          PLIST
+          /usr/bin/openssl smime -sign -binary -nodetach -outform der -in "$T/profile.plist" -signer "$T/cert.pem" -inkey "$T/key.pem" -out "$T/selftest.mobileprovision"
+          echo "::endgroup::"
+          # 让 codesign 认可这张临时证书(仅本次运行的虚拟机)
+          echo "trust: adding"
+          sudo perl -e "$LIMIT" 30 security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$T/cert.pem" \
+            && echo "trust: added" || echo "trust: could not add (continuing untrusted)"
+          echo "sign: start"
+          P12_PASSWORD=selftest SIGN_ALLOW_UNTRUSTED=1 SIGN_TRACE=1 limit 150 bash apps/web/ios/sign-ipa.sh \
+            --in "$GITHUB_WORKSPACE/out/zixi-IMPF-AI-unsigned.ipa" \
+            --p12 "$T/cert.p12" --profile "$T/selftest.mobileprovision" --out "$T/selftest.ipa" 2> "$T/sign.err" \
+            || { cat "$T/sign.err"; exit 1; }
+          cat "$T/sign.err"
+          echo "sign: done"
+          if grep -q "描述文件里没有找到这张证书" "$T/sign.err"; then echo "certificate/profile match check failed"; exit 1; fi
+          unzip -q "$T/selftest.ipa" -d "$T/x"
+          codesign -dvv "$T/x/Payload/App.app" 2> "$T/desc.txt" || true
+          cat "$T/desc.txt"
+          grep -q "^Authority=Zixi CI Selftest" "$T/desc.txt"
+          grep -q "^Identifier=com.ziwei.workbench" "$T/desc.txt"
+          limit 30 codesign -d --entitlements - --xml "$T/x/Payload/App.app" > "$T/ent.xml" 2>/dev/null \
+            || limit 30 codesign -d --entitlements :- "$T/x/Payload/App.app" > "$T/ent.xml" 2>/dev/null || true
+          grep -q "SELFTEST01.com.ziwei.workbench" "$T/ent.xml"
+          test -f "$T/x/Payload/App.app/embedded.mobileprovision"
+          test -d "$T/x/Payload/App.app/_CodeSignature"
+          echo "Signing pipeline self-test passed."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zixi-ipa
+          path: out/*.ipa
+          if-no-files-found: error
+      - name: Publish to ipa-latest release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ipa-latest
+          name: 紫析 IPA(IMPF-AI)
+          body: |
+            「紫析」(原名「紫微斗数工作台」)· 医哲未来人工智能研究院(IMPF-AI)出品。版本 ${{ steps.ver.outputs.pkg }}(构建 ${{ steps.ver.outputs.build }},「设置 → 关于」显示 v${{ steps.ver.outputs.name }})。
+            与 Android 版同一套界面与功能:紫微盘 · 八字盘 · 星座盘、智能体多轮对话(切换页面后台继续生成)、档案与群盘、数据备份。
+
+            **安装方式**(本次构建已签名包:${{ steps.sign.outputs.signed }})
+            - `zixi-IMPF-AI-unsigned.ipa`:未签名包。iOS 不能直接安装,需用 Sideloadly / AltStore 等工具以自己的 Apple ID 重签后安装(免费 Apple ID 签名 7 天有效,到期重签即可,数据保留)。
+            - `zixi-IMPF-AI.ipa`(仅在仓库配置了 Apple 签名 Secrets 时提供):已签名包,可按描述文件类型用 Apple Configurator / Xcode / TestFlight 安装分发。
+            - 不想折腾签名:用 iPhone 的 Safari 打开在线版,「分享 → 添加到主屏幕」即可得到全屏 PWA。
+
+            签名配置、Xcode 本机构建与常见问题见仓库 `docs/ios.md`。
+          files: out/*.ipa
+          prerelease: false

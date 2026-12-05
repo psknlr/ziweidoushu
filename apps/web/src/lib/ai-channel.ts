@@ -18,7 +18,8 @@ export interface DirectProvider {
   apiKey: string;
 }
 
-export type Channel = 'gateway' | 'directA' | 'directB' | 'compare';
+/** tao:TaoChronos 账户的默认模型(仅在提供账户服务的站点可用,见 lib/taochronos.ts) */
+export type Channel = 'gateway' | 'directA' | 'directB' | 'compare' | 'tao';
 
 const PROVIDERS_KEY = 'ziwei.direct-providers.v1';
 const CHANNEL_KEY = 'ziwei.channel.v1';
@@ -62,7 +63,22 @@ export function providerReady(p: DirectProvider): boolean {
 /** 默认通道:直连 · 模型A(MiniMax) */
 export function loadChannel(): Channel {
   const v = localStorage.getItem(CHANNEL_KEY);
-  return v === 'gateway' || v === 'directB' || v === 'compare' ? v : 'directA';
+  return v === 'gateway' || v === 'directB' || v === 'compare' || v === 'tao' ? v : 'directA';
+}
+
+/** 用户是否明确选过通道(没选过时,有 TaoChronos 账户的站点默认走 tao) */
+export function channelChosen(): boolean {
+  return localStorage.getItem(CHANNEL_KEY) !== null;
+}
+
+/**
+ * 实际使用的通道:选了 tao 而本站没有账户服务时退回直连;
+ * 从未选过通道、本站有 TaoChronos 账户服务、自己又没配好模型时,默认用 tao(未登录则提示登录)。
+ */
+export function effectiveChannel(stored: Channel, chosen: boolean, tao: 'unknown' | 'none' | 'out' | 'in', ownModelReady: boolean): Channel {
+  if (stored === 'tao') return tao === 'none' ? 'directA' : 'tao';
+  if (!chosen && (tao === 'in' || tao === 'out') && !ownModelReady) return 'tao';
+  return stored;
 }
 
 export function saveChannel(channel: Channel): void {

@@ -1,9 +1,12 @@
 /**
- * 全量数据备份/恢复:把本机所有工作台数据(档案、对话历史、直连配置、通道、
+ * 全量数据备份/恢复:把本机所有应用数据(档案、对话历史、直连配置、通道、
  * 解锁状态、防沉迷计数)打包为一份 JSON,可导出到文件、跨设备/跨版本恢复。
  * 只处理本应用自己的 localStorage 键(前缀 ziwei.),不触碰其他数据。
  */
 
+import { APP_NAME } from './brand.js';
+
+// 格式标识沿用旧值:改名前导出的备份仍可恢复
 export const BACKUP_FORMAT = 'ziwei-workbench-backup';
 export const BACKUP_VERSION = 1;
 const PREFIX = 'ziwei.';
@@ -61,7 +64,7 @@ export function parseBackup(text: string): BackupFile {
   }
   const b = raw as Partial<BackupFile>;
   if (!b || b.format !== BACKUP_FORMAT || typeof b.data !== 'object' || b.data === null) {
-    throw new Error('不是紫微斗数工作台的备份文件');
+    throw new Error(`不是${APP_NAME}的备份文件`);
   }
   if (typeof b.version !== 'number' || b.version > BACKUP_VERSION) {
     throw new Error(`备份版本 ${String(b.version)} 高于当前支持的 ${BACKUP_VERSION},请先升级 App`);
