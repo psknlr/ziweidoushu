@@ -28,6 +28,7 @@ import { getLang, setLang, tr, useLang, type Text } from './lib/i18n.js';
 import { historyRestored } from './lib/history-sync-instance.js';
 import { reloadLocalStores } from './lib/local-store.js';
 import type { ChatDomain, DiscoverSection, NourishSection, SectionRequest, View } from './lib/nav.js';
+import { appKind, goOnline, stayReason, takeMoved } from './lib/app-enter.js';
 import { loadProfiles, type Profile } from './lib/profiles.js';
 import { applyUpdate, parseLaunchView, usePwa } from './lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from './lib/runtime-instance.js';
@@ -77,6 +78,24 @@ const S = {
     zh: '命理内容仅供文化研究与自我认知参考;营养信息为一般性信息,不是医疗建议。两者均不构成医疗/投资/重大决策依据',
   },
   langSwitch: { en: '切换到中文', zh: 'Switch to English' },
+  // the chat tab's second workspace, before any chart is open
+  noChart: { en: 'No chart open', zh: '还没有命盘' },
+  noChartHint: {
+    en: 'Cast a chart from your birth details in Discover, or open a saved profile, then come back here for a reading.',
+    zh: '先在「探索」里输入出生信息排盘,或打开一份已保存的档案,再回到这里请智能体解读',
+  },
+  castChart: { en: 'Enter birth details', zh: '去排盘' },
+  // the installed app (lib/app-enter.ts)
+  copyOffline: {
+    en: 'On-device copy: ZiXi online could not be reached. Only what is stored on this device is here, without your account.',
+    zh: '本机副本:暂时连不上紫析在线服务。这里只有存在这台设备上的内容,没有登录账号',
+  },
+  copyChosen: {
+    en: 'On-device copy: only what is stored on this device is here, without your account.',
+    zh: '本机副本:这里只有存在这台设备上的内容,没有登录账号',
+  },
+  goOnline: { en: 'Go online', zh: '连接在线版' },
+  busyLeave: { en: 'An answer is being written: switch once it finishes, so it is not interrupted.', zh: '解读正在生成,完成后再切换,以免中断' },
 } satisfies Record<string, Text>;
 const BOARD_ITEMS: { id: BoardView; label: string }[] = [
   { id: 'ziwei', label: '紫微盘' },
@@ -173,7 +192,7 @@ export function App() {
 
   // 网页端:生成中关闭/刷新页面前提醒(App 内无此对话框)
   useEffect(() => {
-    if (!generating || isNativeApp()) return;
+    if (!generating || isNativeApp() || appKind() !== 'web') return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
@@ -217,6 +236,22 @@ export function App() {
   useEffect(() => {
     if (pwa.justInstalled) toast(tr(getLang(), S.installed), { tone: 'success' });
   }, [pwa.justInstalled]);
+
+  // ---- 安装包(Android / iOS):在线版里提示一次从本机副本带过来了多少内容;本机副本里给出回到在线版的入口 ----
+  useEffect(() => {
+    const n = takeMoved();
+    if (n > 0) {
+      toast(getLang() === 'zh' ? `已把这台设备上原有的 ${n} 项内容带过来(档案、对话等)` : `Brought over ${n} ${n === 1 ? 'item' : 'items'} kept on this device (profiles, conversations and more).`, { tone: 'success', duration: 9000 });
+    }
+  }, []);
+  const localCopy = appKind() === 'local';
+  const leaveForSite = useCallback(() => {
+    if (chatRuntime.getSnapshot().running.length > 0) {
+      toast(tr(getLang(), S.busyLeave));
+      return;
+    }
+    goOnline();
+  }, []);
 
   const canOfferInstall =
     pwa.web &&
@@ -425,8 +460,8 @@ export function App() {
     );
   };
 
-  /** 对话页当前的工作区:没有命盘时只有紫析 */
-  const domain: ChatDomain = chart && chatDomain === 'chart' ? 'chart' : 'core';
+  /** 对话页当前的工作区:紫析与命盘解读始终并列;还没有命盘时,命盘解读一栏说明要先排盘 */
+  const domain: ChatDomain = chatDomain;
 
   const chartBoards =
     chart && features ? (
@@ -535,33 +570,40 @@ export function App() {
         </div>
       </header>
 
+      {localCopy && (
+        <div className="app-copy" role="status">
+          <span>{t(stayReason() === 'offline' ? S.copyOffline : S.copyChosen)}</span>
+          <button type="button" className="btn ghost" onClick={leaveForSite}>
+            {t(S.goOnline)}
+          </button>
+        </div>
+      )}
+
       <main className="view-area">
         {/* 对话页常驻:切到别的页面只是隐藏,正在生成的对话、输入中的草稿都保留 */}
         <div className="view-keep" hidden={view !== 'chat'}>
-          {chart && (
-            <div className="chat-domain">
-              <div className="seg small" role="tablist" aria-label={lang === 'zh' ? '对话类型' : 'Conversation'}>
-                {CHAT_ITEMS.map((c) => (
-                  <button key={c.id} type="button" role="tab" aria-selected={domain === c.id} className={domain === c.id ? 'seg-btn active' : 'seg-btn'} onClick={() => setChatDomain(c.id)}>
-                    {t(c.label)}
-                  </button>
-                ))}
-              </div>
-              <small>
-                {domain === 'chart'
-                  ? lang === 'zh'
-                    ? '基于当前命盘的解读;属文化参考,与健康、营养无关'
-                    : 'Readings of the loaded chart: cultural reflection, kept apart from health and nutrition'
-                  : lang === 'zh'
-                    ? '饮食、生活与规划;命盘解读请切到右侧'
-                    : 'Food, life and planning; switch to Chart reading for the chart'}
-              </small>
+          <div className="chat-domain">
+            <div className="seg small" role="tablist" aria-label={lang === 'zh' ? '对话类型' : 'Conversation'}>
+              {CHAT_ITEMS.map((c) => (
+                <button key={c.id} type="button" role="tab" aria-selected={domain === c.id} className={domain === c.id ? 'seg-btn active' : 'seg-btn'} onClick={() => setChatDomain(c.id)}>
+                  {t(c.label)}
+                </button>
+              ))}
             </div>
-          )}
+            <small>
+              {domain === 'chart'
+                ? lang === 'zh'
+                  ? '基于当前命盘的解读;属文化参考,与健康、营养无关'
+                  : 'Readings of the loaded chart: cultural reflection, kept apart from health and nutrition'
+                : lang === 'zh'
+                  ? '饮食、生活与规划;命盘解读请切到右侧'
+                  : 'Food, life and planning; switch to Chart reading for the chart'}
+            </small>
+          </div>
           <div className="chat-pane" hidden={domain !== 'core'}>
             <CoreChat active={view === 'chat' && domain === 'core'} channel={channel} ask={coreAsk} openRequest={coreRequest} chartLoaded={!!chart} onNavigate={navigate} />
           </div>
-          {chart && (
+          {chart ? (
             <div className="chat-pane" hidden={domain !== 'chart'}>
               <AIPanel
                 engine={engine} chart={chart} bazi={bazi} astro={astro} channel={channel} lastInput={lastInput}
@@ -573,6 +615,17 @@ export function App() {
                 year={year} month={month} day={day} hourIndex={hourIndex}
                 onYearChange={setYear} onMonthChange={setMonth} onDayChange={setDay} onHourChange={setHourIndex}
               />
+            </div>
+          ) : (
+            <div className="chat-pane" hidden={domain !== 'chart'}>
+              <div className="empty-state">
+                <div className="empty-glyph">☯</div>
+                <p>{t(S.noChart)}</p>
+                <p className="hint">{t(S.noChartHint)}</p>
+                <button type="button" className="btn ghost" onClick={() => navigate({ view: 'discover', discover: 'profile' })}>
+                  {t(S.castChart)}
+                </button>
+              </div>
             </div>
           )}
         </div>

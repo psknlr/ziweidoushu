@@ -14,6 +14,7 @@
  * research records.
  */
 import { useSyncExternalStore } from 'react';
+import { appKind } from './app-enter.js';
 import { CUT_REASONS, StreamReader, noAnswerMessage, type StreamDelta } from './reasoning.js';
 
 export const TAO_SITE = 'https://chat.impf.ai';
@@ -213,7 +214,13 @@ const b64u = {
   },
 };
 
-export const passkeysWork = (): boolean => typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'function' && Boolean(navigator.credentials);
+/**
+ * Passkeys work in a browser. Inside the installed apps the web view either has no passkey support or refuses a
+ * site's passkeys (the app would have to be tied to the site's domain by the app stores' own means), so they are
+ * not offered there: a password or an email code signs a person in.
+ */
+export const passkeysWork = (inApp: boolean = appKind() !== 'web'): boolean =>
+  !inApp && typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'function' && Boolean(navigator.credentials);
 
 interface PasskeyOptions {
   challenge: string;
