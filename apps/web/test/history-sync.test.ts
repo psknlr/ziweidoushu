@@ -110,6 +110,23 @@ const DAY = 86_400_000;
 const settle = async (turns = 20) => {
   for (let i = 0; i < turns; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };
+/** The notes of a browser with no room: the next `failNext` writes fail, or all of them while `failAll`. `inner` is what another tab sees. */
+function flakyNotes() {
+  const inner = createMemoryStorage();
+  const state = { failNext: 0, failAll: false };
+  const storage: KeyValueStorage = {
+    getItem: (k) => inner.getItem(k),
+    removeItem: (k) => inner.removeItem(k),
+    setItem: (k, v) => {
+      if (state.failAll || state.failNext > 0) {
+        if (state.failNext > 0) state.failNext -= 1;
+        throw new Error('QuotaExceededError');
+      }
+      inner.setItem(k, v);
+    },
+  };
+  return { storage, inner, state };
+}
 /** A browser whose storage takes this many conversations and no more. */
 function tightStorage(most: number): KeyValueStorage {
   const inner = createMemoryStorage();
@@ -564,6 +581,29 @@ describe('“delete my history from my account”', () => {
       expect(kept(server)).toEqual([]);
       expect(titles(a.store)).toEqual(['mine 1', 'mine 2', 'mine 3']);
     }
+  });
+});
+
+describe('“delete my history from my account” goes by what the account holds now', () => {
+  test('what another device kept after this tab last listed the account is deleted too, whatever the clocks say', async () => {
+    const server = site();
+    const a = device(server);
+    const b = device(server, { now: () => server.world.now + 3_600_000 }); // its clock is an hour ahead
+    for (const d of [a, b]) {
+      d.sync.setAccount(ANN, true);
+      d.sync.choose('on');
+    }
+    a.store.save(chat('one', T0 - 9000));
+    await a.sync.sync(); // this tab has listed the account in this visit
+    b.store.save(chat('from the device an hour ahead', T0 + 3_600_000));
+    await b.sync.sync();
+
+    server.world.now = T0 + 60_000;
+    expect(await a.sync.deleteFromAccount()).toBe('deleted');
+    expect(keptTitles(server)).toEqual([]);
+    // ...and that device removes its copy at its next exchange
+    await b.sync.sync();
+    expect(titles(b.store)).toEqual([]);
   });
 });
 
@@ -1532,6 +1572,141 @@ describe('“keep these” is told from “deleted since” by the account’s o
   });
 });
 
+describe('“keep these” stays open until every conversation it concerns is back in the account', () => {
+  test('an exchange does not go on for someone signed out and in again while it ran', async () => {
+    const server = site();
+    const a = device(server);
+    a.sync.setAccount(ANN, true);
+    a.sync.choose('on');
+    const c = chat('in the backup', T0 - 9000);
+    a.store.save(c);
+    await a.sync.sync();
+    server.world.now = T0 + 1000;
+    a.store.remove(c.id);
+    await a.sync.sync();
+    expect(kept(server)).toEqual([]);
+
+    // later: a new conversation, and the backup is put back
+    server.world.now = T0 + 60_000;
+    a.store.save(chat('new one', T0 + 50_000));
+    a.store.save(c);
+    a.sync.restored();
+    // while the first upload is on its way, the page takes the person for signed out, and then for signed in again:
+    // what the exchange had read of the account is gone, and it must not go on as if it knew
+    let puts = 0;
+    server.world.hook = ({ method }) => {
+      if (method !== 'PUT') return;
+      puts += 1;
+      if (puts > 1) return;
+      a.sync.setAccount(null, true);
+      a.sync.setAccount(ANN, true);
+    };
+    await a.sync.sync();
+    expect(puts).toBe(1); // it ended there
+    expect(notesOf(a).merge).toBeDefined(); // and the asking is still open
+    server.world.hook = null;
+    await a.sync.sync();
+    expect(titles(a.store)).toEqual(['in the backup', 'new one']);
+    expect(keptTitles(server)).toEqual(['in the backup', 'new one']);
+    expect(notesOf(a).merge).toBeUndefined();
+  });
+
+  test('a listing that was already on its way when the person asked does not mark what the asking covers', async () => {
+    const server = site();
+    // this device hears the account through a connection on which things happen while an answer travels
+    let onAnswer: null | ((path: string) => Promise<void> | void) = null;
+    const slow = {
+      ...server,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const res = await server.fetch(input, init);
+        const fn = onAnswer;
+        if (fn) await fn(String(input));
+        return res;
+      }) as typeof fetch,
+    };
+    const a = device(slow);
+    const b = device(server);
+    for (const d of [a, b]) {
+      d.sync.setAccount(ANN, true);
+      d.sync.choose('on');
+    }
+    const c = chat('in the backup', T0 - 9000);
+    a.store.save(c);
+    a.store.save(chat('other', T0 - 8000));
+    await a.sync.sync();
+    await b.sync.sync();
+
+    // a regular look of this device: its listing has been made out by the account and is on its way back when the
+    // other device deletes the conversation, and the person then puts their backup back on this device
+    server.world.now = T0 + 60_000;
+    onAnswer = async (path) => {
+      if (!path.startsWith('/api/me/sync')) return;
+      onAnswer = null;
+      b.store.remove(c.id);
+      await b.sync.sync();
+      server.world.now = T0 + 61_000;
+      a.store.save(c);
+      a.sync.restored();
+    };
+    await a.sync.sync();
+    await a.sync.sync();
+    await a.sync.sync();
+    // the deletion was in the account when the person asked for the device's conversations to be kept
+    expect(titles(a.store)).toEqual(['in the backup', 'other']);
+    expect(keptTitles(server)).toEqual(['in the backup', 'other']);
+    expect(notesOf(a).merge).toBeUndefined();
+  });
+
+  test('a deletion the exchange first hears of in the answer to its own upload: the conversation is offered again, to be put back', async () => {
+    const server = site();
+    // tab one hears the account through a connection on which things happen while an answer travels
+    let onAnswer: null | ((path: string) => Promise<void> | void) = null;
+    const slow = {
+      ...server,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const res = await server.fetch(input, init);
+        const fn = onAnswer;
+        if (fn) await fn(String(input));
+        return res;
+      }) as typeof fetch,
+    };
+    const storage = createMemoryStorage();
+    const notes = createMemoryStorage();
+    const one = device(slow, { storage, notes });
+    const two = device(server, { storage, notes }); // another tab of the same browser
+    const b = device(server); // another device
+    for (const d of [one, two, b]) {
+      d.sync.setAccount(ANN, true);
+      d.sync.choose('on');
+    }
+    const c = chat('in the backup', T0 - 9000);
+    one.store.save(c);
+    await one.sync.sync();
+    await two.sync.sync();
+    await b.sync.sync();
+
+    // the conversation goes on in tab one, and a backup is put back in tab two: "keep these"
+    server.world.now = T0 + 60_000;
+    one.store.save({ ...c, updatedAt: new Date(T0 + 50_000).toISOString(), turns: [...c.turns, { role: 'user', content: 'and then?', at: new Date(T0 + 50_000).toISOString() }] });
+    two.sync.restored();
+    // tab one's listing is on its way back when the other device deletes the conversation, and tab two lists the
+    // account (the deletion is among what the asking covers) and then loses its connection
+    onAnswer = async (path) => {
+      if (!path.startsWith('/api/me/sync')) return;
+      onAnswer = null;
+      b.store.remove(c.id);
+      await b.sync.sync();
+      server.world.lose = ({ method }) => (method === 'PUT' ? 'request' : false);
+      await two.sync.sync();
+      server.world.lose = null;
+    };
+    await one.sync.sync();
+    expect(titles(one.store)).toEqual(['in the backup']);
+    expect(keptTitles(server)).toEqual(['in the backup']);
+    expect(notesOf(one).merge).toBeUndefined();
+  });
+});
+
 describe('an exchange that has ended makes no more requests', () => {
   test('requests left waiting their turn when the person opted out are not made', async () => {
     const server = site();
@@ -1617,37 +1792,25 @@ describe('when the notes cannot be written (the browser’s storage is at its li
   test('another tab’s opt-out still holds in this tab, and what this tab had still to tell is not lost', async () => {
     const server = site();
     const storage = createMemoryStorage();
-    const inner = createMemoryStorage();
-    let failNext = false;
-    // the notes as the first tab reaches them: one write fails for lack of room
-    const flaky: KeyValueStorage = {
-      getItem: (k) => inner.getItem(k),
-      removeItem: (k) => inner.removeItem(k),
-      setItem: (k, v) => {
-        if (failNext) {
-          failNext = false;
-          throw new Error('QuotaExceededError');
-        }
-        inner.setItem(k, v);
-      },
-    };
-    const one = device(server, { storage, notes: flaky });
-    const two = device(server, { storage, notes: inner });
+    const f = flakyNotes();
+    const one = device(server, { storage, notes: f.storage });
+    const two = device(server, { storage, notes: f.inner });
     one.sync.setAccount(ANN, true);
     one.sync.choose('on');
     two.sync.setAccount(ANN, true);
     const c = chat('one', T0 - 9000);
     one.store.save(c);
     await one.sync.sync();
-    // a deletion's note does not fit at that moment: this tab remembers it
+    // a deletion's note does not fit: this tab remembers it
     server.world.now = T0 + 1000;
-    failNext = true;
+    f.state.failAll = true;
     one.store.remove(c.id);
     expect(one.sync.pending()).toBe(true);
     expect(notesOf(two).deleted).toEqual({});
 
     // the person opts out in the other tab
     two.sync.choose('off');
+    f.state.failAll = false;
     server.world.now = T0 + 2000;
     one.store.save(chat('written after opting out in the other tab', T0 + 1500));
     server.world.calls.length = 0;
@@ -1659,6 +1822,224 @@ describe('when the notes cannot be written (the browser’s storage is at its li
     await one.sync.flush();
     expect(server.world.calls.map((x) => x.method)).toEqual(['DELETE']);
     expect(kept(server)).toEqual([]);
+  });
+
+  test('a note that did not fit is written at the next look, once there is room', async () => {
+    const server = site();
+    const f = flakyNotes();
+    const a = device(server, { notes: f.storage });
+    a.sync.setAccount(ANN, true);
+    a.sync.choose('on');
+    const c = chat('one', T0 - 9000);
+    a.store.save(c);
+    await a.sync.sync();
+    server.world.now = T0 + 1000;
+    f.state.failNext = 1;
+    a.store.remove(c.id);
+    expect(notesOf(a).deleted).toEqual({});
+    expect(a.sync.pending()).toBe(true); // the look
+    expect(notesOf(a).deleted).toEqual({ [c.id]: expect.any(Number) });
+  });
+
+  test('an opt-out that did not fit at that moment is written once there is room: the next visit is still opted out', async () => {
+    const server = site();
+    const f = flakyNotes();
+    const a = device(server, { notes: f.storage });
+    a.sync.setAccount(ANN, true);
+    a.sync.choose('on');
+    a.store.save(chat('one', T0 - 9000));
+    await a.sync.sync();
+
+    f.state.failNext = 1;
+    a.sync.choose('off');
+    // the page says so while it is not saved
+    expect(a.sync.getStatus()).toMatchObject({ choice: 'off', unsaved: true });
+    expect(notesOf(a).choice).toBe('on');
+    server.world.now = T0 + 5000;
+    a.store.save(chat('written after opting out', T0 + 4000));
+    await a.sync.sync(); // (the page asks whether an exchange may run at every change: a look)
+    expect(notesOf(a).choice).toBe('off');
+    expect(a.sync.getStatus().unsaved).toBe(false);
+
+    // the next visit (the page loaded again)
+    server.world.calls.length = 0;
+    const next = new HistorySync({ store: a.store, storage: f.inner, fetch: server.fetch, now: () => server.world.now });
+    next.setAccount(ANN, true);
+    await next.sync();
+    expect(next.getStatus().choice).toBe('off');
+    expect(server.world.calls).toEqual([]);
+    expect(keptTitles(server)).toEqual(['one']);
+  });
+
+  test('...and holds in the other tab from then on', async () => {
+    const server = site();
+    const storage = createMemoryStorage();
+    const f = flakyNotes();
+    const one = device(server, { storage, notes: f.storage });
+    const two = device(server, { storage, notes: f.inner });
+    one.sync.setAccount(ANN, true);
+    one.sync.choose('on');
+    two.sync.setAccount(ANN, true);
+    one.store.save(chat('one', T0 - 9000));
+    await one.sync.sync();
+    f.state.failNext = 1;
+    one.sync.choose('off');
+    server.world.now = T0 + 5000;
+    one.store.save(chat('written after opting out', T0 + 4000));
+    await one.sync.sync();
+    server.world.calls.length = 0;
+    await two.sync.sync(); // the other tab's regular look
+    expect(server.world.calls).toEqual([]);
+    expect(keptTitles(server)).toEqual(['one']);
+  });
+
+  test('a choice put back to what the notes say is not reported as unsaved', async () => {
+    const server = site();
+    const f = flakyNotes();
+    const a = device(server, { notes: f.storage });
+    a.sync.setAccount(ANN, true);
+    a.sync.choose('on');
+    f.state.failAll = true;
+    a.sync.choose('off');
+    expect(a.sync.getStatus().unsaved).toBe(true);
+    a.sync.choose('on');
+    expect(a.sync.getStatus()).toMatchObject({ choice: 'on', unsaved: false });
+  });
+
+  test('“delete my history from my account” with no room to note that this device stops exchanging: nothing is asked, nothing changes', async () => {
+    const server = site();
+    const storage = createMemoryStorage();
+    const f = flakyNotes();
+    const one = device(server, { storage, notes: f.storage });
+    const two = device(server, { storage, notes: f.inner }); // a second tab: the same conversations, the same notes
+    one.sync.setAccount(ANN, true);
+    one.sync.choose('on');
+    two.sync.setAccount(ANN, true);
+    for (const text of ['mine 1', 'mine 2', 'mine 3']) one.store.save(chat(text, T0 - 9000));
+    await one.sync.sync();
+    await two.sync.sync();
+
+    server.world.now = T0 + 1000;
+    f.state.failAll = true;
+    server.world.calls.length = 0;
+    expect(await one.sync.deleteFromAccount()).toBe('no_room');
+    expect(server.world.calls).toEqual([]);
+    expect(one.sync.getStatus()).toMatchObject({ choice: 'on', unsaved: false, syncing: false });
+    expect(one.sync.ready()).toBe(true);
+    // the other tab's regular look, and the next visit
+    server.world.now = T0 + 5000;
+    await two.sync.sync();
+    const next = new HistorySync({ store: one.store, storage: f.inner, fetch: server.fetch, now: () => server.world.now });
+    next.setAccount(ANN, true);
+    await next.sync();
+    expect(titles(one.store)).toEqual(['mine 1', 'mine 2', 'mine 3']);
+    expect(keptTitles(server)).toEqual(['mine 1', 'mine 2', 'mine 3']);
+
+    // with room again, it is done as asked: the account is emptied, this device keeps its copy and stays out
+    f.state.failAll = false;
+    expect(await one.sync.deleteFromAccount()).toBe('deleted');
+    await two.sync.sync();
+    expect(keptTitles(server)).toEqual([]);
+    expect(titles(one.store)).toEqual(['mine 1', 'mine 2', 'mine 3']);
+  });
+
+  test('one person’s untold clearing is not told to the account of whoever took the device over in another tab', async () => {
+    const server = site();
+    // Ben's own history, kept in his account from his other device
+    server.world.session = BEN;
+    const bens = device(server);
+    bens.sync.setAccount(BEN, true);
+    bens.sync.choose('on');
+    bens.store.save(chat('ben 1', T0 - 50_000));
+    bens.store.save(chat('ben 2', T0 - 40_000));
+    await bens.sync.sync();
+
+    // Ann's browser, two tabs
+    server.world.session = ANN;
+    const storage = createMemoryStorage();
+    const f = flakyNotes();
+    const one = device(server, { storage, notes: f.storage });
+    const two = device(server, { storage, notes: f.inner });
+    one.sync.setAccount(ANN, true);
+    one.sync.choose('on');
+    two.sync.setAccount(ANN, true);
+    one.store.save(chat('ann 1', T0 - 9000));
+    await one.sync.sync();
+
+    // Ann clears her list in tab one: no room for the note at that moment, and no network to tell it
+    server.world.now = T0 + 1000;
+    server.world.down = true;
+    f.state.failAll = true;
+    one.store.clear(CORE);
+    await one.sync.sync();
+    expect(one.sync.pending()).toBe(true);
+    server.world.down = false;
+
+    // Ann signs out and Ben signs in (every tab sees it); Ben takes the device over in tab two
+    server.world.session = BEN;
+    one.sync.setAccount(BEN, true);
+    two.sync.setAccount(BEN, true);
+    two.sync.adopt();
+    await two.sync.sync();
+    expect(titles(two.store)).toEqual(['ben 1', 'ben 2']);
+    f.state.failAll = false;
+
+    // tab one hears of the notes' change and exchanges
+    server.world.calls.length = 0;
+    one.sync.reload();
+    await one.sync.sync();
+    await two.sync.sync();
+    expect(server.world.calls.filter((x) => x.method === 'DELETE')).toEqual([]);
+    expect(keptTitles(server, BEN)).toEqual(['ben 1', 'ben 2']);
+    expect(titles(two.store)).toEqual(['ben 1', 'ben 2']);
+    // Ann's clearing is still hers to tell: it is told when she is signed in here again
+    expect(notesOf(two).owed?.[ANN]?.sweeps).toHaveLength(1);
+    expect(keptTitles(server, ANN)).toEqual(['ann 1']);
+    server.world.session = ANN;
+    one.sync.setAccount(ANN, true);
+    await one.sync.flush();
+    expect(keptTitles(server, ANN)).toEqual([]);
+    expect(keptTitles(server, BEN)).toEqual(['ben 1', 'ben 2']);
+  });
+
+  test('“keep these” (a backup put back) whose note did not fit is not dropped when another tab writes the notes', async () => {
+    const server = site();
+    const storage = createMemoryStorage();
+    const f = flakyNotes();
+    const one = device(server, { storage, notes: f.storage });
+    const two = device(server, { storage, notes: f.inner });
+    one.sync.setAccount(ANN, true);
+    one.sync.choose('on');
+    two.sync.setAccount(ANN, true);
+    const c = chat('in the backup', T0 - 9000);
+    const other = chat('other', T0 - 8000);
+    one.store.save(c);
+    one.store.save(other);
+    await one.sync.sync();
+    await two.sync.sync();
+    server.world.now = T0 + 1000;
+    one.store.remove(c.id);
+    await one.sync.sync();
+    expect(kept(server)).toEqual([other.id]);
+
+    // the backup is put back in tab one: the note of the asking does not fit, and there is no network just then
+    server.world.now = T0 + 60_000;
+    server.world.down = true;
+    one.store.save(c);
+    f.state.failAll = true;
+    one.sync.restored();
+    await one.sync.sync();
+    // meanwhile the other tab notes something of its own (a deletion made there)
+    two.store.remove(other.id);
+    f.state.failAll = false;
+    server.world.down = false;
+
+    one.sync.reload();
+    await one.sync.sync();
+    await two.sync.sync();
+    await one.sync.sync();
+    expect(titles(one.store)).toEqual(['in the backup']);
+    expect(keptTitles(server)).toEqual(['in the backup']);
   });
 
   test('an opt-out that could not be written is not undone by what another tab writes', async () => {

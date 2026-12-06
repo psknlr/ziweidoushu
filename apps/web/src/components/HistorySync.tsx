@@ -61,6 +61,14 @@ const T = {
     en: 'The account did not confirm the deletion, so it may or may not have happened. This device keeps its copy and has stopped syncing. Please try again to make sure.',
     zh: '账户没有确认删除,因此无法确定是否已删除。这台设备保留自己的那一份,并已停止同步。请再试一次以确认。',
   },
+  removeNoRoom: {
+    en: 'This browser’s storage is full, so this device could not note that it stops syncing. Nothing was deleted from your account. Delete a few conversations on this device to make room, then try again.',
+    zh: '这个浏览器的存储空间已满,无法记下「这台设备停止同步」,账户中的内容没有被删除。请先删除这台设备上的几段对话腾出空间,然后重试。',
+  },
+  unsaved: {
+    en: 'This browser’s storage is full, so your choice could not be saved: it holds only while this page stays open. Delete a few conversations on this device to make room.',
+    zh: '这个浏览器的存储空间已满,你的选择未能保存,只在本页面打开期间有效。请删除这台设备上的几段对话以腾出空间。',
+  },
   turnedOff: { en: 'Conversations stay on this device from now on. What your account already holds is still there.', zh: '此后对话只保存在这台设备上。账户中已有的内容仍然保留。' },
   held: { en: 'kept on this device only (too large for the account, or not accepted by it)', zh: '只保存在这台设备上(超出账户的单段大小限制,或未被账户接受)' },
 } satisfies Record<string, Text>;
@@ -107,6 +115,8 @@ async function removeFromAccount(lang: Lang): Promise<void> {
   if (outcome === 'deleted') toast(tr(lang, T.removed), { tone: 'success' });
   // asked, and no answer came back: the account may or may not be empty, and this device has stopped syncing
   else if (outcome === 'unknown') toast(tr(lang, T.removeUnknown), { tone: 'error' });
+  // not asked at all: there was no room to note that this device stops syncing
+  else if (outcome === 'no_room') toast(tr(lang, T.removeNoRoom), { tone: 'error' });
   // refused because this device's clock is wrong: say that, not that the account could not be reached
   else toast(tr(lang, historySync.getStatus().problem === 'clock' ? PROBLEMS.clock : T.removeFailed), { tone: 'error' });
 }
@@ -187,6 +197,11 @@ export function HistoryPanel() {
           />
         )}
       </div>
+      {s.unsaved && (
+        <p className="z-note bad" role="alert">
+          {t(T.unsaved)}
+        </p>
+      )}
       {s.needsChoice && (
         <div className="z-row">
           <button type="button" className="btn primary" onClick={() => chooseHistory('on')}>

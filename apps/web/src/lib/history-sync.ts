@@ -104,6 +104,11 @@ export interface SyncStatus {
   usage: SyncUsage | null;
   /** conversations kept on this device only: too large for the account, or refused by it */
   heldBack: number;
+  /**
+   * The person's choice could not be saved (the browser's storage is at its limit): it holds while this page is
+   * open, and is saved as soon as there is room.
+   */
+  unsaved: boolean;
   /** goes up each time the conversations on this device were changed underneath the page (an exchange, a backup put back) */
   rev: number;
 }
@@ -116,8 +121,11 @@ interface Remote {
   seq: number;
 }
 
-/** What "delete my history from my account" came to. `unknown`: it was asked and no answer came back. */
-export type RemovalOutcome = 'deleted' | 'not_deleted' | 'unknown';
+/**
+ * What "delete my history from my account" came to. `unknown`: it was asked and no answer came back. `no_room`:
+ * it was not asked, because this browser had no room to note that the device stops exchanging.
+ */
+export type RemovalOutcome = 'deleted' | 'not_deleted' | 'unknown' | 'no_room';
 
 export interface HistorySyncDeps {
   store: ChatStore;
@@ -172,6 +180,12 @@ class Stop extends Error {
 
 const emptyLedger = (l: Ledger | null | undefined): boolean => !l || (l.sweeps.length === 0 && Object.keys(l.deleted).length === 0);
 
+/** The choice some notes hold, and whose device they say this is. */
+const said = (kept: Kept): { choice?: SyncChoice; linked?: string } => ({
+  ...(kept.choice ? { choice: kept.choice } : {}),
+  ...(kept.linked ? { linked: kept.linked } : {}),
+});
+
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const TURN_TEXT = ['label', 'context', 'skill', 'mode', 'system', 'reasoning', 'notice'] as const;
 const TURN_FLAGS = ['error', 'pending', 'interrupted', 'stopped'] as const;
@@ -223,10 +237,10 @@ export class HistorySync {
   private kept: Kept;
   /** the notes could not be written (no room): what is in memory is ahead of what the browser's storage holds */
   private unsaved = false;
-  /** ...and what could not be written includes the person's choice, made in this tab */
-  private unsavedChoice = false;
   /** the notes as the browser's storage held them when this tab last read or wrote them */
   private seen: string | null = null;
+  /** ...and the choice they held then, and whose device it was */
+  private stored: { choice?: SyncChoice; linked?: string } = {};
   private user: string | null = null;
   private service = false;
   /** the site answered that it keeps no history (an older deployment, or one without the store) */
@@ -243,6 +257,9 @@ export class HistorySync {
   private exchanging = false;
   /** which exchange: a request left waiting by one that has ended is not made */
   private run = 0;
+  /** goes up whenever who is signed in changes; an exchange belongs to the one it began under */
+  private epoch = 0;
+  private began = 0;
   private refused = new Set<string>();
   /** when the last requests were made (pace) */
   private recent: number[] = [];
@@ -274,6 +291,9 @@ export class HistorySync {
   setAccount(user: string | null, service: boolean): void {
     if (user === this.user && service === this.service) return;
     if (user !== this.user) {
+      // an exchange that is running ends here, even if the same person is back before its next request: what
+      // it had read of the account is gone
+      this.epoch += 1;
       // what was read of one person's account says nothing of another's
       this.remote = new Map();
       this.cursor = null;
@@ -370,6 +390,8 @@ export class HistorySync {
   /** May an exchange run now? */
   ready(): boolean {
     this.refresh();
+    // (the page is told when a choice that could not be written has been, or the other way round)
+    if (this.status.unsaved !== this.unsavedChoice) this.emit();
     return !!this.user && this.service && !this.unsupported && !this.paused && this.kept.choice === 'on' && this.kept.linked === this.user;
   }
 
@@ -431,12 +453,22 @@ export class HistorySync {
     const before = this.kept;
     // this device stops exchanging first, in every tab: an exchange that read the deletions below would take them
     // for the person's wish on this device too, and remove its copies
-    this.paused = true;
-    this.update((kept) => {
+    // (and only if that can be noted: with no room for the note, the other tabs and the next visit would go on
+    // exchanging. Nothing is asked of the account then, and nothing changes here)
+    const noted = this.updateIfRoom((kept) => {
       const next: Kept = { ...kept, choice: 'off', linked: user };
       delete next.merge;
       return next;
     });
+    if (!noted) return 'no_room';
+    this.paused = true;
+    const asBefore = (): void =>
+      this.update((kept) => {
+        const next: Kept = { ...kept, ...(before.choice ? { choice: before.choice } : {}), ...(before.merge !== undefined ? { merge: before.merge } : {}) };
+        if (!before.choice) delete next.choice;
+        if (!before.linked) delete next.linked;
+        return next;
+      });
     this.emit();
     let asked = false;
     try {
@@ -450,12 +482,7 @@ export class HistorySync {
       this.paused = false;
       // refused (an answer that says so), or never asked: nothing was deleted
       if (!asked || (error instanceof Stop && error.status >= 400 && error.status < 500)) {
-        this.update((kept) => {
-          const next: Kept = { ...kept, ...(before.choice ? { choice: before.choice } : {}), ...(before.merge !== undefined ? { merge: before.merge } : {}) };
-          if (!before.choice) delete next.choice;
-          if (!before.linked) delete next.linked;
-          return next;
-        });
+        asBefore();
         if (error instanceof Stop && error.problem === 'clock') this.problem = 'clock';
         this.emit();
         return 'not_deleted';
@@ -477,9 +504,9 @@ export class HistorySync {
     return 'deleted';
   }
 
-  /** The time of the newest conversation the account holds (a listing, when this visit has not read one yet). */
+  /** The time of the newest conversation the account holds, as it is now (what changed since the last look is read). */
   private async latestKept(user: string): Promise<number> {
-    if (this.cursor === null) await this.readChanges(user);
+    await this.readChanges(user);
     return Math.max(0, ...[...this.remote.values()].filter((r) => !r.deleted).map((r) => r.updated));
   }
 
@@ -528,6 +555,7 @@ export class HistorySync {
     this.syncing = true;
     this.exchanging = true;
     this.run += 1;
+    this.began = this.epoch;
     // the asking this exchange answers: one made while it runs (a backup put back) is the next exchange's
     const asked = this.kept.merge?.asked;
     this.emit();
@@ -639,6 +667,8 @@ export class HistorySync {
   }
 
   private async readChanges(user: string): Promise<void> {
+    // an asking that is open now is marked by this listing; one made while it is on its way, by the next
+    const open = this.kept.merge && this.kept.merge.through === null ? this.kept.merge.asked : undefined;
     let since = this.cursor ?? 0;
     for (let page = 0; page < 50; page++) {
       const { data } = await this.call(user, 'GET', `/api/me/sync?since=${since}`);
@@ -657,8 +687,8 @@ export class HistorySync {
     this.cursor = since;
     // the first listing since the person asked for the device's conversations to be kept: what the account has
     // deleted up to here was deleted before they asked
-    if (this.kept.merge && this.kept.merge.through === null) {
-      this.update((kept) => (kept.merge && kept.merge.through === null ? { ...kept, merge: { ...kept.merge, through: since } } : kept));
+    if (open !== undefined) {
+      this.update((kept) => (kept.merge && kept.merge.asked === open && kept.merge.through === null ? { ...kept, merge: { ...kept.merge, through: since } } : kept));
     }
   }
 
@@ -791,8 +821,15 @@ export class HistorySync {
           }
         } else {
           // the account holds something newer (changed or deleted elsewhere a moment ago): look again
-          this.remote.set(conv.id, { scope: conv.chartHash, updated: Number(answer.updated ?? at), deleted: answer.deleted === true, seq });
-          if (Number(answer.updated ?? at) > at) this.again = true;
+          const held: Remote = { scope: conv.chartHash, updated: Number(answer.updated ?? at), deleted: answer.deleted === true, seq };
+          this.remote.set(conv.id, held);
+          if (held.updated > at) this.again = true;
+          // a deletion this visit had not heard of, and one the person's asking overrules: the conversation was
+          // not put back by this, so the asking is not answered yet. Offered again, as one to put back
+          if (!revive && this.overruled(held)) {
+            all = false;
+            this.again = true;
+          }
         }
       } else if (res.status === 413) {
         this.update((kept) => ({ ...kept, big: { ...kept.big, [conv.id]: at } }));
@@ -815,7 +852,7 @@ export class HistorySync {
    * next change the exchange would make to this device.
    */
   private still(user: string): void {
-    if (this.exchanging && (this.user !== user || !this.ready())) throw new Stop('stopped');
+    if (this.exchanging && (this.began !== this.epoch || this.user !== user || !this.ready())) throw new Stop('stopped');
   }
 
   /** A change to the store that is the account's, not the person's: no deletion is recorded for it. */
@@ -900,6 +937,11 @@ export class HistorySync {
     return this.deps.now ? this.deps.now() : Date.now();
   }
 
+  /** What could not be written includes the person's choice (or whose device this is), made in this tab. */
+  private get unsavedChoice(): boolean {
+    return this.unsaved && (this.kept.choice !== this.stored.choice || this.kept.linked !== this.stored.linked);
+  }
+
   /** The notes as the browser's storage has them: the text, and what it says (null when it says nothing usable). */
   private read(): { raw: string | null; notes: Kept | null } {
     let text: string | null = null;
@@ -944,36 +986,84 @@ export class HistorySync {
    * The notes as they are now. Every tab of the site shares them, so they are read again before each decision:
    * a choice made in another tab holds here at once.
    *
-   * When this tab could not write its last change (no room), what it remembers is ahead of the storage, and
-   * stands, until another tab writes. Then the two are put together: the choice is the other tab's, the later
-   * word, unless the change this tab could not write was itself the person's choice; and what this tab had still
-   * to tell (deletions) is added.
+   * When this tab could not write its last change (no room), what it remembers is ahead of the storage: it
+   * stands, and is written again at each look, until it fits or another tab writes. Then the two are put
+   * together: the choice is the other tab's, the later word, unless the change this tab could not write was
+   * itself the person's choice; what this tab had still to tell (deletions, an asking to keep what was put back)
+   * is added, to the notes of the person it concerns.
    */
   private refresh(): void {
     const { raw, notes } = this.read();
     if (!this.unsaved) {
       if (notes) this.kept = notes;
       this.seen = raw;
+      this.stored = said(this.kept);
       return;
     }
-    if (raw === this.seen || !notes) return;
+    if (raw === this.seen || !notes) {
+      // nobody else wrote: what this tab could not write is tried again (there may be room now)
+      this.write();
+      return;
+    }
     const mine = this.kept;
-    const told = (s: { scope: string | null; at: number }) => notes.sweeps.some((o) => o.scope === s.scope && o.at === s.at);
-    const whose = this.unsavedChoice ? mine : notes;
-    const next: Kept = { ...notes, deleted: { ...notes.deleted, ...mine.deleted }, sweeps: [...notes.sweeps, ...mine.sweeps.filter((s) => !told(s))], big: { ...notes.big, ...mine.big } };
-    for (const key of ['choice', 'linked', 'merge'] as const) delete next[key];
-    this.kept = { ...next, ...(whose.choice ? { choice: whose.choice } : {}), ...(whose.linked ? { linked: whose.linked } : {}), ...(whose.merge ? { merge: whose.merge } : {}) };
+    const chose = this.unsavedChoice;
+    const whose = chose ? mine : notes;
+    const other = chose ? notes : mine;
+    const join = (a: Ledger | undefined, b: Ledger): Ledger => ({
+      deleted: { ...(a?.deleted ?? {}), ...b.deleted },
+      sweeps: [...(a?.sweeps ?? []), ...b.sweeps.filter((s) => !(a?.sweeps ?? []).some((o) => o.scope === s.scope && o.at === s.at))],
+    });
+    // a deletion is told to the account of the person who made it: the two sets of notes are put together only
+    // when they are of the same person's device; otherwise the other's are kept for that person (owed)
+    const same = (mine.linked ?? null) === (notes.linked ?? null);
+    const owed: Record<string, Ledger> = { ...(notes.owed ?? {}) };
+    for (const [who, ledger] of Object.entries(mine.owed ?? {})) owed[who] = join(owed[who], ledger);
+    let ledger: Ledger = same ? join(notes, mine) : { deleted: whose.deleted, sweeps: whose.sweeps };
+    if (!same && other.linked && !emptyLedger(other)) owed[other.linked] = join(owed[other.linked], other);
+    if (whose.linked && owed[whose.linked]) {
+      ledger = join(ledger, owed[whose.linked]!);
+      delete owed[whose.linked];
+    }
+    // an asking this tab could not write is still an asking: the later of the two stands
+    const asking = same && other.merge && (!whose.merge || other.merge.asked > whose.merge.asked) ? other.merge : whose.merge;
+    const { choice: _choice, linked: _linked, merge: _merge, owed: _owed, ...rest } = notes;
+    this.kept = {
+      ...rest,
+      deleted: ledger.deleted,
+      sweeps: ledger.sweeps,
+      big: same ? { ...notes.big, ...mine.big } : whose.big,
+      ...(whose.choice ? { choice: whose.choice } : {}),
+      ...(whose.linked ? { linked: whose.linked } : {}),
+      ...(whose.choice === 'on' && asking ? { merge: asking } : {}),
+      ...(Object.keys(owed).length ? { owed } : {}),
+    };
     this.seen = raw;
+    this.stored = said(notes);
     this.write();
   }
 
   /** One change to the notes, made to what they say now (another tab may have changed them since) and written. */
   private update(change: (kept: Kept) => Kept): void {
     this.refresh();
-    const was = this.kept;
-    this.kept = change(was);
+    this.kept = change(this.kept);
     this.write();
-    if (this.unsaved && (this.kept.choice !== was.choice || this.kept.linked !== was.linked)) this.unsavedChoice = true;
+  }
+
+  /** A change that is made only if there is room to write it: was it made? */
+  private updateIfRoom(change: (kept: Kept) => Kept): boolean {
+    this.refresh();
+    const next = change(this.kept);
+    const text = JSON.stringify(next);
+    try {
+      this.deps.storage.setItem(SYNC_KEY, text);
+    } catch {
+      return false;
+    }
+    this.kept = next;
+    this.unsaved = false;
+    this.seen = text;
+    this.stored = said(next);
+    return true;
   }
 
   private write(): void {
@@ -981,8 +1071,8 @@ export class HistorySync {
     try {
       this.deps.storage.setItem(SYNC_KEY, text);
       this.unsaved = false;
-      this.unsavedChoice = false;
       this.seen = text;
+      this.stored = said(this.kept);
     } catch {
       // no room for the notes: this tab goes by what it remembers (see refresh), and the next visit by what the
       // account says
@@ -1003,6 +1093,7 @@ export class HistorySync {
       lastAt: this.lastAt,
       usage: this.usage,
       heldBack: Object.keys(this.kept.big).length + this.refused.size,
+      unsaved: this.unsavedChoice,
       rev: this.rev,
     };
   }

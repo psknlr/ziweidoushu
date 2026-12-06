@@ -188,7 +188,10 @@ sign-in when a question needs the model. ZiXi uses TaoChronos as a sign-in and m
   what is written there afterwards in that account (the page says so before it is done); a
   conversation deleted on a device while signed out, or while someone else is signed in there, is deleted on that
   device only, and comes back from the account at the next exchange; a device whose clock is more than a day
-  ahead cannot keep its history in the account until the clock is set right (the settings say so).
+  ahead cannot keep its history in the account until the clock is set right (the settings say so); when the
+  browser's storage is full, a choice that cannot be saved holds only while the page is open (the settings say
+  so, and it is saved as soon as there is room), and "Delete history from my account" does nothing until the
+  device can note that it stops syncing.
 - The nutrition profile, food log, memory, saved charts and settings are stored in the browser only: they are not
   part of the history kept in an account. They are sent to a model only as part of the conversation the person is
   having, and are not written to any TaoChronos research database by ZiXi. (What the relay itself retains about a call is TaoChronos's policy; at the time of writing it keeps usage
