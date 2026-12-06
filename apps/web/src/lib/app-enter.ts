@@ -6,7 +6,13 @@
  *   in a browser                 the app is shown
  *   the site, inside the app     what the package handed over is taken; then the app is shown
  *   the copy inside the package  the site is opened; the app is shown here only when a person asked for this
- *                                copy, or the site could not be reached
+ *                                copy, or the site could not be opened
+ *
+ * What the two native shells do with a page that fails decides several lines below (Capacitor 7, read from its
+ * source; none of it could be run on a device here):
+ *   Android  shows app-offline.html when the site does not answer and also when it answers with an error status
+ *   iOS      shows app-offline.html whenever a page load fails, a load that was only cut short by the next one
+ *            included; an error status is not a failure there, so the site's error page would simply be shown
  */
 import { Capacitor } from '@capacitor/core';
 import { HANDOFF, MOVED, STAY, appHome, appRemote, arrive, askedOf, depart, kindOf, notSent, shellOf, writeState, type AppKind, type Arrival } from './app-shell.js';
@@ -49,14 +55,17 @@ export function stayReason(): 'offline' | 'chosen' | null {
   }
 }
 
-/** From the copy inside the package: open the site (what was written here goes with it). */
+/**
+ * From the copy inside the package: open the site (what was written here goes with it). A person asked, so the
+ * site is opened without first asking whether it answers (`reachable`).
+ */
 export function goOnline(): void {
   try {
     sessionStorage.removeItem(STAY);
   } catch {
     /* no session storage: nothing held the page here */
   }
-  location.replace('/index.html');
+  location.replace('/index.html?go=1');
 }
 
 /** From the site inside the app: open the copy inside the package. */
@@ -87,16 +96,126 @@ const strip = (search = location.search): void => {
   }
 };
 
-/** In the installed app no link opens an address that carries a hand-over: only the package's own first lines do. */
-function guardLinks(): void {
+/**
+ * Links, in the installed app. No link opens an address that carries a hand-over, or a page of the package: only
+ * the first lines of the two sides send the page to each other. In the copy inside the package a link to the site
+ * goes the way "Go online" does, so that what was written here goes with it.
+ */
+function guardLinks(where: AppKind): void {
+  const home = `${appHome(appShell()?.platform ?? 'android')}/`;
+  let site = '';
+  try {
+    site = new URL(appRemote()).origin;
+  } catch {
+    /* no site to lead to */
+  }
   document.addEventListener(
     'click',
     (event) => {
       const target = event.target instanceof Element ? event.target.closest('a[href]') : null;
-      if (target instanceof HTMLAnchorElement && target.href.includes(HANDOFF)) event.preventDefault();
+      if (!(target instanceof HTMLAnchorElement)) return;
+      const to = target.href;
+      if (to.includes(HANDOFF) || (where === 'hosted' && to.startsWith(home))) {
+        event.preventDefault();
+      } else if (where === 'local' && site && (to === site || to.startsWith(`${site}/`))) {
+        event.preventDefault();
+        goOnline();
+      }
     },
     true,
   );
+}
+
+/** Whether to speak Chinese on the screens shown before the app is: the choice made in the app, else the device. */
+function chinese(): boolean {
+  try {
+    const stored = localStorage.getItem('ziwei.lang.v1');
+    if (stored === 'zh' || stored === 'en') return stored === 'zh';
+  } catch {
+    /* follow the device */
+  }
+  return (navigator.language || '').toLowerCase().startsWith('zh');
+}
+
+interface Choice {
+  label: string;
+  act: () => void;
+  /** shown only after this many milliseconds */
+  after?: number;
+}
+
+/** A screen before the app: the name, one line, and what a person can do. Styles are set from script (the site's policy allows no injected stylesheet). */
+function screen(text: string, choices: Choice[] = []): void {
+  const root = document.getElementById('root');
+  if (!root) return;
+  const box = document.createElement('div');
+  box.style.cssText =
+    'min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;' +
+    'background:#0d0e1e;color:#d9d7ee;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-align:center';
+  const name = document.createElement('div');
+  name.textContent = chinese() ? '紫析' : 'ZiXi';
+  name.style.cssText = 'font-size:26px;letter-spacing:.08em';
+  const line = document.createElement('div');
+  line.textContent = text;
+  line.setAttribute('role', 'status');
+  line.style.cssText = 'font-size:14px;opacity:.72;max-width:30em;line-height:1.6';
+  box.append(name, line);
+  for (const choice of choices) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = choice.label;
+    button.style.cssText =
+      'margin-top:6px;padding:10px 18px;border-radius:999px;border:1px solid rgba(217,215,238,.35);background:transparent;color:inherit;font-size:14px';
+    button.addEventListener('click', choice.act);
+    if (choice.after) {
+      button.style.display = 'none';
+      window.setTimeout(() => {
+        button.style.display = 'inline-block';
+      }, choice.after);
+    }
+    box.append(button);
+  }
+  root.replaceChildren(box);
+}
+
+const clearScreen = (): void => document.getElementById('root')?.replaceChildren();
+
+/**
+ * Once this page has finished loading, or after `cap` milliseconds. iOS reports a page left while it is still
+ * loading as a failed page, and the app answers a failed page with app-offline.html: leaving at once could end in
+ * the copy inside the package, saying that the site could not be opened, when nothing was wrong.
+ */
+function loaded(cap: number): Promise<void> {
+  if (document.readyState === 'complete') return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    window.addEventListener('load', () => resolve(), { once: true });
+    window.setTimeout(resolve, cap);
+  });
+}
+
+/**
+ * Whether the site answers, asked with one of its small images. Only iOS asks: it would show the site's error page
+ * as it comes, with no way from there to the copy inside the package. Android shows that copy by itself, and
+ * there the site also opens without a connection, which this question would get wrong.
+ */
+function reachable(site: string, cap = 8000): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const image = new Image();
+    const answer = (yes: boolean): void => {
+      window.clearTimeout(timer);
+      image.onload = image.onerror = null;
+      resolve(yes);
+    };
+    const timer = window.setTimeout(() => answer(false), cap);
+    image.onload = () => answer(true);
+    image.onerror = () => answer(false);
+    try {
+      image.referrerPolicy = 'no-referrer';
+      image.src = `${new URL('favicon.png', site).href}?probe=${Date.now()}`;
+    } catch {
+      answer(false);
+    }
+  });
 }
 
 async function atSite(): Promise<boolean> {
@@ -124,73 +243,86 @@ async function atSite(): Promise<boolean> {
   }
   const go = arrival.go;
   if (!go) return true;
-  // back to the package with the answer. A web view that will not go there shows the app here after a moment
+  // back to the package with the answer, once this page has loaded (`loaded`). A web view that will not go there
+  // shows the app here after a moment
+  if (document.readyState !== 'complete') screen(chinese() ? '正在带入这台设备上的内容…' : 'Bringing over what is kept on this device…');
+  await loaded(20000);
   return new Promise<boolean>((resolve) => {
-    window.setTimeout(() => resolve(true), 2500);
+    const show = (): void => {
+      clearScreen();
+      resolve(true);
+    };
+    window.setTimeout(show, 2500);
     try {
       location.replace(go);
     } catch {
-      resolve(true);
+      show();
     }
   });
 }
 
-/** While the site is being opened: the name, and after a moment a way to the copy inside the package. */
+/** While the site is being opened: after a moment, a way to the copy inside the package. */
 function waitingScreen(): void {
-  const root = document.getElementById('root');
-  if (!root) return;
-  let zh = (navigator.language || '').toLowerCase().startsWith('zh');
-  try {
-    const stored = localStorage.getItem('ziwei.lang.v1');
-    if (stored === 'zh' || stored === 'en') zh = stored === 'zh';
-  } catch {
-    /* follow the device */
-  }
-  const box = document.createElement('div');
-  box.style.cssText =
-    'min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;' +
-    'background:#0d0e1e;color:#d9d7ee;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-align:center';
-  const name = document.createElement('div');
-  name.textContent = zh ? '紫析' : 'ZiXi';
-  name.style.cssText = 'font-size:26px;letter-spacing:.08em';
-  const line = document.createElement('div');
-  line.textContent = zh ? '正在连接紫析在线服务…' : 'Connecting to ZiXi online…';
-  line.style.cssText = 'font-size:14px;opacity:.72';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.textContent = zh ? '改用本机副本(不登录)' : 'Use the on-device copy (no sign-in)';
-  button.style.cssText =
-    'display:none;margin-top:10px;padding:10px 18px;border-radius:999px;border:1px solid rgba(217,215,238,.35);background:transparent;color:inherit;font-size:14px';
-  button.addEventListener('click', () => location.replace('/index.html?stay=1'));
-  box.append(name, line, button);
-  root.replaceChildren(box);
-  window.setTimeout(() => {
-    button.style.display = 'inline-block';
-  }, 4000);
+  const zh = chinese();
+  screen(zh ? '正在连接紫析在线服务…' : 'Connecting to ZiXi online…', [
+    { label: zh ? '改用本机副本(不登录)' : 'Use the on-device copy (no sign-in)', act: () => location.replace('/index.html?stay=1'), after: 4000 },
+  ]);
 }
 
 async function atPackage(): Promise<boolean> {
-  let url = appRemote();
-  try {
-    const stay = new URLSearchParams(location.search).get('stay');
-    if (stay) {
-      // the site could not be reached (app-offline.html sends the page here), or the person asked for this copy:
-      // either way what was on its way did not arrive for certain, so that try does not count
+  const asked = new URLSearchParams(location.search);
+  const stay = asked.get('stay');
+  if (stay) {
+    // the site could not be opened (app-offline.html sends the page here), or the person asked for this copy:
+    // either way what was on its way did not arrive for certain, so that try does not count
+    try {
       sessionStorage.setItem(STAY, stay === 'offline' ? 'offline' : 'chosen');
       notSent(localStorage);
-      strip('');
-      return true;
+    } catch {
+      /* storage refused: this copy is shown all the same */
     }
+    strip('');
+    return true;
+  }
+  try {
     if (sessionStorage.getItem(STAY)) return true;
-    const going = await depart(localStorage, askedOf(location.search));
+  } catch {
+    /* nothing holds the page here */
+  }
+  waitingScreen();
+  const answer = askedOf(location.search);
+  // a start by itself, on iOS: is the site there? (not when a person asked to go online, and not in the middle of
+  // an exchange, where the site has just answered)
+  const byItself = !asked.get('go') && answer.ack === undefined && answer.next === undefined;
+  if (byItself && bridge().platform === 'ios' && !(await reachable(appRemote()))) {
+    try {
+      sessionStorage.setItem(STAY, 'offline');
+    } catch {
+      /* shown without the reason */
+    }
+    strip('');
+    clearScreen();
+    return true;
+  }
+  let url = appRemote();
+  try {
+    const going = await depart(localStorage, answer);
     writeState(localStorage, going.state);
     url = going.url;
   } catch {
     /* storage refused: the site is opened without anything from here */
   }
-  waitingScreen();
+  await loaded(3000);
   location.replace(url);
   return false;
+}
+
+/** The app's own files did not load (main.tsx): say so, and offer what can be done from here. */
+export function bootFailed(): void {
+  const zh = chinese();
+  const choices: Choice[] = [{ label: zh ? '重试' : 'Try again', act: () => location.reload() }];
+  if (appKind() === 'hosted') choices.push({ label: zh ? '改用本机副本(不登录)' : 'Use the on-device copy (no sign-in)', act: openLocalCopy });
+  screen(zh ? '紫析没有加载完成,可能是网络中断了。' : 'ZiXi did not finish loading. The connection may have dropped.', choices);
 }
 
 /**
@@ -205,6 +337,6 @@ export async function enter(): Promise<boolean> {
     return true;
   }
   const show = where === 'hosted' ? await atSite() : await atPackage();
-  if (show) guardLinks();
+  if (show) guardLinks(where);
   return show;
 }

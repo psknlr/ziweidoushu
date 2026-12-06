@@ -209,14 +209,18 @@ browser, and nothing on the server side changed for it. What an earlier version 
 (profiles, conversations, nutrition data, settings) is handed to the site when it is opened, in the part of the
 address after the `#`, which is never sent to a server; the site takes it only inside the app (the web view names
 itself in its User-Agent), only from the first page of a session or with the key the package showed on such a
-page, and only by adding: nothing on the site is removed, an entry is overwritten only by a later state of the
-same conversation, and what was deleted on the site does not come back. Model API keys are not handed over. When
-the site cannot be reached, the app shows the copy inside the package (as the app was: this device only, no
+page. Nothing on the site is removed by it. An entry there is replaced only while it still stands exactly as it
+was brought over and the package's copy has changed since, so what is written in the package's copy arrives and
+what was changed on the site is never overwritten (changed on both sides, the site keeps its own and the package
+keeps its own; they are not merged). What was deleted on the site does not come back. Model API keys are not
+handed over. When the site cannot be opened, the app shows the copy inside the package (as the app was: this device only, no
 account, the person's own model endpoint), says so under the header, and offers the way back online; what is
 written there goes to the site the next time it opens. Known limits: passkeys cannot be used inside the apps
 (password or email code; an account protected by a passkey needs a recovery code there); on iOS the web view has
-no service worker, so offline a person sees the package's copy, not the site's data; one entry larger than about
-1.3 MB stays in the package's copy; and the native shells' part of this (the error page, the navigation rule, the
+no service worker, so offline a person sees the package's copy, not the site's data; on Android a page answered
+with an error status (an outage, or Cloudflare blocking or challenging the page itself) also shows the package's
+copy, and on iOS, where such a page would simply be shown, the app first asks whether the site answers; one entry
+larger than about 1.3 MB stays in the package's copy; and the native shells' part of this (the error page, the navigation rule, the
 User-Agent) was checked against Capacitor's source and exercised in Chromium with two addresses, not on a device.
 The rules are in `apps/web/src/lib/app-shell.ts`, the steps in `docs/android.md`.
 

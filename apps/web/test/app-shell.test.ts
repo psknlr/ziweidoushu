@@ -66,7 +66,7 @@ const HOME = 'https://localhost';
 const KEY_A = 'a'.repeat(32);
 const KEY_B = 'b'.repeat(32);
 const list = (...records: object[]): string => JSON.stringify(records);
-const fresh = (): Imported => ({ keys: [], ids: {}, plain: [] });
+const fresh = (): Imported => ({ keys: [], seen: {} });
 
 /** The site as one web view session sees it: the page loaded with `url`, as the first page or a later one. */
 function site(storage: Store, session: Store = new Store()) {
@@ -100,13 +100,25 @@ describe('where a page runs', () => {
   it('a browser on the site is the web', () => {
     expect(kindOf({ userAgent: ua, origin: ORIGIN, native: false }, SITE)).toBe('web');
   });
-  it('the site inside the app is hosted, on Android (no bridge there) and on iOS (the bridge is there)', () => {
+  it('the site inside the app is hosted, whether or not the native bridge is reported there', () => {
     expect(kindOf({ userAgent: `${ua} ZiXiApp/0.8.0.31 android`, origin: ORIGIN, native: false }, SITE)).toBe('hosted');
     expect(kindOf({ userAgent: 'Mozilla/5.0 (iPhone) Mobile/15E148  ZiXiApp/0.8.0 ios', origin: ORIGIN, native: true }, SITE)).toBe('hosted');
   });
   it('the package is local, and stays so whatever its User-Agent says', () => {
     expect(kindOf({ userAgent: `${ua} ZiXiApp/0.8.0 android`, origin: 'https://localhost', native: true }, SITE)).toBe('local');
     expect(kindOf({ userAgent: ua, origin: 'capacitor://localhost', native: true }, SITE)).toBe('local');
+  });
+  it('a copy published on the web is the web, whatever the web view around it offers', () => {
+    // somebody else's app shows a published copy in a web view that has a bridge: it is not our package
+    expect(kindOf({ userAgent: ua, origin: 'https://someone.github.io', native: true }, SITE)).toBe('web');
+    expect(kindOf({ userAgent: `${ua} ZiXiApp/0.8.0 android`, origin: 'https://copy.example', native: true }, SITE)).toBe('web');
+    expect(kindOf({ userAgent: ua, origin: 'http://192.168.1.20:5173', native: true }, SITE)).toBe('web');
+    expect(kindOf({ userAgent: ua, origin: 'https://localhost.evil.example', native: true }, SITE)).toBe('web');
+    // the packages' own addresses, and a test's
+    for (const origin of ['https://localhost', 'http://localhost', 'http://localhost:8791', 'capacitor://localhost']) {
+      expect(kindOf({ userAgent: ua, origin, native: true }, SITE), origin).toBe('local');
+      expect(kindOf({ userAgent: ua, origin, native: false }, SITE), origin).toBe('web');
+    }
   });
   it('another site is the web even if it claims the mark', () => {
     expect(kindOf({ userAgent: `${ua} ZiXiApp/1 android`, origin: 'https://elsewhere.example', native: false }, SITE)).toBe('web');
@@ -170,6 +182,27 @@ describe('what is handed over', () => {
     expect(pack([{ k: 'ziwei.big', v: 'x'.repeat(900) }, { k: 'ziwei.s', v: 's' }], 700, 1500).pieces.map((p) => p.length)).toEqual([1, 1]);
     expect(MOST_BYTES * (4 / 3)).toBeLessThan(2_000_000);
   });
+  it('measures an entry as it travels, so that the worst text still fits an address without packing', async () => {
+    vi.stubGlobal('CompressionStream', undefined);
+    // texts that double when written out: quotes, line breaks, backslashes (code, JSON, LaTeX)
+    const worst = (n: number) => JSON.stringify({ id: 'c1', turns: [{ content: '"\n\\'.repeat(n) }] });
+    for (const stored of [1_300_000, 1_000_000, 700_000, 640_000, 400_000]) {
+      const item: HandoffItem = { k: 'ziwei.chats.v1', v: worst(Math.floor(stored / 6)), e: 1 };
+      const { pieces, left } = pack([item]);
+      if (!pieces.length) {
+        expect(left).toBe(1);
+        continue;
+      }
+      const text = await encodePiece({ v: 1, k: KEY_A, d: '0123456789abcdef', i: 0, n: 1, items: pieces[0]! });
+      expect(`${SITE}#${HANDOFF}${text}`.length, String(stored)).toBeLessThan(2_000_000);
+      expect((await decodePiece(text))?.items).toEqual([item]);
+    }
+    // the largest that travels does travel: plain prose of about 1.2 MB, Chinese too
+    expect(pack([{ k: 'ziwei.chats.v1', v: JSON.stringify({ id: 'c1', text: 'a'.repeat(1_200_000) }), e: 1 }]).pieces).toHaveLength(1);
+    expect(pack([{ k: 'ziwei.chats.v1', v: JSON.stringify({ id: 'c1', text: '命'.repeat(400_000) }), e: 1 }]).pieces).toHaveLength(1);
+    // and the worst text of that size as stored does not: it stays with the copy inside the package
+    expect(pack([{ k: 'ziwei.chats.v1', v: worst(Math.floor(1_300_000 / 6)), e: 1 }])).toEqual({ pieces: [], left: 1 });
+  });
 });
 
 describe('a piece as text', () => {
@@ -207,7 +240,8 @@ describe('a piece as text', () => {
 
 describe('taking a piece on the site', () => {
   const record = (k: string, r: object): HandoffItem => ({ k, v: JSON.stringify(r), e: 1 });
-  it('adds what is not there and overwrites nothing', () => {
+  const read = (store: Store, k: string) => JSON.parse(store.getItem(k)!) as Record<string, unknown>[];
+  it('adds what is not there and overwrites nothing of the site’s own', () => {
     const here = new Store({ 'ziwei.profiles.v1': list({ id: 'p1', name: 'mine' }), 'ziwei.lang.v1': 'en' });
     const imported = fresh();
     const taken = mergeItems(
@@ -216,14 +250,21 @@ describe('taking a piece on the site', () => {
       imported,
     );
     expect(taken).toBe(3);
-    expect(JSON.parse(here.getItem('ziwei.profiles.v1')!)).toEqual([{ id: 'p1', name: 'mine' }, { id: 'p2', name: 'new' }]);
+    expect(read(here, 'ziwei.profiles.v1')).toEqual([{ id: 'p1', name: 'mine' }, { id: 'p2', name: 'new' }]);
     expect(here.getItem('ziwei.lang.v1')).toBe('en');
     expect(here.getItem('ziwei.preset.v1')).toBe('"x"');
-    expect(JSON.parse(here.getItem('ziwei.chats.v1')!)).toEqual([{ id: 'c1' }]);
-    expect(imported.ids['ziwei.profiles.v1']).toEqual(['p1', 'p2']);
-    expect(imported.plain).toEqual(['ziwei.lang.v1', 'ziwei.preset.v1']);
+    expect(read(here, 'ziwei.chats.v1')).toEqual([{ id: 'c1' }]);
+    // what the site had as its own is noted as its own; what was taken, as it stood
+    expect(imported.seen['ziwei.profiles.v1\np1']).toBe('own');
+    expect(imported.seen['ziwei.lang.v1']).toBe('own');
+    expect(imported.seen['ziwei.profiles.v1\np2']).toMatch(/^m[0-9a-f]{16}$/);
+    expect(imported.seen['ziwei.preset.v1']).toMatch(/^m[0-9a-f]{16}$/);
+    // offered again, nothing changes
+    const before = here.all();
+    expect(mergeItems(here, [record('ziwei.profiles.v1', { id: 'p1', name: 'theirs again' }), { k: 'ziwei.lang.v1', v: 'zh' }, { k: 'ziwei.preset.v1', v: '"x"' }], imported)).toBe(0);
+    expect(here.all()).toEqual(before);
   });
-  it('a conversation continued in the package replaces its older self, and never a newer one', () => {
+  it('the site’s own conversation is never replaced, whichever is later', () => {
     const here = new Store({
       'ziwei.chats.v1': list({ id: 'c1', updatedAt: '2026-12-01T10:00:00.000Z', turns: 1 }, { id: 'c2', updatedAt: '2026-12-05T10:00:00.000Z', turns: 9 }, { id: 'c3', turns: 1 }),
     });
@@ -236,20 +277,99 @@ describe('taking a piece on the site', () => {
       ],
       fresh(),
     );
-    expect(taken).toBe(1);
-    expect(JSON.parse(here.getItem('ziwei.chats.v1')!).map((c: { turns: number }) => c.turns)).toEqual([4, 9, 1]);
+    expect(taken).toBe(0);
+    expect(read(here, 'ziwei.chats.v1').map((c) => c.turns)).toEqual([1, 9, 1]);
   });
-  it('what was deleted on the site stays deleted', () => {
+  it('what was written in the package’s copy after a hand-over is brought over the next time', () => {
     const here = new Store();
     const imported = fresh();
-    const items = [record('ziwei.chats.v1', { id: 'c1' }), record('ziwei.chats.v1', { id: 'c2' }), { k: 'ziwei.memory.v1', v: '{"a":1}' }];
+    const first = [
+      record('ziwei.chats.v1', { id: 'c1', updatedAt: '2026-12-01T10:00:00.000Z', turns: 1 }),
+      record('ziwei.tasks.v1', { id: 't1', title: 'Walk', lastDoneOn: null }),
+      { k: 'ziwei.memory.v1', v: '{"items":[]}' },
+      { k: 'ziwei.nourish.plans.v1', v: '{"2026-12-01":"a"}' },
+      { k: 'ziwei.tarot.readings.v1', v: '[{"spread":"three","seed":1}]' },
+    ];
+    expect(mergeItems(here, first, imported)).toBe(5);
+    // the person then works in the package's copy: continues the conversation, ticks the task, adds a memory, a plan, a spread
+    const second = [
+      record('ziwei.chats.v1', { id: 'c1', updatedAt: '2026-12-04T10:00:00.000Z', turns: 3 }),
+      record('ziwei.chats.v1', { id: 'c2', updatedAt: '2026-12-04T11:00:00.000Z', turns: 2 }),
+      record('ziwei.tasks.v1', { id: 't1', title: 'Walk', lastDoneOn: '2026-12-04' }),
+      { k: 'ziwei.memory.v1', v: '{"items":[{"text":"likes tea"}]}' },
+      { k: 'ziwei.nourish.plans.v1', v: '{"2026-12-01":"a","2026-12-04":"b"}' },
+      { k: 'ziwei.tarot.readings.v1', v: '[{"spread":"three","seed":1},{"spread":"celtic","seed":2}]' },
+    ];
+    expect(mergeItems(here, second, imported)).toBe(6);
+    expect(read(here, 'ziwei.chats.v1').map((c) => [c.id, c.turns])).toEqual([['c1', 3], ['c2', 2]]);
+    expect(read(here, 'ziwei.tasks.v1')[0]!.lastDoneOn).toBe('2026-12-04');
+    expect(here.getItem('ziwei.memory.v1')).toBe('{"items":[{"text":"likes tea"}]}');
+    expect(here.getItem('ziwei.nourish.plans.v1')).toBe('{"2026-12-01":"a","2026-12-04":"b"}');
+    expect(here.getItem('ziwei.tarot.readings.v1')).toContain('celtic');
+    // and once more, after more work there
+    const third = [record('ziwei.chats.v1', { id: 'c1', updatedAt: '2026-12-06T10:00:00.000Z', turns: 5 }), { k: 'ziwei.memory.v1', v: '{"items":[]}' }];
+    expect(mergeItems(here, third, imported)).toBe(2);
+    expect(read(here, 'ziwei.chats.v1')[0]!.turns).toBe(5);
+    expect(here.getItem('ziwei.memory.v1')).toBe('{"items":[]}');
+    // the same again changes nothing
+    expect(mergeItems(here, third, imported)).toBe(0);
+  });
+  it('what was changed on the site since it was taken stays as the site has it', () => {
+    const here = new Store();
+    const imported = fresh();
+    expect(
+      mergeItems(
+        here,
+        [
+          record('ziwei.chats.v1', { id: 'c1', updatedAt: '2026-12-01T10:00:00.000Z', turns: ['q1', 'a1'] }),
+          record('ziwei.tasks.v1', { id: 't1', lastDoneOn: null }),
+          { k: 'ziwei.memory.v1', v: '{"items":[]}' },
+        ],
+        imported,
+      ),
+    ).toBe(3);
+    // online: the conversation is continued, the task ticked, a memory kept
+    here.setItem('ziwei.chats.v1', list({ id: 'c1', updatedAt: '2026-12-02T10:00:00.000Z', turns: ['q1', 'a1', 'q2', 'a2'] }));
+    here.setItem('ziwei.tasks.v1', list({ id: 't1', lastDoneOn: '2026-12-02' }));
+    here.setItem('ziwei.memory.v1', '{"items":[{"text":"online"}]}');
+    const before = here.all();
+    // in the package's copy the same three were changed too, later still
+    const taken = mergeItems(
+      here,
+      [
+        record('ziwei.chats.v1', { id: 'c1', updatedAt: '2026-12-03T10:00:00.000Z', turns: ['q1', 'a1', 'q3', 'a3'] }),
+        record('ziwei.tasks.v1', { id: 't1', lastDoneOn: '2026-12-03' }),
+        { k: 'ziwei.memory.v1', v: '{"items":[{"text":"offline"}]}' },
+      ],
+      imported,
+    );
+    expect(taken).toBe(0);
+    expect(here.all()).toEqual(before);
+    expect(read(here, 'ziwei.chats.v1')[0]!.turns).toEqual(['q1', 'a1', 'q2', 'a2']);
+  });
+  it('an earlier state never takes the place of a later one', () => {
+    const here = new Store();
+    const imported = fresh();
+    expect(mergeItems(here, [record('ziwei.chats.v1', { id: 'c1', updatedAt: '2026-12-05T10:00:00.000Z', turns: 5 })], imported)).toBe(1);
+    // the package's copy was put back to an older backup
+    expect(mergeItems(here, [record('ziwei.chats.v1', { id: 'c1', updatedAt: '2026-12-02T10:00:00.000Z', turns: 2 })], imported)).toBe(0);
+    expect(read(here, 'ziwei.chats.v1')[0]!.turns).toBe(5);
+  });
+  it('what was deleted on the site stays deleted', () => {
+    const here = new Store({ 'ziwei.preset.v1': '"site"' });
+    const imported = fresh();
+    const items = [record('ziwei.chats.v1', { id: 'c1' }), record('ziwei.chats.v1', { id: 'c2' }), { k: 'ziwei.memory.v1', v: '{"a":1}' }, { k: 'ziwei.preset.v1', v: '"package"' }];
     expect(mergeItems(here, items, imported)).toBe(3);
-    // the person deletes a conversation and clears the memory on the site
+    // the person deletes a conversation, clears the memory and removes the site's own preset
     here.setItem('ziwei.chats.v1', list({ id: 'c2' }));
     here.removeItem('ziwei.memory.v1');
-    expect(mergeItems(here, [...items, record('ziwei.chats.v1', { id: 'c3' })], imported)).toBe(1);
-    expect(JSON.parse(here.getItem('ziwei.chats.v1')!)).toEqual([{ id: 'c2' }, { id: 'c3' }]);
+    here.removeItem('ziwei.preset.v1');
+    // the package offers them again, changed, and something new
+    const again = [record('ziwei.chats.v1', { id: 'c1', more: 1 }), record('ziwei.chats.v1', { id: 'c2' }), { k: 'ziwei.memory.v1', v: '{"a":2}' }, { k: 'ziwei.preset.v1', v: '"package 2"' }, record('ziwei.chats.v1', { id: 'c3' })];
+    expect(mergeItems(here, again, imported)).toBe(1);
+    expect(read(here, 'ziwei.chats.v1')).toEqual([{ id: 'c2' }, { id: 'c3' }]);
     expect(here.getItem('ziwei.memory.v1')).toBeNull();
+    expect(here.getItem('ziwei.preset.v1')).toBeNull();
   });
   it('leaves alone what is not a list here, and skips what is not a record', () => {
     const here = new Store({ 'ziwei.tasks.v1': '{"not":"a list"}', 'ziwei.groups.v1': 'not json' });
@@ -262,12 +382,19 @@ describe('taking a piece on the site', () => {
     expect(mergeItems(here, [{ k: 'zixi.history-sync.v1', v: '{}' }, { k: 'ziwei.direct-providers.v1', v: '[]' }, { k: 'ziwei.channel.v1', v: '"x"' }], fresh())).toBe(0);
     expect(here.length).toBe(0);
   });
-  it('says so when there is no room', () => {
+  it('says so when there is no room, and does not note what did not fit', () => {
     const here = new Store({}, 60);
     const imported = fresh();
     expect(mergeItems(here, [{ k: 'ziwei.lang.v1', v: 'zh' }, record('ziwei.chats.v1', { id: 'c1', text: 'x'.repeat(200) })], imported)).toBe(-1);
     expect(here.getItem('ziwei.lang.v1')).toBe('zh');
-    expect(imported.ids['ziwei.chats.v1']).toBeUndefined();
+    expect(Object.keys(imported.seen)).toEqual(['ziwei.lang.v1']);
+    // with room it is taken the next time: it was never noted as taken
+    const roomy = new Store(here.all());
+    expect(mergeItems(roomy, [{ k: 'ziwei.lang.v1', v: 'zh' }, record('ziwei.chats.v1', { id: 'c1', text: 'x'.repeat(200) })], imported)).toBe(1);
+  });
+  it('what an unreadable note of earlier takes says is nothing', () => {
+    expect(readImported(new Store({ 'zixi.app.imported.v1': 'not json' }))).toEqual({ keys: [], seen: {} });
+    expect(readImported(new Store({ 'zixi.app.imported.v1': '{"keys":["k",5],"seen":{"a":"m1","b":7},"ids":{"x":["1"]}}' }))).toEqual({ keys: ['k'], seen: { a: 'm1' } });
   });
 });
 

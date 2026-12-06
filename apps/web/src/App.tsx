@@ -87,8 +87,8 @@ const S = {
   castChart: { en: 'Enter birth details', zh: '去排盘' },
   // the installed app (lib/app-enter.ts)
   copyOffline: {
-    en: 'On-device copy: ZiXi online could not be reached. Only what is stored on this device is here, without your account.',
-    zh: '本机副本:暂时连不上紫析在线服务。这里只有存在这台设备上的内容,没有登录账号',
+    en: 'On-device copy: ZiXi online could not be opened just now. Only what is stored on this device is here, without your account.',
+    zh: '本机副本:紫析在线版暂时打不开。这里只有存在这台设备上的内容,没有登录账号',
   },
   copyChosen: {
     en: 'On-device copy: only what is stored on this device is here, without your account.',
@@ -593,8 +593,8 @@ export function App() {
             <small>
               {domain === 'chart'
                 ? lang === 'zh'
-                  ? '基于当前命盘的解读;属文化参考,与健康、营养无关'
-                  : 'Readings of the loaded chart: cultural reflection, kept apart from health and nutrition'
+                  ? `${chart ? '基于当前命盘的解读' : '命盘解读'};属文化参考,与健康、营养无关`
+                  : `${chart ? 'Readings of the loaded chart' : 'Chart readings'}: cultural reflection, kept apart from health and nutrition`
                 : lang === 'zh'
                   ? '饮食、生活与规划;命盘解读请切到右侧'
                   : 'Food, life and planning; switch to Chart reading for the chart'}

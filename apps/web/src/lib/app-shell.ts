@@ -16,11 +16,17 @@
  * The site takes a piece only inside the app (the app's web view names itself in its User-Agent), and only
  *   - as the first page of a session, which is always the one the package opened, or
  *   - with the key the package made for itself and showed on such a first page.
- * A link somebody was sent, or one in a model's answer, can do nothing with it. Taking never removes anything
- * and never overwrites an entry: a profile, a conversation or another record with an id is added when the site
- * has none with that id (and has not had it before: what was deleted on the site stays deleted), a conversation
- * that was continued in the package's copy replaces its older self, and any other entry is written only where
- * there is none.
+ * A link somebody was sent, or one in a model's answer, can do nothing with it.
+ *
+ * Taking never removes anything, and never touches what was written or changed on the site:
+ *   - an entry the site does not have is added (a profile, a conversation or another record with an id by that
+ *     id; anything else by its name), unless the site took it before and it was removed there since: what was
+ *     deleted on the site stays deleted;
+ *   - an entry the site took from the package before, and which still stands on the site exactly as it was
+ *     taken, is brought up to date when the package's copy has changed since (a conversation continued in the
+ *     package's copy, a plan or a setting changed there);
+ *   - everything else stays as the site has it. An entry changed on both sides is kept as the site has it, and
+ *     the package's version stays with the copy inside the package.
  *
  * This module touches no storage when it is loaded: it runs before anything else of the app does.
  */
@@ -46,10 +52,11 @@ const OWN = 'ziwei.';
  * copy inside the package, where they still work.
  */
 const KEPT_BACK = new Set(['ziwei.direct-providers.v1', 'ziwei.channel.v1']);
-/** a piece of the hand-over is at most this many bytes before it is packed for the address */
+/** a piece of the hand-over is at most this many bytes, written out, before it is packed for the address */
 export const PIECE_BYTES = 400_000;
-/** one entry larger than a piece travels alone, up to this (an address may be about two million characters); a
- *  larger one stays with the copy inside the package */
+/** one entry larger than a piece travels alone, up to this: unpacked it then makes an address of about 1.75
+ *  million characters, and an address may have about two million. A larger one stays with the copy inside the
+ *  package */
 export const MOST_BYTES = 1_300_000;
 /** how often the same data is sent start after start without any answer; after that, once in this long */
 export const TRIES = 2;
@@ -58,7 +65,11 @@ export const RETRY_MS = 24 * 60 * 60 * 1000;
 type Env = Record<string, string | undefined> | undefined;
 const env = (): Env => (import.meta as unknown as { env?: Env }).env;
 
-/** The site the app opens. (A build for a test names its own.) */
+/**
+ * The site the app opens, and (below) the package's own address. A build for a test names its own with
+ * VITE_APP_REMOTE and VITE_APP_LOCAL; the test site's host must then also be listed in capacitor.config.ts
+ * (server.allowNavigation), or the web view hands the site to the system browser.
+ */
 export const appRemote = (): string => env()?.VITE_APP_REMOTE || 'https://zixi.impf.ai/';
 
 /** The package's own address in each app's web view: where the site sends the package its answers. */
@@ -87,7 +98,10 @@ export function kindOf(where: Where, remote: string = appRemote()): AppKind {
     /* no site: never hosted */
   }
   if (where.origin === site) return where.userAgent.includes(APP_MARK) ? 'hosted' : 'web';
-  return where.native ? 'local' : 'web';
+  // a copy of the app published somewhere on the web is a web page whatever the web view around it offers: only
+  // a page of a package (https://localhost, capacitor://localhost) is the copy inside one
+  const published = /^https?:\/\/(?!localhost(?:[:/]|$))/i.test(where.origin);
+  return where.native && !published ? 'local' : 'web';
 }
 
 /** The package's version and platform, as the app's web view states them. */
@@ -177,14 +191,19 @@ export function collect(storage: KeyValueStorage): { digest: string; items: Hand
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length;
 
-/** The items in pieces of at most `piece` bytes. An item too large to travel at all is left out and counted. */
+/**
+ * The items in pieces of at most `piece` bytes. An item too large to travel at all is left out and counted. An
+ * item is measured as it travels: written out inside the piece, where every quote, line break and backslash of
+ * its text takes two characters. (Measured as it is stored, a long text full of them outgrew an address where the
+ * web view cannot pack it smaller.)
+ */
 export function pack(items: readonly HandoffItem[], piece = PIECE_BYTES, most = MOST_BYTES): { pieces: HandoffItem[][]; left: number } {
   const pieces: HandoffItem[][] = [];
   let current: HandoffItem[] = [];
   let size = 0;
   let left = 0;
   for (const item of items) {
-    const n = bytes(item.k) + bytes(item.v) + 24;
+    const n = bytes(JSON.stringify(item)) + 1;
     if (n > most) {
       left += 1;
       continue;
@@ -275,23 +294,28 @@ export async function decodePiece(text: string): Promise<HandoffPiece | null> {
 
 // ------------------------------------------------------------------ the site's side: taking a piece
 
-/** What the site was shown and took: the packages' keys, and the ids and entries that came from them. */
+/**
+ * What the site was shown and took: the packages' keys, and for every entry a package offered how it stood when
+ * it was taken (`seen`: by the entry's name, or `name\nid` for a record). An entry the site already had as its own
+ * when it was offered is noted as OWN_HERE: it is never replaced, and never brought back once removed.
+ */
 export interface Imported {
   keys: string[];
-  ids: Record<string, string[]>;
-  plain: string[];
+  seen: Record<string, string>;
 }
+
+const OWN_HERE = 'own';
 
 export function readImported(storage: Pick<KeyValueStorage, 'getItem'>): Imported {
   const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
   try {
     const raw = JSON.parse(storage.getItem(IMPORTED) ?? '{}') as unknown;
-    if (!isObject(raw)) return { keys: [], ids: {}, plain: [] };
-    const ids: Record<string, string[]> = {};
-    if (isObject(raw.ids)) for (const [k, v] of Object.entries(raw.ids)) ids[k] = strings(v);
-    return { keys: strings(raw.keys), ids, plain: strings(raw.plain) };
+    if (!isObject(raw)) return { keys: [], seen: {} };
+    const seen: Record<string, string> = {};
+    if (isObject(raw.seen)) for (const [k, v] of Object.entries(raw.seen)) if (typeof v === 'string') seen[k] = v;
+    return { keys: strings(raw.keys), seen };
   } catch {
-    return { keys: [], ids: {}, plain: [] };
+    return { keys: [], seen: {} };
   }
 }
 
@@ -304,10 +328,17 @@ function writeImported(storage: Pick<KeyValueStorage, 'setItem'>, imported: Impo
   }
 }
 
-/** when a record was last changed, by its own word (conversations and the nutrition profile say), or NaN */
+/** when a record was last changed, by its own word (a conversation says), or NaN */
 function changed(record: Record<string, unknown>): number {
   const at = record.updatedAt;
   return typeof at === 'number' ? at : typeof at === 'string' ? Date.parse(at) : NaN;
+}
+
+/** How an entry stands: the time it says it was last changed, or else a mark of its text. */
+const standOfText = (text: string): string => `m${mark([text])}`;
+function standOf(record: Record_): string {
+  const at = changed(record);
+  return Number.isFinite(at) ? `t${at}` : standOfText(JSON.stringify(record));
 }
 
 /**
@@ -334,12 +365,20 @@ export function mergeItems(storage: KeyValueStorage, items: readonly HandoffItem
         lists.set(item.k, list);
         continue;
       }
-      if (imported.plain.includes(item.k)) continue;
-      if (storage.getItem(item.k) === null) {
-        storage.setItem(item.k, item.v);
-        taken += 1;
+      const here = storage.getItem(item.k);
+      const was = imported.seen[item.k];
+      const stand = standOfText(item.v);
+      if (here === null) {
+        // taken before and removed here since: it stays removed
+        if (was !== undefined) continue;
+      } else {
+        if (was === undefined) imported.seen[item.k] = OWN_HERE;
+        // the site's own, or changed here since it was taken, or the package's copy is as it was: it stays
+        if (was === undefined || was !== standOfText(here) || was === stand) continue;
       }
-      imported.plain.push(item.k);
+      storage.setItem(item.k, item.v);
+      imported.seen[item.k] = stand;
+      taken += 1;
     }
     for (const [k, incoming] of lists) {
       const now = storage.getItem(k);
@@ -358,27 +397,33 @@ export function mergeItems(storage: KeyValueStorage, items: readonly HandoffItem
       held.forEach((x, index) => {
         if (hasId(x)) at.set(x.id, index);
       });
-      const seen = new Set(imported.ids[k] ?? []);
       const next = [...held];
+      const noted: [string, string][] = [];
       let touched = 0;
       for (const record of incoming) {
+        const name = `${k}\n${record.id}`;
+        const was = imported.seen[name];
+        const stand = standOf(record);
         const index = at.get(record.id);
-        if (index !== undefined) {
-          // here already: only a later state of the same record takes its place
-          const mine = next[index];
-          if (hasId(mine) && changed(record) > changed(mine)) {
-            next[index] = record;
-            touched += 1;
-          }
-        } else if (!seen.has(record.id)) {
+        if (index === undefined) {
+          // taken before and removed here since: it stays removed
+          if (was !== undefined) continue;
           at.set(record.id, next.length);
           next.push(record);
-          touched += 1;
+        } else {
+          const mine = next[index];
+          if (was === undefined) noted.push([name, OWN_HERE]);
+          // the site's own, or changed here since it was taken, or the package's copy is as it was: it stays
+          if (!hasId(mine) || was === undefined || was !== standOf(mine) || was === stand) continue;
+          // and an earlier state never takes the place of a later one
+          if (was.startsWith('t') && stand.startsWith('t') && !(changed(record) > changed(mine))) continue;
+          next[index] = record;
         }
+        noted.push([name, stand]);
+        touched += 1;
       }
       if (touched) storage.setItem(k, JSON.stringify(next));
-      for (const record of incoming) seen.add(record.id);
-      imported.ids[k] = [...seen];
+      for (const [name, stand] of noted) imported.seen[name] = stand;
       taken += touched;
     }
   } catch {
