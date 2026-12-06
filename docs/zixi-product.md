@@ -154,6 +154,13 @@ sign-in when a question needs the model. ZiXi uses TaoChronos as a sign-in and m
   account console. The session lives in host-only cookies.
 - A model call is the plain chat request: a short-lived pass, a turn id, the model name and the messages. ZiXi does
   not call TaoChronos's logging, feedback or activity endpoints.
+- Tao-R1 thinks before it answers, and its thinking counts against the limit on one reply (32,768 tokens at the
+  relay, at the time of writing). ZiXi asks for the whole of that limit. If a reply is all thinking and no answer,
+  ZiXi asks once more with the least thinking the model does, and says so while it waits; if an answer is cut off at
+  the limit, ZiXi asks the model to write on from where it stopped, up to twice; an answer still cut off after that
+  is kept and marked **Unfinished**, with **Continue** offered. Every request of one question carries the same turn
+  id, so it is counted as one question. A reply that still has no answer ends as an error that says why, with the
+  thinking kept and **Retry** offered; it is never shown as a finished answer.
 - The nutrition profile, food log, memory and chart data are stored in the browser. They are sent to a model only
   as part of the conversation the person is having, and are not written to any TaoChronos research database by
   ZiXi. (What the relay itself retains about a call is TaoChronos's policy; at the time of writing it keeps usage

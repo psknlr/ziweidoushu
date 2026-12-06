@@ -2,7 +2,7 @@
  * 思考/正文分流:reasoning_content 字段、<think> 标签(含跨增量切分)。
  */
 import { describe, expect, test } from 'vitest';
-import { deltasFromJson, ThinkTagSplitter } from '../src/reasoning.js';
+import { deltasFromJson, StreamReader, ThinkTagSplitter } from '../src/reasoning.js';
 
 const j = (delta: Record<string, unknown>) => JSON.stringify({ choices: [{ delta }] });
 
@@ -52,5 +52,33 @@ describe('deltasFromJson', () => {
   test('同一增量同时含思考与正文,顺序为思考在前', () => {
     const s = new ThinkTagSplitter();
     expect(deltasFromJson(j({ reasoning_content: 'r', content: 't' }), s)).toEqual([{ reasoning: 'r' }, { text: 't' }]);
+  });
+});
+
+describe('StreamReader', () => {
+  const delta = (d: Record<string, unknown>, extra: Record<string, unknown> = {}) => JSON.stringify({ choices: [{ index: 0, delta: d, ...extra }] });
+  const read = (events: string[]) => {
+    const reader = new StreamReader();
+    const out = events.flatMap((e) => reader.push(e));
+    out.push(...reader.end());
+    return { reader, text: out.map((d) => d.text ?? '').join(''), reasoning: out.map((d) => d.reasoning ?? '').join('') };
+  };
+
+  test('逐段增量与「到目前为止的全文」读出来一样', () => {
+    const thinking = '先看命宫主星,再看三方四正的会照。';
+    const answer = '命宫紫微坐守,事业宜稳中求进。';
+    const pieces = read([delta({ reasoning_content: thinking.slice(0, 6) }), delta({ reasoning_content: thinking.slice(6) }), delta({ content: answer.slice(0, 5) }), delta({ content: answer.slice(5) })]);
+    const soFar = read([...[4, 9, thinking.length].map((cut) => delta({ reasoning_details: [{ index: 0, text: thinking.slice(0, cut) }] })), ...[3, 8, answer.length].map((cut) => delta({ content: answer.slice(0, cut) }))]);
+    for (const got of [pieces, soFar]) expect(got).toMatchObject({ reasoning: thinking, text: answer });
+  });
+
+  test('正文里的 <think> 标签、收尾事件里的整条 message、结束原因', () => {
+    expect(read([delta({ content: '<think>掂量' }), delta({ content: '</think>正文' })])).toMatchObject({ reasoning: '掂量', text: '正文' });
+    const closing = read([delta({ reasoning_content: '想' }), JSON.stringify({ choices: [{ index: 0, finish_reason: 'stop', message: { content: '完整的回答。' } }] })]);
+    expect(closing).toMatchObject({ reasoning: '想', text: '完整的回答。' });
+    expect(closing.reader.finish).toBe('stop');
+    const cut = read([delta({ reasoning_content: '想了很久' }), delta({}, { finish_reason: 'length' })]);
+    expect(cut.reader.answer).toBe('');
+    expect(cut.reader.finish).toBe('length');
   });
 });

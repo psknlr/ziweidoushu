@@ -343,6 +343,7 @@ On the site:
 | The console shows *"Refused to load the script … cloudflareinsights.com/beacon.min.js"* | Cloudflare's Web Analytics adds a script the site's policy does not allow | Nothing: visitors are not affected. To be rid of the line, switch Web Analytics off for this hostname in the Cloudflare dashboard |
 | *"The human check could not be loaded."* | A content blocker or the network stops Turnstile | Switch the blocker off for the site and reload |
 | Signed in, and Chat says *"The TaoChronos model service could not be reached."* | The edge rule is not applied, or the relay does not list the site | Part 2, step 2; then the **relay** run of step 1 |
+| A reply shows the model's thinking and then *"The model used up its whole reply on thinking and wrote no answer."* | Tao-R1's thinking counts against the limit on one reply, and it used all of it, on the second ask too | **Retry**; a shorter or more specific question leaves more room for the answer |
 | An old version is shown after a deploy | The installed app keeps its files until you accept the update | Accept the update notice, or close and reopen the app |
 
 If none of these fits, run the check script and read the log of the last **Deploy ZiXi** run: both name the step

@@ -3,7 +3,7 @@
  * 中断后保留内容、后台中断回到前台自动续写。全部用注入的假时钟/可见性,不依赖 DOM。
  */
 import { describe, expect, test } from 'vitest';
-import { ChatRuntime, MAX_AUTO_RESUME, type RunTarget, type RuntimeEnv } from '../src/lib/chat-runtime.js';
+import { ChatRuntime, MAX_AUTO_RESUME, NO_ANSWER, type RunTarget, type RuntimeEnv } from '../src/lib/chat-runtime.js';
 import { ChatStore, createMemoryStorage, newConversation, settleStale, type Conversation } from '../src/lib/chat-store.js';
 import type { StreamDelta } from '../src/lib/reasoning.js';
 
@@ -78,6 +78,7 @@ function channel() {
     calls,
     text: (t: string) => push({ text: t }),
     reasoning: (t: string) => push({ reasoning: t }),
+    notice: (t: string) => push({ notice: t }),
     end: () => push({ end: true }),
     fail: (e: unknown) => push({ fail: e }),
   };
@@ -381,6 +382,56 @@ describe('ChatRuntime', () => {
     expect(runtime.get('c1')).toBeUndefined();
     expect(store.get('c1')).toBeUndefined();
     expect(runtime.getSnapshot().live['c1']).toBeUndefined();
+  });
+
+  test('只有思考、没有正文的流不算一条回答:标记为出错(可重试),思考过程保留', async () => {
+    const { runtime, store } = setup();
+    const a = channel();
+    runtime.start(conversationWith(1), [target(a)]);
+    a.reasoning('先看命宫,再看三方四正');
+    a.end();
+    await tick();
+    expect(runtime.isRunning('c1')).toBe(false);
+    const turn = store.get('c1')!.turns[1]!;
+    expect(turn).toMatchObject({ content: NO_ANSWER, error: true, reasoning: '先看命宫,再看三方四正' });
+    expect(turn.pending).toBeUndefined();
+    // 没有一条回答正常完成
+    expect(runtime.getSnapshot().lastFinished).toMatchObject({ convId: 'c1', ok: false });
+  });
+
+  test('什么都没有输出就结束的流同样标记为出错;只有空白也不算正文', async () => {
+    const { runtime, store } = setup();
+    const a = channel();
+    runtime.start(conversationWith(1), [target(a)]);
+    a.end();
+    await tick();
+    expect(store.get('c1')!.turns[1]).toMatchObject({ content: NO_ANSWER, error: true });
+
+    const b = channel();
+    runtime.start({ ...conversationWith(1), id: 'c2' }, [target(b)]);
+    b.text('  \n');
+    b.end();
+    await tick();
+    expect(store.get('c2')!.turns[1]).toMatchObject({ content: NO_ANSWER, error: true });
+  });
+
+  test('流给出的状态说明立即显示;下一段内容到达后消失,结束后不留', async () => {
+    const { runtime, store } = setup();
+    const a = channel();
+    runtime.start(conversationWith(1), [target(a)]);
+    a.reasoning('想了很久');
+    a.notice('模型这次只输出了思考过程,正在重新请求正文…');
+    await tick();
+    expect(runtime.get('c1')?.turns[1]).toMatchObject({ content: '', reasoning: '想了很久', notice: '模型这次只输出了思考过程,正在重新请求正文…', pending: true });
+    a.text('事业宜稳中求进。');
+    await tick();
+    expect(runtime.get('c1')?.turns[1]?.notice).toBeUndefined();
+    a.end();
+    await tick();
+    const turn = store.get('c1')!.turns[1]!;
+    expect(turn).toMatchObject({ content: '事业宜稳中求进。', reasoning: '想了很久' });
+    expect(turn.notice).toBeUndefined();
+    expect(turn.error).toBeUndefined();
   });
 
   test('不合法的目标(下标越界 / 指向用户轮)不启动', () => {

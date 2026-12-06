@@ -4,6 +4,8 @@
  */
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
+  MAX_CONTINUATIONS,
+  MAX_OUTPUT_TOKENS,
   TAO_HOST,
   TAO_MODEL,
   TAO_RELAY,
@@ -361,5 +363,146 @@ describe('one streamed answer', () => {
     signedIn(() => new Response(`: keep-alive\n\ndata: ${chunk('A')}\r\n\r\ndata: not json\n\ndata: ${chunk('B')}\n\n`, { status: 200 }));
     await probeTao(0, true);
     expect(await collect(streamTao([{ role: 'user', content: 'hi' }]))).toBe('AB');
+  });
+});
+
+describe('a reply that is all thinking, or cut short', () => {
+  const signedIn = (relay: (call: Call, n: number) => Response) => {
+    let n = 0;
+    return network((call) => {
+      if (call.url === '/auth/me') return json(200, ME);
+      if (call.url === '/auth/pass') return json(200, { pass: 'the-pass', seconds: 600 });
+      return relay(call, n++);
+    });
+  };
+  const thought = (text: string) => JSON.stringify({ choices: [{ index: 0, delta: { reasoning_details: [{ type: 'reasoning.text', index: 0, text }] } }] });
+  const finish = (reason: string) => JSON.stringify({ choices: [{ index: 0, finish_reason: reason, delta: {} }], usage: { prompt_tokens: 9, completion_tokens: 9 } });
+  const relayCalls = (calls: Call[]) => calls.filter((c) => c.url.startsWith(TAO_RELAY));
+  const all = async (stream: AsyncIterable<{ text?: string; reasoning?: string; notice?: string }>) => {
+    const got = { text: '', reasoning: '', notices: [] as string[] };
+    for await (const d of stream) {
+      got.text += d.text ?? '';
+      got.reasoning += d.reasoning ?? '';
+      if (d.notice) got.notices.push(d.notice);
+    }
+    return got;
+  };
+  /** the same, for a stream that ends with an error: what it wrote first, and the error */
+  const untilError = async (stream: AsyncIterable<{ text?: string; reasoning?: string; notice?: string }>) => {
+    const got = { text: '', error: null as unknown };
+    try {
+      for await (const d of stream) got.text += d.text ?? '';
+    } catch (error) {
+      got.error = error;
+    }
+    return got;
+  };
+  const QUESTION = [{ role: 'system' as const, content: 'rules' }, { role: 'user' as const, content: '我的事业运如何?' }];
+
+  test('the reply may be as long as the relay allows: the model\'s thinking counts against the same limit', async () => {
+    const calls = signedIn(() => sse(chunk('ok'), finish('stop'), '[DONE]'));
+    await probeTao(0, true);
+    await collect(streamTao(QUESTION));
+    expect(MAX_OUTPUT_TOKENS).toBe(32768);
+    expect((relayCalls(calls)[0]!.body as { max_completion_tokens: number }).max_completion_tokens).toBe(MAX_OUTPUT_TOKENS);
+    expect(relayCalls(calls)[0]!.body).not.toHaveProperty('thinking');
+  });
+
+  test('a reply that spent its output on thinking is asked again with the least thinking, and the answer arrives', async () => {
+    const calls = signedIn((_call, n) => (n === 0 ? sse(thought('先看命宫'), thought('先看命宫,再看三方'), finish('length'), '[DONE]') : sse(chunk('事业宜稳中求进。'), finish('stop'), '[DONE]')));
+    await probeTao(0, true);
+    const got = await all(streamTao(QUESTION, undefined, 'en'));
+    expect(got.text).toBe('事业宜稳中求进。');
+    expect(got.reasoning).toBe('先看命宫,再看三方');
+    expect(got.notices).toEqual(['The model spent this reply on thinking. Asking again for the answer…']);
+
+    const [first, second] = relayCalls(calls);
+    expect(relayCalls(calls)).toHaveLength(2);
+    expect(first!.body).not.toHaveProperty('thinking');
+    expect(second!.body).toMatchObject({ thinking: { type: 'disabled' }, messages: QUESTION, max_completion_tokens: MAX_OUTPUT_TOKENS });
+    // one question for the relay's counts: both requests carry the same turn name
+    expect(second!.headers['X-Tao-Turn']).toBe(first!.headers['X-Tao-Turn']);
+  });
+
+  test('a reply that simply stops after thinking is asked again too', async () => {
+    const calls = signedIn((_call, n) => (n === 0 ? sse(thought('想'), finish('stop'), '[DONE]') : sse(chunk('答。'), finish('stop'), '[DONE]')));
+    await probeTao(0, true);
+    expect((await all(streamTao(QUESTION, undefined, 'zh'))).text).toBe('答。');
+    expect(relayCalls(calls)).toHaveLength(2);
+  });
+
+  test('still no answer: the turn ends with an error that says why, never as an empty answer', async () => {
+    const calls = signedIn(() => sse(thought('想了又想'), finish('length'), '[DONE]'));
+    await probeTao(0, true);
+    const error = await all(streamTao(QUESTION, undefined, 'en')).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TaoError);
+    expect((error as TaoError).kind).toBe('empty');
+    expect((error as TaoError).message).toMatch(/used up its whole reply on thinking and wrote no answer/);
+    expect(relayCalls(calls)).toHaveLength(2); // asked twice, not for ever
+
+    resetTao();
+    signedIn(() => sse(thought('想了又想'), finish('length'), '[DONE]'));
+    await probeTao(0, true);
+    await expect(all(streamTao(QUESTION, undefined, 'zh'))).rejects.toMatchObject({ kind: 'empty', message: expect.stringMatching(/都用在了思考上/) });
+  });
+
+  test('an answer the content filter withheld is not asked again', async () => {
+    const calls = signedIn(() => sse(thought('想'), finish('content_filter'), '[DONE]'));
+    await probeTao(0, true);
+    await expect(all(streamTao(QUESTION, undefined, 'en'))).rejects.toMatchObject({ kind: 'empty', message: expect.stringMatching(/content filter/) });
+    expect(relayCalls(calls)).toHaveLength(1);
+  });
+
+  test('an answer cut at the output limit is written on from where it stopped', async () => {
+    const calls = signedIn((_call, n) => (n === 0 ? sse(chunk('第一段。'), finish('length'), '[DONE]') : n === 1 ? sse(chunk('第二段。'), finish('length'), '[DONE]') : sse(chunk('第三段。'), finish('stop'), '[DONE]')));
+    await probeTao(0, true);
+    const got = await all(streamTao(QUESTION, undefined, 'zh'));
+    expect(got.text).toBe('第一段。第二段。第三段。');
+    expect(got.notices).toEqual([]);
+    const sent = relayCalls(calls).map((c) => (c.body as { messages: { role: string; content: string }[] }).messages);
+    expect(sent).toHaveLength(3);
+    expect(sent[0]).toEqual(QUESTION);
+    expect(sent[1]!.slice(0, 2)).toEqual(QUESTION);
+    expect(sent[1]![2]).toEqual({ role: 'assistant', content: '第一段。' });
+    expect(sent[1]![3]).toMatchObject({ role: 'user', content: expect.stringMatching(/从截断处接着写下去/) });
+    expect(sent[2]![2]).toEqual({ role: 'assistant', content: '第一段。第二段。' });
+    expect(new Set(relayCalls(calls).map((c) => c.headers['X-Tao-Turn'])).size).toBe(1);
+  });
+
+  test('writing on has a limit: what is written stands, and the answer is said to be unfinished', async () => {
+    const calls = signedIn((_call, n) => sse(chunk(`第${n + 1}段。`), finish('length'), '[DONE]'));
+    await probeTao(0, true);
+    const got = await untilError(streamTao(QUESTION, undefined, 'en'));
+    expect(relayCalls(calls)).toHaveLength(1 + MAX_CONTINUATIONS);
+    expect(got.text).toBe('第1段。第2段。第3段。');
+    // an error after text: the chat keeps the text, marks the turn unfinished and offers Continue
+    expect(got.error).toMatchObject({ kind: 'cut', message: expect.stringMatching(/reached the output limit before it was finished/) });
+  });
+
+  test('a continuation that brings nothing leaves the answer as it was, marked unfinished', async () => {
+    const calls = signedIn((_call, n) => (n === 0 ? sse(chunk('已经写下的回答'), finish('length'), '[DONE]') : sse(thought('想'), finish('length'), '[DONE]')));
+    await probeTao(0, true);
+    const got = await untilError(streamTao(QUESTION, undefined, 'zh'));
+    expect(got.text).toBe('已经写下的回答');
+    expect(got.error).toMatchObject({ kind: 'cut', message: expect.stringMatching(/达到了输出上限/) });
+    // the write-on that was all thinking is asked once more without it, and then it ends
+    expect(relayCalls(calls)).toHaveLength(3);
+    expect(relayCalls(calls)[2]!.body).toMatchObject({ thinking: { type: 'disabled' } });
+  });
+
+  test('thinking and answer that arrive as everything so far are not shown twice', async () => {
+    const thinking = '先看命宫主星,再看三方四正,最后看大限流年。';
+    const answer = '命宫紫微坐守,事业宜稳中求进。';
+    signedIn(() => sse(...[5, 12, thinking.length].map((cut) => thought(thinking.slice(0, cut))), ...[4, 10, answer.length].map((cut) => chunk(answer.slice(0, cut))), finish('stop'), '[DONE]'));
+    await probeTao(0, true);
+    const got = await all(streamTao(QUESTION));
+    expect(got.reasoning).toBe(thinking);
+    expect(got.text).toBe(answer);
+  });
+
+  test('a stream that breaks off before any answer is an outage, not an empty answer', async () => {
+    signedIn(() => new Response(`data: ${thought('想到一半')}\n\n`, { status: 200 }));
+    await probeTao(0, true);
+    await expect(all(streamTao(QUESTION, undefined, 'en'))).rejects.toMatchObject({ kind: 'unavailable', message: 'The reply broke off before the answer began. Please try again.' });
   });
 });

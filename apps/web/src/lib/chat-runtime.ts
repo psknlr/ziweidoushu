@@ -15,6 +15,12 @@ import type { StreamDelta } from './reasoning.js';
 /** 续写时追加给模型的指令 */
 export const CONTINUE_PROMPT = '请紧接上文中断处继续输出,不要重复已经写出的内容,也不要重新开头或重新问候。';
 
+/** 流正常结束但没有任何正文时显示的说明(各通道通常会先给出更具体的原因) */
+/** 自动续写时的两句状态说明(界面按语言显示) */
+export const RESUME_WAIT_NOTICE = '连接在后台被中断,回到前台后自动续写…';
+export const RESUMING_NOTICE = '正在续写…';
+export const NO_ANSWER = '模型结束了回复,但没有写出正文(可能只输出了思考过程)。请点「重试」再问一次。';
+
 /** 同一条回答因后台中断而自动续写的次数上限 */
 export const MAX_AUTO_RESUME = 2;
 
@@ -294,7 +300,14 @@ export class ChatRuntime {
             this.scheduleEmit();
             this.schedulePersist(job);
           }
+          // 流自己的一句状态说明(例如「正在重新请求正文」):立刻显示,下一段内容到达时消失
+          if (d.notice && !d.reasoning && !d.text) {
+            this.patch(job, index, (t) => ({ ...t, notice: d.notice }));
+            this.emitNow();
+          }
         }
+        // 流正常结束却一个字的正文都没有(例如只输出了思考):这不是一条回答
+        if (!(job.conv.turns[index]?.content ?? '').trim()) throw new Error(NO_ANSWER);
         this.patch(job, index, ({ pending: _p, notice: _n, ...t }) => t);
         ok = true;
         break;
@@ -307,7 +320,7 @@ export class ChatRuntime {
         }
         if (autoResumes < MAX_AUTO_RESUME && sawHidden) {
           autoResumes++;
-          this.patch(job, index, (t) => ({ ...t, notice: '连接在后台被中断,回到前台后自动续写…' }));
+          this.patch(job, index, (t) => ({ ...t, notice: RESUME_WAIT_NOTICE }));
           this.emitNow();
           this.store.save(job.conv);
           await this.untilVisible(job);
@@ -318,13 +331,13 @@ export class ChatRuntime {
             );
             break;
           }
-          this.patch(job, index, (t) => ({ ...t, notice: '正在续写…' }));
+          this.patch(job, index, (t) => ({ ...t, notice: RESUMING_NOTICE }));
           this.emitNow();
           continue;
         }
         const message = errorText(error);
         this.patch(job, index, ({ pending: _p, ...t }) =>
-          t.content.trim() ? { ...t, interrupted: true, notice: `生成中断:${message}` } : { ...t, content: message, error: true, notice: undefined },
+          t.content.trim() ? { ...t, interrupted: true, notice: message } : { ...t, content: message, error: true, notice: undefined },
         );
         break;
       } finally {
