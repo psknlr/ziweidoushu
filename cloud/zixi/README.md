@@ -1,7 +1,8 @@
 # ZiXi on Cloudflare — zixi.impf.ai
 
-The Worker `zixi` serves the web app (`apps/web`) at <https://zixi.impf.ai> and passes its sign-in on to the
-TaoChronos account console. It stores nothing: a person's data stays in the browser.
+The Worker `zixi` serves the web app (`apps/web`) at <https://zixi.impf.ai>, passes its sign-in on to the
+TaoChronos account console, and keeps one thing: the conversation history of a signed-in person who chose to keep
+it in their account. Everything else of a person's stays in the browser.
 
 ## What it does
 
@@ -10,7 +11,8 @@ TaoChronos account console. It stores nothing: a person's data stays in the brow
 | any file of the build (`/`, `/assets/…`, `/sw.js`, `/manifest.webmanifest`, the icons) | Cloudflare's static assets, directly, with the headers in `_headers`. No Worker request |
 | `/auth/…`, `/account`, `/account/…` | the Worker, which passes the request to the console Worker `taochronos-console` over the service binding `CONSOLE` |
 | `/index.html` | the Worker, with the entry page itself (see below) |
-| anything else | 404 (the app has one page and routes by query, not by path). There is no `/api/…` here |
+| `/api/me/…` | the Worker: a signed-in person's conversation history (see [Conversation history](#conversation-history)) |
+| anything else | 404 (the app has one page and routes by query, not by path). Any other `/api/…` answers 404 too |
 
 **Sign-in.** The console answers only requests of its own origin and keeps a session in host-only cookies, so the
 page calls `/auth/…` on this origin and the Worker forwards it, the way TaoChronos's own site does. To the console go
@@ -28,12 +30,61 @@ offline reload then fails). So this one name is routed to the Worker, which retu
 change at sign-in and sign-out; one kept in the service worker's cache would be served after the session ended.
 `Cache-Control: no-store` does not prevent that: a service worker's cache does not read it.
 
+## Conversation history
+
+A signed-in person can keep their conversations in their account, so that they are there on their other devices
+and after a browser is cleared. They are asked with their first question (**Keep in my account** or **Opt out:
+this device only**; either answer sends the question, and nothing is uploaded before they choose), and the same
+choice is a switch under **You** → **Settings** → **Conversation history**, with **Sync now** and **Delete history
+from my account**. The page keeps its own copy of every conversation and works from it; the account's copy is what
+the exchange keeps in step (`apps/web/src/lib/history-sync.ts`).
+
+**Where it is kept.** In a Durable Object class of this Worker, `UserHistory` (binding `HISTORY`): one object per
+person, named after their account id, each with its own SQLite database. The Worker names the object from the
+session the console confirmed, never from anything the page sent, so nobody's request can reach another person's
+history. Kept: the conversations (questions, answers and thinking, and the chart or plan details attached to a
+question), and for a deleted conversation its id and the time for 180 days, so that the person's other devices
+delete it too. Not kept here: the nutrition profile, the food log, memory, saved charts, settings. The history is
+not end-to-end encrypted: whoever administers the Cloudflare account can read it. Deleting the TaoChronos account
+does not delete it (this Worker is not told): the person deletes it here first.
+
+**What a request must have** before it reaches anybody's store, in this order: both bindings (`CONSOLE` and
+`HISTORY`; else 404 `history_off`); `GET`, `PUT` or `DELETE`; if the browser says where the request comes from
+(`Sec-Fetch-Site`, `Origin`), this site itself (else 403 `origin`); the header `X-Zixi-User` naming the person the
+page means (else 400 `user`); the address under its limit of 600 requests a minute (binding `HISTORY_LIMIT`; else
+429); a body of at most 2 MiB (else 413); a session the console confirms (else 401 `sign_in`; the console's answer
+is remembered for a minute, and forgotten when the person signs in or out through this site); and that session
+being the named person's (else 409 `user`: the browser's session became someone else's in another tab). If the
+console or the store fails: 503 with `Retry-After: 10`. Every answer carries `Cache-Control: no-store`.
+
+**The API** (`src/history.ts`):
+
+| Request | Answer |
+|---|---|
+| `GET /api/me/sync?since=<n>` | what changed after change number `n`: ids, times, sizes, no text; and how much the account holds |
+| `GET /api/me/conversation?id=<id>` | `{ updated, conversation }`, or 404 `not_found` |
+| `PUT /api/me/conversation?id=<id>` with `{ updated, conversation }` | kept if newer than the copy (or the tombstone) there: `{ stored, updated, usage }` |
+| `DELETE /api/me/conversation?id=<id>&updated=<ms>` | deleted if the deletion is newer than the copy there |
+| `DELETE /api/me/conversations?updated=<ms>[&scope=<list>]` | every conversation (of that list) last changed before `updated` |
+
+The newest copy of a conversation wins, by the time it was last changed (the page's clock, in milliseconds; a time
+more than a day ahead of the Worker's clock is refused). Limits: 2 MiB a conversation, 2,000 conversations and
+64 MiB an account (507 `quota` beyond). A device shows the newest 200 it has room for.
+
+A conversation's id travels in the query, never in the path: the zone's edge rules (below) refuse any path that
+contains `wp-`, and an id (a time and random letters) contains it about once in 1,300.
+
+**Trying it locally.** `npx wrangler dev` runs the Worker with its history store (`.wrangler/state`); without a
+console bound, `/api/me/…` answers 404 `history_off`. To exercise the whole exchange, bind a stand-in console as a
+second Worker (`wrangler dev -c wrangler.toml -c <console>.toml`) that answers `/auth/me` for a cookie you choose.
+
 ## Files
 
 | File | What |
 |---|---|
-| `wrangler.toml` | the Worker: its name, the hostname (a custom domain), the static assets and which paths run the Worker first |
+| `wrangler.toml` | the Worker: its name, the hostname (a custom domain), the static assets, which paths run the Worker first, the history's Durable Object class and its rate limit |
 | `src/worker.ts` | the Worker (tests: `test/worker.test.ts`, run with `npx vitest run cloud` from the repository root) |
+| `src/history.ts` | a person's history store and its API (tests: `test/history.test.ts`, over `node:sqlite`) |
 | `_headers` | response headers of the static files: caching, the security headers, the Content-Security-Policy |
 | `deploy.sh` | copies `_headers` into the build, adds the `CONSOLE` binding when the account has the console, deploys, checks the site |
 | `check.sh` | asks the live site, the console and the relay which of the steps below are done; reads only, needs no token |
@@ -59,9 +110,14 @@ Until both are set the job passes, skips the deploy, and says so in a warning an
 answer. The name must have **no DNS record of your own** beforehand (Cloudflare → `impf.ai` → DNS → Records): with
 one the deploy fails and says so — delete the record and run the workflow again.
 
+The deploy also creates the Durable Object class `UserHistory` (the migration `v1` in `wrangler.toml`) and the
+rate limit `HISTORY_LIMIT`; neither needs anything set up in the dashboard, and both are part of the Worker's own
+upload, which the token's permissions above cover. **Never rename or remove the class or its migration**: a new class starts empty, and removing one deletes
+every person's history.
+
 `deploy.sh` then checks that the page is served by Cloudflare with its headers, that `/sw.js` and `/index.html`
-answer 200, and — as warnings, not failures — that `/auth/me` reaches the console and that the console accepts this
-origin.
+answer 200, and — as warnings, not failures — that `/auth/me` reaches the console, that the console accepts this
+origin, and that `/api/me/sync` asks for a sign-in (401 `sign_in`).
 
 ## Sign-in: what TaoChronos must have first
 
@@ -148,6 +204,9 @@ font, an image host, a frame — add it here first; the browser console names wh
   of `impf.ai`: HTTPS only, and requests for paths that look like scanner probes are blocked before they reach the
   site — any path containing `/.` (except `/.well-known/`) or `wp-`, or ending in `.php`, `.bak`, `.sql`, `.old`
   and the like. Do not publish a file with such a name.
+- The zone also limits requests to `/api/…` to 240 in ten seconds per address (TaoChronos's `security/rules.yaml`,
+  `tc-api-burst`). The page paces its history exchange well under that (60 in ten seconds), and tries again by
+  itself when it is told to wait.
 - The app's optional interpretation gateway (`/api/interpret`) is not part of this Worker. Give its address at build
   time with the repository variable `ZIWEI_GATEWAY_URL`, as for the GitHub Pages build.
 - Sign-in mail and the passkey dialog are the console's: they carry the TaoChronos name, and the mail links to the

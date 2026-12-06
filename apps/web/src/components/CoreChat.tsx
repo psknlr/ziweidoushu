@@ -13,7 +13,7 @@ import { ALLERGEN_LABELS, buildNourishPrompt, scanTextForAllergens, type Allerge
 import { AGENTS, buildCorePrompt, CRISIS_LINES, route, type AgentId, type Route } from '../lib/agents.js';
 import { effectiveChannel, loadDirectProviders, providerReady, streamDirect, type Channel, type ChatMessage } from '../lib/ai-channel.js';
 import { CONTINUE_PROMPT, RESUME_WAIT_NOTICE, RESUMING_NOTICE, type RunTarget } from '../lib/chat-runtime.js';
-import { conversationTitle, conversationToMarkdown, formatClock, formatStamp, historyFor, newConversation, settleStale, type ChatTurn, type Conversation } from '../lib/chat-store.js';
+import { conversationTitle, conversationToMarkdown, formatClock, formatStamp, historyFor, laterIso, newConversation, settleStale, type ChatTurn, type Conversation } from '../lib/chat-store.js';
 import { copyText } from '../lib/clipboard.js';
 import { saveTextFile } from '../lib/export-file.js';
 import { tr, useLang, type Lang, type Text } from '../lib/i18n.js';
@@ -24,7 +24,9 @@ import { planFor, plansStore, logStore, profileStore, targetsFor, totalsOn } fro
 import { personalFor } from '../lib/personal.js';
 import { personalStore } from '../lib/personal-store.js';
 import { usePwa } from '../lib/pwa.js';
+import { askHistoryFirst, useHistorySync } from '../lib/history-sync-instance.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
+import { HistoryPrompt } from './HistorySync.js';
 import { streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
 import { dailyCard, tarotStore } from '../lib/tarot-store.js';
 import { localDate } from '../lib/tasks.js';
@@ -63,6 +65,8 @@ const T = {
   newChat: { en: 'New chat', zh: '新对话' },
   history: { en: 'Conversations', zh: '对话历史' },
   empty: { en: 'Nothing here yet. Conversations are saved on this device only.', zh: '暂无记录。对话只保存在本机。' },
+  emptySynced: { en: 'Nothing here yet. Conversations are saved on this device and in your account.', zh: '暂无记录。对话保存在本机和你的账户中。' },
+  emptyAsk: { en: 'Nothing here yet.', zh: '暂无记录。' },
   generating: { en: 'Generating', zh: '生成中' },
   stopped: { en: 'Stopped', zh: '已停止' },
   unfinished: { en: 'Unfinished', zh: '未完成' },
@@ -237,12 +241,25 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
 
+  // conversations that came from, or were deleted in, the person's account (lib/history-sync.ts)
+  const sync = useHistorySync();
+  useEffect(() => {
+    if (!conv || busy) return;
+    const stored = chatStore.get(conv.id);
+    if (!stored) {
+      // gone from the device because of the account; one the browser had no room to store stays open
+      if (!chatRuntime.get(conv.id)) setConv(null);
+    } else if (stored.updatedAt !== conv.updatedAt) setConv(stored);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sync.rev]);
+
   const history = useMemo(() => {
     void historyTick;
     void snap.running;
     void snap.lastFinished;
+    void sync.rev;
     return chatStore.list(CORE_KEY);
-  }, [historyTick, snap.running, snap.lastFinished]);
+  }, [historyTick, snap.running, snap.lastFinished, sync.rev]);
 
   const convId = conv?.id ?? null;
   useEffect(() => {
@@ -356,6 +373,8 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
       toast(t(who.problem), { tone: 'error', ...(open ? { action: { label: open, run: () => onNavigate({ view: 'you' }) } } : {}) });
       return;
     }
+    // the first question of a signed-in person: where their history is kept is asked first, then the question goes
+    if (askHistoryFirst(() => send(override))) return;
     const { prompt, route: r } = systemPromptFor(text);
     const now = new Date().toISOString();
     const base = shown ?? newConversation(CORE_KEY, 'ZiXi', new Date());
@@ -365,7 +384,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
       ...base,
       title: base.title || conversationTitle(text, 'ZiXi'),
       turns: [...base.turns, userTurn, ...who.ok.map((a): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label }))],
-      updatedAt: now,
+      updatedAt: laterIso(base.updatedAt, Date.parse(now)),
     };
     const targets: RunTarget[] = who.ok.map((a, i) => ({ turnIndex: startIndex + i, run: runnerFor(a, prompt, historyFor(base, a.label), text) }));
     if (!chatRuntime.start(next, targets)) return;
@@ -452,7 +471,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     setHistoryTick((n) => n + 1);
   };
   const clearHistory = () => {
-    if (!window.confirm(lang === 'zh' ? '确定清空紫析对话历史?(命盘解读的历史不受影响)此操作不可恢复。' : 'Clear all ZiXi conversations? (Chart readings are kept.) This cannot be undone.')) return;
+    if (!window.confirm(lang === 'zh' ? `确定清空紫析对话历史?(命盘解读的历史不受影响)${sync.available && sync.choice === 'on' && !sync.otherAccount ? '账户中和你其他设备上的这些对话也会一并删除。' : ''}此操作不可恢复。` : `Clear all ZiXi conversations? (Chart readings are kept.)${sync.available && sync.choice === 'on' && !sync.otherAccount ? ' They are deleted from your account and your other devices too.' : ''} This cannot be undone.`)) return;
     const doomed = chatStore.list(CORE_KEY).map((c) => c.id);
     chatStore.clear(CORE_KEY);
     for (const id of doomed) chatRuntime.release(id);
@@ -592,7 +611,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
         </div>
         <div className="side-list">
           {history.length === 0 ? (
-            <p className="side-empty">{t(T.empty)}</p>
+            <p className="side-empty">{t(!sync.available || sync.choice === 'off' ? T.empty : sync.choice === 'on' && !sync.otherAccount ? T.emptySynced : T.emptyAsk)}</p>
           ) : (
             historyGroups.map((g) => (
               <div key={g.label} className="side-group">
@@ -620,6 +639,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
             ))
           )}
         </div>
+        <HistoryPrompt onAccount={() => onNavigate({ view: 'you' })} />
         <div className="side-foot">
           <button type="button" className="chip-btn danger" onClick={clearHistory} disabled={history.length === 0}>
             {t(T.clear)}

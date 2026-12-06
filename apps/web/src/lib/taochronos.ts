@@ -75,6 +75,8 @@ const subscribe = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 export const getTaoAccount = (): TaoAccount => account;
+/** For code outside React: told whenever the account state changes. */
+export const onTaoAccount = (fn: () => void): (() => void) => subscribe(fn);
 export const useTaoAccount = (): TaoAccount => useSyncExternalStore(subscribe, getTaoAccount, getTaoAccount);
 
 type Fetch = typeof fetch;

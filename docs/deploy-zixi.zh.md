@@ -27,12 +27,16 @@
   │
   ├─ https://zixi.impf.ai ───────────▶ Cloudflare Worker「zixi」(本仓库 cloud/zixi)
   │                                     ├─ 应用的静态文件:原样返回
-  │                                     └─ /auth/…  ─────▶ Worker「taochronos-console」(TaoChronos:账户)
+  │                                     ├─ /auth/…  ─────▶ Worker「taochronos-console」(TaoChronos:账户)
+  │                                     └─ /api/me/… ────▶ 已登录用户的对话历史(由「zixi」自己保存)
   │
   └─ https://chat-api.impf.ai/v1/… ──▶ Cloudflare 边缘规则 ──▶ Worker「relay」(TaoChronos) ──▶ 模型
 ```
 
-紫析不在服务器上保存任何个人数据。Worker `zixi` 不存数据:档案、记录、记忆与对话都留在浏览器里。
+Worker `zixi` 只保存一类数据:已登录、并且选择了「保存到账户」的用户的对话历史(第一次提问时会询问,
+当时或之后都可以在「我」→「设置」里选择不上传)。每个人的历史各有一个独立的数据库,存放在运行这个 Worker
+的 Cloudflare 账户里。档案、饮食记录、记忆、已存命盘和设置都留在浏览器里;选择不上传或没有登录的人,
+对话也只留在浏览器里。
 
 ## 随时查看还差哪一步
 
@@ -62,6 +66,8 @@ ZiXi on https://zixi.impf.ai
           -> Part 2, step 2: TaoChronos -> Actions -> security -> Run workflow -> apply
   look    5  the human check (Turnstile) is on, and this script cannot read its list of hostnames
           -> Part 2, step 3: the widget must list impf.ai or zixi.impf.ai. The real test is to start a sign-in on the site
+  look    6  conversation history kept in a person's account
+          -> can be checked only once the site is deployed (step 1)
 ```
 
 `done` 表示已完成,`TO DO` 表示待办(箭头后面是对应的步骤),`look` 表示脚本无法判断、需要你自己看一眼。
@@ -137,13 +143,17 @@ Account ID 是 32 位十六进制字符串(数字与字母 a–f)。它不算机
 4. 等待。平时一次运行大约两分钟。**第一次**可能长达十五分钟:Cloudflare 要创建 DNS 记录和证书,
    脚本会等网站开始响应(最多十分钟)。
 5. 出现绿色对勾表示已部署并检查通过。展开 **Deploy the Worker (zixi.impf.ai)…** 这一步,
-   日志里应能看到这三行:
+   日志里应能看到这四行:
 
    ```
    sign-in: taochronos-console
    https://zixi.impf.ai: the page, its headers and its service worker served by Cloudflare
    https://zixi.impf.ai: sign-in through the console, which accepts this origin
+   https://zixi.impf.ai: conversation history is kept for signed-in people (it asks for a sign-in)
    ```
+
+   对话历史所需的东西也由部署自动创建:一个名为 `UserHistory` 的 Durable Object 类(每人一个 SQLite 数据库)
+   和一条限速规则。两者都不需要在控制台里做任何设置。
 
 6. 打开 <https://zixi.impf.ai>,应用已经在线。
 
@@ -232,14 +242,19 @@ Turnstile 是登录时显示的人机验证。一个组件只在它列表里的�
 
 ## 第三部分:测试
 
-1. 运行本文开头的检查脚本。第 1 到第 4 项应显示 `done`。
+1. 运行本文开头的检查脚本。第 1 到第 4 项和第 6 项应显示 `done`。
 2. 用无痕窗口打开 <https://zixi.impf.ai>(这样不会带着以前的状态)。
 3. 进入「**我**」。「**账户**」卡片提供登录。用你的 TaoChronos 账户登录:密码、邮箱验证码或通行密钥均可。
    登录后卡片显示 *“已用 TaoChronos 账户登录”* 和 *“紫析使用 TaoChronos · Tao-R1 作答”*。
    不需要再设置什么:在这个网站上,「我」→「设置」里没有「AI 通道」一栏,Tao-R1 是唯一的模型。
-4. 进入「**对话**」,提一个问题。回答应逐字出现。
-5. 在「我」→「账户」点 **退出登录**。卡片重新提供登录。
-6. 在手机上:打开网站,添加到主屏幕(浏览器的“安装应用”或“添加到主屏幕”)。它会像 App 一样打开,
+4. 进入「**对话**」,提一个问题。第一次提问时,紫析会问 *“把对话历史保存到你的账户中?”*。选
+   **保存到账户**(另一个选项 **不上传:只留在本设备** 同样会把问题发出去,只是什么都不上传)。
+   回答应逐字出现;几秒钟后,对话列表底部显示 *“已与账户同步”*。
+5. 再开一个无痕窗口或换一个浏览器打开网站,用同一个账户登录,在对话列表里选 **保存到账户**。
+   第 4 步的那段对话会出现在这里。
+6. 「我」→「设置」→「**对话历史**」里有同一个选择(一个开关)、**立即同步** 和 **从账户中删除历史**。
+7. 在「我」→「账户」点 **退出登录**。卡片重新提供登录。
+8. 在手机上:打开网站,添加到主屏幕(浏览器的“安装应用”或“添加到主屏幕”)。它会像 App 一样打开,
    除模型回答之外都可以离线使用。
 
 不用脚本、手动做同样的检查:
@@ -290,8 +305,19 @@ Cloudflare 控制台 → **Workers & Pages** → `zixi` → **Settings** → **D
 
 ### 费用
 
-Cloudflare 对 Worker 静态文件的请求不收费,而紫析的请求几乎全是这一类。只有登录请求(`/auth/…`)和
-`/index.html` 会运行 Worker,计入套餐的请求额度。
+Cloudflare 对 Worker 静态文件的请求不收费,而紫析的请求几乎全是这一类。只有登录请求(`/auth/…`)、
+`/index.html` 和已登录用户的历史同步(`/api/me/…`)会运行 Worker,计入套餐的请求额度。每次历史同步还会运行
+该用户的 Durable Object,保存的历史占用 Durable Object 存储;两者都计入套餐对 Durable Objects 的额度。
+每个账户的历史上限为 2,000 段对话、64 MiB,单段对话上限为 2 MiB。
+
+### 用户的对话历史存在哪里
+
+存在 Worker `zixi` 的 Durable Object 类 `UserHistory` 里(Cloudflare 控制台 → **Workers & Pages** → `zixi`
+→ **Durable Objects**):每人一个对象,以其账户 id 命名,各有一个独立的 SQLite 数据库。里面是用户选择保存的
+对话(提问、回答与思考过程,以及随提问附带的命盘或方案信息);被删除的对话只留下它的 id 和删除时间,
+保留 180 天,好让用户的其他设备也把它删掉。它不是端到端加密的:管理这个 Cloudflare 账户的人可以读取。
+用户在「我」→「设置」→ **从账户中删除历史** 处删除。注销 TaoChronos 账户并不会删除它:紫析不会收到
+注销的通知,因此应先在紫析里删除历史。移除这个 Worker 或它的 Durable Object 类,会删除所有人的历史。
 
 ### 保持不变的部分
 
@@ -333,6 +359,10 @@ Cloudflare 对 Worker 静态文件的请求不收费,而紫析的请求几乎全
 | *“人机验证加载失败”* | 内容拦截器或网络挡住了 Turnstile | 对本站关闭拦截器后刷新 |
 | 已登录,但对话提示 *“无法连接 TaoChronos 模型服务”* | 边缘规则还没应用,或中转的名单里没有本站 | 第二部分第 2 步;再看第 1 步里 **relay** 的运行记录 |
 | 回答只显示了思考过程,随后提示 *“模型把这次回复的输出额度都用在了思考上,没有写出正文。”* | Tao-R1 的思考也计入单次回复的输出上限;这一次连同重新请求都把额度用完了 | 点「重试」;问题更短、更具体时,留给回答的空间会更多 |
+| 已登录,但「对话」和「我」→「设置」里都没有提到对话历史 | 部署时没有接上账户控制台,或者线上还是旧版本 | 运行 **Deploy ZiXi**;检查脚本的第 6 项会说明是哪一种 |
+| 对话历史提示 *“暂时无法连接账户中的历史,稍后会重试。”* | Worker、账户控制台或该用户的历史存储没有应答 | 会自动重试;一直如此时看 Cloudflare → **Workers & Pages** → `zixi` → **Logs** |
+| 对话历史提示 *“账户中的历史已满”* | 已保存 2,000 段对话或 64 MiB | 删除一些对话;这期间设备上的内容不受影响 |
+| 一段对话在一台设备上有,另一台上没有 | 另一台设备选择了不上传、还没同步,或已经存满(每台设备显示最近的 200 段) | 「我」→「设置」→「对话历史」:先看开关,再点 **立即同步** |
 | 部署之后仍显示旧版本 | 已安装的应用在你确认更新之前保留旧文件 | 点更新提示,或关闭后重新打开应用 |
 
 以上都不符合时,运行检查脚本,并查看最近一次 **Deploy ZiXi** 的日志:两者都会指出缺的是哪一步。

@@ -50,7 +50,6 @@ describe('which requests reach the console', () => {
 
   test.each([
     '/',
-    '/api/x',
     '/authx',
     '/accounts',
     '/console/keys',
@@ -77,6 +76,15 @@ describe('which requests reach the console', () => {
     expect(s.console).toHaveLength(0);
     expect(only(s.assets)).toBe(request); // the static files answer, with the request as it came
     expect(await res.text()).toBe('a file');
+  });
+
+  test('/api/… is the Worker’s own (a person’s conversation history: history.test.ts), never the console’s nor a file', async () => {
+    const s = site();
+    const res = await worker.fetch(new Request(`${SITE}/api/x`), s.env);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not_found' });
+    expect(s.console).toHaveLength(0);
+    expect(s.assets).toHaveLength(0);
   });
 
   test('/index.html is answered with the entry page itself: the file at /, asked with the same headers', async () => {

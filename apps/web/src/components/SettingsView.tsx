@@ -20,6 +20,8 @@ import { APP_VERSION } from '../lib/build-info.js';
 import { copyText } from '../lib/clipboard.js';
 import { saveTextFile } from '../lib/export-file.js';
 import { getLang, tr, useLang, type Lang, type Text } from '../lib/i18n.js';
+import { useHistorySync } from '../lib/history-sync-instance.js';
+import { HistoryPanel } from './HistorySync.js';
 import { DAILY_LIMIT, isUnlocked, localDateKey, remainingToday, revokeUnlock, tryUnlock } from '../lib/usage-limit.js';
 import { hardReload, nativePlatform } from '../lib/sw-lifecycle.js';
 import { taoIsService, useTaoAccount } from '../lib/taochronos.js';
@@ -143,6 +145,8 @@ interface Props {
 export function SettingsView({ preset, onPresetChange, channel, onChannelChange, onDataRestored, busy }: Props) {
   const lang = useLang();
   const t = (text: Text) => tr(lang, text);
+  const history = useHistorySync();
+  const historyOn = history.available && history.choice === 'on' && !history.otherAccount;
   const platform = nativePlatform();
   const tao = useTaoAccount();
   // a copy served with TaoChronos's account service answers with its default service: no models to set up here
@@ -375,12 +379,14 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
         )}
       </div>
 
+      <HistoryPanel />
+
       <div className="panel">
         <h2>{t(T.backupTitle)}</h2>
         <p className="settings-text">
           {lang === 'zh'
-            ? `本机现有 ${summaryText('zh', currentSummary)}。所有数据只存本设备;升级 App(同签名覆盖安装)会自动保留, 换机、重装或以防万一时,请在此导出备份。`
-            : `This device holds ${summaryText('en', currentSummary)}. All data is stored on this device only. Updating the app (installing over it with the same signature) keeps it; before changing device or reinstalling, or simply to be safe, export a backup here.`}
+            ? `本机现有 ${summaryText('zh', currentSummary)}。${historyOn ? '对话同时保存在你的账户中,其余数据只存本设备' : '所有数据只存本设备'};升级 App(同签名覆盖安装)会自动保留, 换机、重装或以防万一时,请在此导出备份。`
+            : `This device holds ${summaryText('en', currentSummary)}. ${historyOn ? 'Your conversations are also kept in your account; everything else is stored on this device only' : 'All data is stored on this device only'}. Updating the app (installing over it with the same signature) keeps it; before changing device or reinstalling, or simply to be safe, export a backup here.`}
         </p>
         <div className="btn-row">
           <button type="button" className="btn primary" onClick={() => void exportBackup()}>{t(T.exportAll)}</button>

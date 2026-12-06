@@ -77,8 +77,8 @@ const T = {
   trouble: { en: 'The account service did not answer just now. You can try again.', zh: '账户服务刚才没有响应,可以稍后再试。' },
   welcome: { en: 'Signed in.', zh: '登录成功。' },
   privacy: {
-    en: 'What signing in does: your questions, with the context ZiXi attaches to answer them (for example your nutrition targets or a chart summary), go to TaoChronos’s model relay. ZiXi sends nothing else there: it never submits conversations to TaoChronos’s research records, and your profile, food log, memory and charts stay on this device.',
-    zh: '登录意味着什么:你的提问,连同紫析为作答附上的背景(例如营养目标或命盘摘要),会发送到 TaoChronos 的模型中转服务。除此之外紫析不发送任何内容:不会把对话提交到 TaoChronos 的研究记录;你的档案、饮食记录、记忆与命盘都只保存在本设备。',
+    en: 'What signing in does: your questions, with the context ZiXi attaches to answer them (for example your nutrition targets or a chart summary), go to TaoChronos’s model relay. ZiXi sends nothing else there, and never submits conversations to TaoChronos’s research records. Signed in, you can also keep your conversation history in your account on ZiXi’s own server, so it follows you to your other devices: you are asked with your first question, and you can opt out then or later under Settings. Your profile, food log, memory and charts stay on this device.',
+    zh: '登录意味着什么:你的提问,连同紫析为作答附上的背景(例如营养目标或命盘摘要),会发送到 TaoChronos 的模型中转服务。除此之外紫析不向那里发送任何内容,也不会把对话提交到 TaoChronos 的研究记录。登录后,你还可以把对话历史保存到紫析自己服务器上你的账户中,让它在你的其他设备上同样可见:提出第一个问题时会询问你,届时或之后都可以在「设置」中选择不上传。你的档案、饮食记录、记忆与命盘都只保存在本设备。',
   },
 } satisfies Record<string, Text>;
 

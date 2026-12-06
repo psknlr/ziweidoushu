@@ -170,3 +170,19 @@ details.z-more[open] > summary::before { content: '▾ '; }
   .starters.six .starter span { display: none; }
   .chat-domain small { display: none; }
 }
+
+/* ------------------------------------------------------------ conversation history in the account */
+.history-card { display: flex; flex-direction: column; gap: 10px; }
+.history-card .z-note { margin: 0; }
+.history-dialog .modal-text.dim { font-size: 11.5px; line-height: 1.7; }
+.history-dialog .modal-actions { justify-content: flex-end; flex-wrap: wrap; }
+/* in the chat's conversation list: the question, or one quiet line of status */
+.history-ask { margin: 0 12px 10px; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.history-ask p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--text-dim); }
+.history-ask .chip-btn { white-space: normal; text-align: left; height: auto; line-height: 1.4; }
+.history-line { display: flex; align-items: center; gap: 7px; width: 100%; margin: 0; padding: 8px 14px; background: none; border: 0; border-top: 1px solid var(--border); color: var(--text-faint); font: inherit; font-size: 11.5px; line-height: 1.5; text-align: left; cursor: pointer; }
+.history-line:hover { color: var(--text-dim); }
+.history-line i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
+.history-line.ok i { background: var(--jade); }
+.history-line.bad { color: #fca5a5; }
+.history-line.bad i { background: #f87171; }

@@ -94,4 +94,12 @@ if [ "$accounts" = 1 ]; then
       echo "::warning::$SITE_URL/auth/pass answers $code to a request with no session (expected 401): see cloud/zixi/README.md"
     fi
   fi
+  # a signed-in person's conversation history (src/history.ts): the Worker has its store and the console, and with
+  # nobody signed in it says 401 "sign_in" (404 "history_off": a binding is missing)
+  code=$(curl -A "$UA" -s -o "$work/history.json" -w '%{http_code}' --max-time 30 -H 'X-Zixi-User: usr_00000000000000000000000000' "$SITE_URL/api/me/sync" || true)
+  if [ "$code" = "401" ] && grep -q '"sign_in"' "$work/history.json"; then
+    echo "$SITE_URL: conversation history is kept for signed-in people (it asks for a sign-in)"
+  else
+    echo "::warning::$SITE_URL/api/me/sync answers $code to a request with no session (expected 401 sign_in): conversation history is not kept in accounts until it does (cloud/zixi/README.md)"
+  fi
 fi
