@@ -62,7 +62,7 @@ jobs:
           {
             echo "### ZiXi was built, not deployed"
             echo
-            echo "The deploy to https://zixi.impf.ai was skipped: it needs the two repository secrets \`CLOUDFLARE_API_TOKEN\` and \`CLOUDFLARE_ACCOUNT_ID\` (Settings → Secrets and variables → Actions), and at least one of them is not set. Add them and run this workflow again; \`cloud/zixi/README.md\` says what the token must be allowed to do."
+            echo "The deploy to https://zixi.impf.ai was skipped: it needs the two repository secrets \`CLOUDFLARE_API_TOKEN\` and \`CLOUDFLARE_ACCOUNT_ID\` (Settings → Secrets and variables → Actions), and at least one of them is not set. Add them and run this workflow again; \`docs/deploy-zixi.md\` is the step-by-step tutorial (中文: \`docs/deploy-zixi.zh.md\`)."
           } >> "$GITHUB_STEP_SUMMARY"
       # wrangler exactly as cloud/zixi/package-lock.json has it; the script copies cloud/zixi/_headers into the build,
       # binds the console when the account has it, deploys, and checks the site

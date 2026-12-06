@@ -1,56 +1,251 @@
-# Putting ZiXi on zixi.impf.ai
+# Putting ZiXi on zixi.impf.ai: a step-by-step tutorial
 
-The site is a Cloudflare Worker named `zixi` that serves the built web app and forwards sign-in to the TaoChronos
-account console. Everything about the Worker itself (what it forwards, its headers, how to check it by hand) is in
-[`cloud/zixi/README.md`](../cloud/zixi/README.md). This page is the checklist for the person who owns the
-Cloudflare account and the two repositories.
+[中文版](deploy-zixi.zh.md)
 
-The code cannot do these steps for you: they need your Cloudflare account, your repository secrets, and a change in
-the TaoChronos repository.
+When every step here is done:
 
-## 1. Let the workflow deploy (this repository)
+- <https://zixi.impf.ai> serves the app;
+- people sign in there with their TaoChronos account (the one they use on chat.impf.ai);
+- Chat answers through the TaoChronos model service, with no API key to enter.
 
-`.github/workflows/deploy-zixi.yml` runs on every push to `main`. Until it has credentials it builds, skips the
-deploy, and says so in a warning.
+**Time:** about 15 minutes, once. **You need** owner access to three things: the Cloudflare account that holds the
+domain `impf.ai`, the repository `psknlr/ziweidoushu`, and the repository `psknlr/TaoChronos`. Everything is done in
+a browser. The few commands shown are optional checks.
 
-1. Repository → Settings → Secrets and variables → Actions → **New repository secret**, twice:
-
-   | Secret | Value |
-   |---|---|
-   | `CLOUDFLARE_API_TOKEN` | A token for the account that holds the zone `impf.ai`, from the template **Edit Cloudflare Workers**. The token TaoChronos deploys with is enough |
-   | `CLOUDFLARE_ACCOUNT_ID` | That account's id |
-
-2. Check that `zixi` has **no DNS record of your own** in the zone `impf.ai` (Cloudflare → `impf.ai` → DNS →
-   Records). The first deploy creates the record and the certificate itself; an existing record makes it fail.
-3. Actions → **Deploy ZiXi** → Run workflow (or push to `main`). The first deploy takes a few minutes; the script
-   waits for the site to answer and checks it.
-
-After this the site works. People can use every feature with a model endpoint of their own. Sign-in and the
-TaoChronos model service need the next section.
-
-## 2. Let TaoChronos accept the new site (TaoChronos repository)
-
-Four places in `psknlr/taochronos` must name `https://zixi.impf.ai`. The first three are one small commit; a
-prepared version of it exists on the local branch `claude/allow-zixi-origin` of the session that built this
-release, and it has **not** been pushed.
-
-| Where | Change | Takes effect |
+| Part | What it does | Where you work |
 |---|---|---|
-| `cloud/console/wrangler.toml` | add the origin to `CONSOLE_ORIGIN` | when the change reaches `main` (Platform workflow) |
-| `relay/wrangler.toml` | add the origin to `ALLOWED_ORIGINS` | when the change reaches `main` (Relay workflow) |
-| `security/rules.yaml` | add the origin to `origins` | **only after** Actions → security → Run workflow → `apply` |
-| Cloudflare dashboard → Turnstile → the console's widget → Hostname management | add `zixi.impf.ai` | at once |
+| [1](#part-1-put-the-site-online) | Puts the site online | Cloudflare, and this repository's settings |
+| [2](#part-2-let-taochronos-accept-the-site) | Lets TaoChronos accept sign-in and model calls from the site | The TaoChronos repository, and Cloudflare |
+| [3](#part-3-test-it) | Tests the result | A browser |
+| [4](#part-4-afterwards) | Updating, rolling back, changing the token | — |
 
-What each missing step looks like:
+Part 1 and Part 2 do not depend on each other; do them in either order.
 
-| Symptom on zixi.impf.ai | Missing |
-|---|---|
-| You → Account says the site has no accounts | The console Worker did not exist when ZiXi was deployed: run Deploy ZiXi again |
-| "This site is not yet allowed to use TaoChronos accounts" | `CONSOLE_ORIGIN` |
-| "The human check did not pass" on every attempt | The Turnstile hostname |
-| Signed in, but the model "could not be reached" | The edge rule has not been applied (`security` → `apply`), or `ALLOWED_ORIGINS` |
+## How the pieces fit
 
-## 3. Check
+```
+your browser
+  │
+  ├─ https://zixi.impf.ai ───────────▶ Cloudflare Worker "zixi" (this repository, cloud/zixi)
+  │                                     ├─ the app's files: served as they are
+  │                                     └─ /auth/…  ─────▶ Worker "taochronos-console" (TaoChronos: accounts)
+  │
+  └─ https://chat-api.impf.ai/v1/… ──▶ Cloudflare edge rule ──▶ Worker "relay" (TaoChronos) ──▶ the model
+```
+
+Nothing of a person's data is stored on the server by ZiXi. The Worker `zixi` keeps no data: profiles, logs, memory
+and conversations stay in the browser.
+
+## See what is left, at any time
+
+This script asks the live services and prints which steps are done. It reads only and needs no token.
+
+```bash
+bash cloud/zixi/check.sh
+```
+
+Without a copy of the repository:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/psknlr/ziweidoushu/main/cloud/zixi/check.sh | bash
+```
+
+Example, before anything is done:
+
+```
+ZiXi on https://zixi.impf.ai
+  TO DO   1  the site does not answer: it is not deployed yet
+          -> Part 1: add the two repository secrets, then run the workflow Deploy ZiXi
+  look    2  sign-in requests on the site reach the account console
+          -> can be checked only once the site is deployed (step 1)
+  TO DO   3  the account console refuses sign-in from this site
+          -> Part 2, step 1: the TaoChronos change must be on main, and its workflow 'platform' must have run
+  TO DO   4  Cloudflare's edge rule stops model calls from this site before they reach the model service
+          -> Part 2, step 2: TaoChronos -> Actions -> security -> Run workflow -> apply
+  look    5  the human check (Turnstile) is on, and this script cannot read its list of hostnames
+          -> Part 2, step 3: the widget must list impf.ai or zixi.impf.ai. The real test is to start a sign-in on the site
+```
+
+---
+
+## Part 1: Put the site online
+
+The workflow **Deploy ZiXi** (`.github/workflows/deploy-zixi.yml`) builds the app and deploys it to Cloudflare. It
+runs on every push to `main`. It needs two values that only you can give it, stored as repository secrets. Until
+both are there it builds, skips the deploy, and shows the warning *"ZiXi is not deployed until the repository
+secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set"*.
+
+### Step 1. Create a Cloudflare API token
+
+If you kept the token that TaoChronos deploys with (in a password manager, for example), you can use it again and
+go to step 2. GitHub never shows a saved secret again, so it cannot be copied out of the TaoChronos repository.
+
+1. Sign in at <https://dash.cloudflare.com>. Click the profile icon (top right) → **My Profile** → **API Tokens**,
+   or open <https://dash.cloudflare.com/profile/api-tokens> directly.
+   An account-level token works as well: **Manage Account** → **Account API Tokens**; the rest is the same.
+2. Click **Create Token**. In the list of templates find **Edit Cloudflare Workers** and click **Use template**.
+3. Leave **Permissions** as the template has them. The deploy uses three of them: Account · *Workers Scripts: Edit*,
+   Account · *Account Settings: Read*, Zone · *Workers Routes: Edit*.
+4. Set the resources. This is the step most often missed:
+   - **Account Resources**: `Include` → the account that holds `impf.ai`.
+   - **Zone Resources**: `Include` → `Specific zone` → `impf.ai`. The hostname `zixi.impf.ai` belongs to this zone;
+     without it the deploy cannot attach the hostname.
+   - **Client IP Address Filtering**: leave empty. GitHub's build machines have no fixed address.
+   - **TTL**: may stay empty (no end date). If you set an end date, replace the token before that day
+     ([Part 4](#changing-the-token)).
+5. Optional: click the pencil next to the token's name and call it `zixi (GitHub Actions)`.
+6. Click **Continue to summary**. Check that both the account and `impf.ai` are listed. Click **Create Token**.
+7. Copy the token now. **It is shown only once.** If you lose it, delete it and create another.
+
+Treat the token like a password: do not put it in a chat, an issue, a commit or a screenshot. It goes into one
+place only, the secret in step 3.
+
+### Step 2. Copy the Cloudflare account id
+
+Any one of these:
+
+- left menu **Workers & Pages** → **Account Details** (right side) → copy button next to **Account ID**;
+- press `Ctrl + K` (`⌘ + K` on a Mac), type `Copy account ID`, press Enter;
+- **Domains** → `impf.ai` → **Overview** → section **API** near the bottom.
+
+It is 32 characters, digits and the letters a–f. It is not a secret, and there is no need to publish it.
+
+### Step 3. Save both as repository secrets
+
+1. Open <https://github.com/psknlr/ziweidoushu/settings/secrets/actions>
+   (the repository → **Settings** → **Secrets and variables** → **Actions**).
+2. On the tab **Secrets**, click **New repository secret**.
+3. **Name**: `CLOUDFLARE_API_TOKEN` (capitals, exactly). **Secret**: paste the token. Click **Add secret**.
+4. Click **New repository secret** again. **Name**: `CLOUDFLARE_ACCOUNT_ID`. **Secret**: paste the account id.
+   Click **Add secret**.
+5. The list **Repository secrets** now shows the two names with the time they were updated. The values are never
+   shown again; that is normal.
+
+Take care that they are *repository secrets*: not variables, not environment secrets, not Dependabot or Codespaces
+secrets. A space or line break pasted before or after a value makes it wrong.
+
+### Step 4. Check that the name `zixi` is free
+
+1. Cloudflare dashboard → `impf.ai` → **DNS** → **Records**.
+2. Type `zixi` in the search box.
+3. There must be **no record** named `zixi` (of type A, AAAA or CNAME). If you created one earlier, delete it.
+
+The first deploy creates the DNS record and the certificate itself. Cloudflare refuses to do that on a name that
+already has a record of your own.
+
+### Step 5. Run the deploy
+
+1. Open <https://github.com/psknlr/ziweidoushu/actions/workflows/deploy-zixi.yml>.
+2. Click **Run workflow** (right side), leave the branch on `main`, click the green **Run workflow**.
+3. After a few seconds a new run appears at the top of the list. Click it, then click the job **deploy**.
+4. Wait. A normal run takes about two minutes. The **first** one can take up to fifteen: Cloudflare creates the
+   DNS record and the certificate, and the script waits for the site to answer (up to ten minutes).
+5. A green check mark means the site was deployed and checked. Open the step **Deploy the Worker (zixi.impf.ai)…**
+   and look for these three lines in its log:
+
+   ```
+   sign-in: taochronos-console
+   https://zixi.impf.ai: the page, its headers and its service worker served by Cloudflare
+   https://zixi.impf.ai: sign-in through the console, which accepts this origin
+   ```
+
+6. Open <https://zixi.impf.ai>. The app is there.
+
+Yellow warnings in that step do not stop the deploy. Each one names a step that is still open:
+
+| Warning | Meaning | What to do |
+|---|---|---|
+| `ZiXi is not deployed until the repository secrets … are set` | The workflow did not find both secrets | Step 3: the names, and that they are repository secrets |
+| `no sign-in on zixi.impf.ai: the account's console Worker (taochronos-console) is not there or the token may not read it (the API answered …)` | The site is online without sign-in. `404`: this account has no console Worker. `401` or `403`: the token or the account id is wrong | Correct the secret, or deploy the TaoChronos console, then run the workflow again |
+| `the console does not accept https://zixi.impf.ai as an origin yet` | Sign-in will be refused until TaoChronos lists the site | [Part 2](#part-2-let-taochronos-accept-the-site), step 1 |
+
+From now on every push to `main` deploys the site by itself.
+
+---
+
+## Part 2: Let TaoChronos accept the site
+
+TaoChronos keeps four lists of the websites it serves. A site that is on none of them can show its pages, and
+nobody can sign in or get an answer from the model.
+
+| Guard | What it protects | The list | How a change goes live |
+|---|---|---|---|
+| Account console | Sign-in | `CONSOLE_ORIGIN` in `cloud/console/wrangler.toml` | By itself: the workflow **platform** runs when the change reaches `main` |
+| Relay | Model calls | `ALLOWED_ORIGINS` in `relay/wrangler.toml` | By itself: the workflow **relay** runs when the change reaches `main` |
+| Cloudflare edge rule | Model calls, before they reach the relay | `origins` in `security/rules.yaml` | **By hand**: the workflow **security**, action `apply` (step 2) |
+| Turnstile widget | The human check at sign-in | Hostnames, in the Cloudflare dashboard | **By hand**, in the dashboard (step 3) |
+
+### Step 1. The change in the repository
+
+This is done: [psknlr/TaoChronos#124](https://github.com/psknlr/TaoChronos/pull/124) adds `https://zixi.impf.ai`
+to the first three lists and is merged into `main`. Merging it started the workflows **platform** and **relay**,
+which deploy the console and the relay with the new lists.
+
+To confirm, open <https://github.com/psknlr/TaoChronos/actions> and look at the latest runs of **platform** and
+**relay**: both should be green. Or ask the console itself:
+
+```bash
+curl -s -w ' %{http_code}\n' -X POST -H 'Origin: https://zixi.impf.ai' -H 'Content-Type: application/json' -d '{}' https://console.impf.ai/auth/pass
+```
+
+`{"error":"session",…} 401` means the console accepts the site (it only says that nobody is signed in).
+`{"error":"origin"} 403` means the new list is not deployed yet: see the **platform** run.
+
+### Step 2. Apply the edge rule
+
+A push does not change Cloudflare's edge rules. They are written only when you ask for it.
+
+1. Open <https://github.com/psknlr/TaoChronos/actions/workflows/security.yml>.
+2. Click **Run workflow**. Branch `main`, **action**: `plan`. Click **Run workflow**.
+   `plan` writes nothing. It prints what `apply` would change.
+3. Open the run → job **edge** → the step that starts with *The rules as code against the zone*. You should see
+   one changed rule, the one that names the sites allowed to call the model:
+
+   ```
+   ~ tc-relay-origin: changed (expression)
+   ```
+
+   and at the end `nothing written (plan); run with apply to write`. If it lists changes you do not recognise,
+   read them before going on: `apply` writes everything the plan shows.
+4. Click **Run workflow** again, this time with **action**: `apply`. In the log the rules now end with `written`.
+
+The workflow needs the TaoChronos repository secret `CLOUDFLARE_SECURITY_TOKEN`. It is there if you have applied
+the rules before. If the run fails with *"the repository secret CLOUDFLARE_SECURITY_TOKEN is not set"*, follow
+TaoChronos's `security/README.md`; this is a different token from the deploy token of Part 1.
+
+Until this step is done, a signed-in person who asks a question on zixi.impf.ai sees *"The TaoChronos model
+service could not be reached."* Cloudflare stops the call before it reaches the relay.
+
+### Step 3. Add the hostname to Turnstile
+
+Turnstile is the human check shown at sign-in. A widget works only on the hostnames in its list.
+
+1. Cloudflare dashboard → **Turnstile** (left menu).
+2. Select the widget the console uses. Its **Sitekey** is the value of `turnstile` shown at
+   <https://console.impf.ai/auth/config>.
+3. Open **Settings** and find **Hostname Management**.
+4. Read the list:
+   - If it contains `impf.ai`, there is nothing to do: a hostname covers all its subdomains.
+   - If it contains only longer names (`console.impf.ai`, `chat.impf.ai`), click **Add Hostnames**, enter
+     `zixi.impf.ai` (no `https://`, no path), and click **Add**.
+
+The change works at once. Until it is done, every sign-in attempt on zixi.impf.ai ends with *"The human check did
+not pass."*
+
+---
+
+## Part 3: Test it
+
+1. Run the check from the top of this page. Steps 1 to 4 should say `done`.
+2. Open <https://zixi.impf.ai> in a private window (so that nothing is remembered from before).
+3. Go to **You**. The card **Account** offers sign-in. Sign in with your TaoChronos account: password, a code sent
+   by email, or a passkey. The card then says *"Signed in with your TaoChronos account"*.
+4. Go to **Chat** and ask a question. The answer should appear word by word.
+5. In **You** → **Account**, click **Sign out**. The card offers sign-in again.
+6. On a phone: open the site and add it to the home screen (the browser's *Install app* or *Add to Home Screen*).
+   It opens like an app and works offline, except for answers from the model.
+
+The same checks by hand, without the script:
 
 ```bash
 curl -sI https://zixi.impf.ai/ | grep -iE '^(HTTP|server|content-security-policy)'
@@ -60,13 +255,82 @@ curl -sI https://zixi.impf.ai/ | grep -iE '^(HTTP|server|content-security-policy
 curl -s -w ' %{http_code}\n' https://zixi.impf.ai/auth/me
 ```
 
-The second should answer `{"error":"session",…} 401` (the console is reached and nobody is signed in). Then open
-the site, go to You, sign in, and ask a question in Chat. More checks are in `cloud/zixi/README.md`.
+```bash
+curl -s -w ' %{http_code}\n' -X POST -H 'Origin: https://zixi.impf.ai' -H 'Content-Type: application/json' -d '{}' https://chat-api.impf.ai/v1/chat/completions
+```
 
-## What stays as it was
+The first shows `HTTP/2 200`, `server: cloudflare` and a `content-security-policy` line. The second answers
+`{"error":"session",…} 401`: the console is reached and nobody is signed in. The third answers
+`{"error":{…,"type":"sign_in"}} 401`: the edge rule and the relay accept the site and ask for an account. More
+checks are in [`cloud/zixi/README.md`](../cloud/zixi/README.md).
 
-- GitHub Pages keeps deploying from `main` as before. That copy has no account service; it does not ask for one.
-- The Android and iOS builds are unchanged in how they are built and signed. They contain the new version of the
-  app and use a model endpoint the person configures.
-- Nothing is stored on the server. The Worker keeps no data; profiles, logs, memory and conversations stay in the
-  browser.
+---
+
+## Part 4: Afterwards
+
+### Updating the site
+
+Merge a change into `main`. **Deploy ZiXi** runs by itself and the new version is online a few minutes later.
+People who have the site open see a notice that a new version is ready and choose when to switch to it.
+
+To deploy by hand: Actions → **Deploy ZiXi** → **Run workflow**. A manual run deploys the branch you choose **to
+the real site**, so leave it on `main` unless you mean to publish another branch.
+
+### Going back to an earlier version
+
+Cloudflare dashboard → **Workers & Pages** → `zixi` → **Deployments** → the three dots next to an earlier version
+→ **Rollback**. This takes effect in seconds. The next deploy from `main` replaces it again, so also revert the
+change in the repository.
+
+### Changing the token
+
+Create a new token (Part 1, step 1) → update the secret `CLOUDFLARE_API_TOKEN` (the pencil next to its name) →
+run **Deploy ZiXi** → when it is green, delete the old token in Cloudflare.
+
+### Taking the site down
+
+Cloudflare dashboard → **Workers & Pages** → `zixi` → **Settings** → **Domains & Routes** → remove
+`zixi.impf.ai`. The site stops answering. To keep it from coming back with the next push, also remove the two
+repository secrets, or the workflow file.
+
+### What it costs
+
+Cloudflare does not charge for requests to a Worker's static files, and almost every request to ZiXi is one. Only
+sign-in calls (`/auth/…`) and `/index.html` run the Worker and count against the plan's request limit.
+
+### What stays as it was
+
+- **GitHub Pages** (<https://psknlr.github.io/ziweidoushu/>) is deployed by its own workflow, **Deploy Pages**,
+  on every push to `main`. That copy has no accounts and does not ask for one. If its run fails with
+  *"Deployment failed, try again later"*, open the run and click **Re-run failed jobs**.
+- **The Android and iOS apps** are built as before. They use a model endpoint the person sets up under You →
+  Settings.
+
+---
+
+## When something goes wrong
+
+In the workflow **Deploy ZiXi**:
+
+| What you see | Cause | What to do |
+|---|---|---|
+| Green run, the summary says *ZiXi was built, not deployed* | At least one of the two secrets is missing | Part 1, step 3 |
+| The deploy step fails with an error about authentication, authorisation or permission | The token is wrong, expired, or lacks a permission or a resource; or the account id belongs to another account | Create the token again from the template, with the account and the zone `impf.ai` included (Part 1, step 1); check the account id |
+| `zixi.impf.ai already has a DNS record of the account's own…` | A record named `zixi` existed before the deploy | Delete the record (Part 1, step 4) and run the workflow again. The Worker is uploaded; only its hostname is missing |
+| `https://zixi.impf.ai is not served by Cloudflare after 10 minutes` | The DNS record or the certificate is not ready | Cloudflare → `impf.ai` → **SSL/TLS** → **Edge Certificates**: wait until the certificate for `zixi.impf.ai` is active, then run the workflow again |
+| `the page carries no Content-Security-Policy` or `… answers 307, not 200` | The deploy is incomplete | Run the workflow again; if it repeats, see `cloud/zixi/README.md` |
+
+On the site:
+
+| What you see | Cause | What to do |
+|---|---|---|
+| The browser cannot find zixi.impf.ai | Not deployed yet, or the DNS record is minutes old | Part 1; then wait a few minutes |
+| You → Account says *"No accounts on this copy of ZiXi"* or *"This site has no accounts."* | The site was deployed without the console | Run **Deploy ZiXi** again and read the warning that starts with `no sign-in` |
+| *"This site is not yet allowed to use TaoChronos accounts."* | The console does not list the site | Part 2, step 1: the **platform** run |
+| *"The human check did not pass."* on every attempt | The Turnstile widget does not list the hostname | Part 2, step 3 |
+| *"The human check could not be loaded."* | A content blocker or the network stops Turnstile | Switch the blocker off for the site and reload |
+| Signed in, and Chat says *"The TaoChronos model service could not be reached."* | The edge rule is not applied, or the relay does not list the site | Part 2, step 2; then the **relay** run of step 1 |
+| An old version is shown after a deploy | The installed app keeps its files until you accept the update | Accept the update notice, or close and reopen the app |
+
+If none of these fits, run the check script and read the log of the last **Deploy ZiXi** run: both name the step
+that is missing.

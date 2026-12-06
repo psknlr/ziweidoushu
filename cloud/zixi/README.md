@@ -36,6 +36,7 @@ change at sign-in and sign-out; one kept in the service worker's cache would be 
 | `src/worker.ts` | the Worker (tests: `test/worker.test.ts`, run with `npx vitest run cloud` from the repository root) |
 | `_headers` | response headers of the static files: caching, the security headers, the Content-Security-Policy |
 | `deploy.sh` | copies `_headers` into the build, adds the `CONSOLE` binding when the account has the console, deploys, checks the site |
+| `check.sh` | asks the live site, the console and the relay which of the steps below are done; reads only, needs no token |
 | `package.json`, `package-lock.json` | the exact wrangler the deploy runs (`npm ci --ignore-scripts`, then `npx --no`) |
 
 ## Deploying
@@ -82,7 +83,10 @@ blocks the site itself.
    Cloudflare blocks model calls from this site before they reach the relay, with a 403 page that carries no CORS
    headers: the browser reports a network error.
 
-## Checking by hand
+## Checking
+
+`bash cloud/zixi/check.sh` asks the live services and prints, step by step, what is done and what is left (the
+steps are those of [`docs/deploy-zixi.md`](../../docs/deploy-zixi.md), the owner's tutorial). By hand:
 
 ```bash
 curl -sI https://zixi.impf.ai/ | grep -iE '^(HTTP|server|cache-control|content-security-policy)'
