@@ -9,6 +9,7 @@ import { TimeNav, type HoroscopeMode } from './components/TimeNav.js';
 import { AIPanel } from './components/AIPanel.js';
 import { CORE_KEY, CoreChat } from './components/CoreChat.js';
 import { NourishView } from './components/NourishView.js';
+import { TarotView } from './components/TarotView.js';
 import { TodayView, type NavigateTarget } from './components/TodayView.js';
 import { YouView } from './components/YouView.js';
 import { loadChannel, saveChannel, type Channel } from './lib/ai-channel.js';
@@ -47,6 +48,7 @@ const NAV_ITEMS: { id: View; label: Text; icon: (size: number) => ReactNode }[] 
 const DISCOVER_ITEMS: { id: DiscoverSection; label: Text }[] = [
   { id: 'profile', label: { en: 'Birth details', zh: '排盘与档案' } },
   { id: 'chart', label: { en: 'Chart', zh: '星盘' } },
+  { id: 'tarot', label: { en: 'Tarot', zh: '塔罗' } },
 ];
 const CHAT_ITEMS: { id: ChatDomain; label: Text }[] = [
   { id: 'core', label: { en: 'ZiXi', zh: '紫析' } },
@@ -240,11 +242,18 @@ export function App() {
   const navigate = useCallback(
     (target: NavigateTarget) => {
       if (target.nourish) setNourishRequest({ section: target.nourish, nonce: Date.now() });
+      if (target.discover) setDiscoverSection(target.discover);
       if (target.view === 'chat') setChatDomain(target.chartReading ? 'chart' : 'core');
       setView(target.view);
     },
-    [setView],
+    [setView, setDiscoverSection],
   );
+
+  /** 打开「探索 → 塔罗」(个人方案里"今日一牌"的入口) */
+  const openTarot = useCallback(() => {
+    setDiscoverSection('tarot');
+    setView('discover');
+  }, [setDiscoverSection, setView]);
 
   /** 把一个问题交给紫析(通用对话)并切到对话页 */
   const askCore = useCallback(
@@ -570,7 +579,7 @@ export function App() {
 
         {nourishSeen && (
           <div hidden={view !== 'nourish'}>
-            <NourishView active={view === 'nourish'} request={nourishRequest} onAsk={askCore} />
+            <NourishView active={view === 'nourish'} request={nourishRequest} onAsk={askCore} onTarot={openTarot} />
           </div>
         )}
 
@@ -603,6 +612,8 @@ export function App() {
                   maxGroup={MAX_GROUP_MEMBERS}
                 />
               </div>
+            ) : discoverSection === 'tarot' ? (
+              <TarotView active={view === 'discover'} onAsk={askCore} />
             ) : (
               chartBoards
             )}

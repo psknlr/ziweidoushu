@@ -160,9 +160,18 @@ are never relaxed automatically."
 | Cultural fit | 15 | The cuisines the person chose, and dishes that are everyday options where they live |
 | Affordability | 10 | A coarse cost tier per food: a heuristic, not a price |
 | Diversity | 5 | Food groups and distinct dishes |
-| Seasonality | 5 | **Neutral for every plan**: the seed data has no seasonal produce information |
+| Seasonality | 5 | Neutral (0.5) unless the personal plan hands over lens scores; see below |
 
 A repetition penalty discourages dishes eaten in the last days.
+
+**With the personal plan's lenses** (`PlanRequest.tradition`, a score between −1 and 1 per food), the last
+objective becomes "how well the day's dishes match the lenses" and the weights change to `PERSONAL_WEIGHTS`:
+nutrition 30, evidence 20, preference 12, cultural fit 12, affordability 8, diversity 3, lenses 15. The 15 points
+are taken from the four preference-like objectives; nutrition and evidence keep their 50. A dish's fit is the
+mean of its ingredients' scores weighted by the square root of their grams (so a pinch of ginger counts, but less
+than the main ingredient), and the day's value is 0.5 plus the mean fit, clamped to 0…1. The hard constraints do
+not read the scores: a test checks that a lens-informed plan stays inside the same energy range and breaks no
+requirement.
 
 Every plan carries a five-question explanation: *What is recommended? Why does it suit you? What is it based on?
 What is uncertain? What can you change?* A day changed by hand is re-checked with `reviewDay`, and anything it
@@ -196,9 +205,56 @@ claim) or `precaution`.
 - The food-and-medicine catalogue entries cite the official notice that lists them. Ginseng is recorded as *not*
   in that catalogue.
 - Medicinal-style soups and teas use everyday foods only, and are held back in pregnancy and breastfeeding, for
-  anyone on an anticoagulant, and for conditions that need a care team.
+  anyone on an anticoagulant or a diabetes medicine, for conditions that need a care team, and until a birth
+  year is given (they are suggested to adults only). The list of care-team conditions is the screening's own
+  (`CONDITIONS_NEEDING_CARE_TEAM` in `safety.ts`): wellness and movement read the same one.
 - **Solar terms adapt to where the person lives:** seasonal in the temperate north, mirrored in the southern
   hemisphere, and a cultural calendar marker only in the tropics (Singapore), where no local season is claimed.
+
+## The personal plan (`personal.ts`)
+
+`buildPersonalPlan` takes the profile, the engine's targets, the constitution the person picked, a weather
+reading, a few chart symbols and the weight target, and returns one day's suggestions with a `Reason` for every
+item. A reason has a basis (`science`, `practical`, `tradition` or `symbolic`), the lens it came from, a text in
+both languages and, for a cited guideline, the page and the sentence as it stands there.
+
+| Module | What it holds |
+|---|---|
+| `rationale.ts` | The reason type, the four basis labels, the lens weights (constitution 3, weather 2, season 2, each chart lens 1) and the standing principle shown above every plan |
+| `constitution.ts` | The nine constitution names with a plain description, a food leaning and a movement leaning each; an informal 27-statement self-check (`scoreSelfCheck`); the disclaimer |
+| `food-tradition.ts` | For about 130 foods of the FoodGraph: traditional nature, qualities (moistening, drying, strengthening, moving…) and five-colour element |
+| `weather.ts` | A weather reading reduced to hot/warm/mild/cool/cold, humid, dry, wet, windy; seven presets; a strict reader of Open-Meteo's answer; the WHO's hot-weather sentences |
+| `teas.ts` | Fifteen everyday drinks with ingredients, method, cautions and who they suit; `suggestTeas` applies allergens, diet, caffeine and alcohol exclusions and the medicinal-recipe screening |
+| `movement.ts` | 21 activities with their 2024 Compendium codes and MET values; three weekly outlines; `planMovement` ranks by weather and constitution and quotes the CDC and WHO guidance |
+| `weight-goal.ts` | `checkWeightGoal` (no target below the healthy BMI floor of the pack), `planWeight` (deficit as planned by `computeTargets`, expected pace, weeks to target as a range, 5% milestone, trend from smoothed weigh-ins, next-step suggestions) |
+| `personal.ts` | The lenses, the food scores, the lists, `mealRationale` for a dish |
+
+What stays fixed whatever the lenses say:
+
+- `computeTargets` has no lens input. The only new target input is `pace` (`gentle` caps the deficit at 250 kcal
+  a day instead of 500); the cap of 20% of maintenance and the calorie floors still apply.
+- Foods put forward pass `foodAllowed` with the person's effective constraints, are not on their dislike list,
+  come from whole-food groups, and are not processed meat, deep-fried, sugary or salty condiments, or alcohol.
+  Among equally scored foods the food groups take turns, and foods that more dishes are cooked with come first.
+- Under 18 no tradition or symbolic lens is active (the card of the day included) and no tea or movement
+  outline is given; the WHO's hot-weather advice, which is science, still shows.
+- The movement outline is kept gentle, with a note to agree it with the care team first, for the screening's
+  care-team conditions, high blood pressure, a diabetes medicine, pregnancy and breastfeeding. On a hot day no
+  vigorous activity is suggested.
+- The self-check is ZiXi's own wording. It is not the published clinical constitution questionnaire, which was
+  not reproduced, and its result is called a tendency, never a diagnosis.
+- Teas are food-grade only; `TEA_NOTES.noDecoctions` says why there are no formulas. Items that are not on the
+  2002 food-and-medicine list (tangerine peel is listed there as 橘皮; rose, ginseng, astragalus and ophiopogon
+  are not on it) are marked as ordinary foods where they are foods, and are otherwise not used.
+- The weight plan is withheld wherever the screening forbids a deficit, and where the estimated maintenance
+  already sits at the calorie floor (no room for a deficit). It never lowers calories on its own when progress
+  is slow: it asks for complete logs, after which the adaptive maintenance estimate does the adjusting. The
+  time to the target is a range; when the low end of the maintenance estimate leaves under 100 kcal a day of
+  deficit, no upper figure is given.
+- Guideline figures in this layer are limited to sentences read on the cited pages on 2026-12-06: CDC (adult and
+  older-adult activity, activity and weight, steps for losing weight), NHS (pace of weight loss) and WHO
+  (physical activity, heat and health). The 7,700 kcal per kilogram used for projections is a rule of thumb and
+  is labelled as one.
 
 ## Nutrition digital twin and the dashboard
 
@@ -223,7 +279,13 @@ record, and allergen consistency.
 
 ## Limits
 
-- No clinician or dietitian has reviewed the rules, the recipes or the safety logic.
+- No clinician or dietitian has reviewed the rules, the recipes or the safety logic. No TCM practitioner has
+  reviewed the constitution descriptions, the food-trait table or the teas; they are tradition as commonly
+  described, and sources differ.
+- The movement outline is for healthy adults. It has no injury, cardiac or medication screening beyond the
+  conditions the nutrition screening already asks about, and it is not a training programme.
+- Weight projections assume a constant deficit and 7,700 kcal per kilogram. Real change is slower and uneven;
+  the range shown reflects only the uncertainty of the maintenance estimate.
 - Guideline values were read from the cited pages on the dates recorded in the rules; guidelines change.
 - Recipes are estimates. Stall and home cooking vary widely, above all in oil, sauces and salt.
 - Allergen data describes typical ingredients. It cannot know a brand's or a stall's recipe, and cannot rule out

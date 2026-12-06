@@ -103,7 +103,7 @@ html[lang='en'] .seg-btn { letter-spacing: 0.4px; }
 .brief-card.meals { border-color: var(--jade-line); background: linear-gradient(160deg, rgba(47, 159, 132, 0.14), rgba(24, 25, 52, 0.72) 60%); }
 .brief-card.cultural { border-style: dashed; border-color: rgba(212, 185, 130, 0.4); }
 .brief-card.reflection { border-color: rgba(142, 145, 245, 0.4); }
-.quick-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 720px) { .quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .quick {
   display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 13px; text-align: left; cursor: pointer;

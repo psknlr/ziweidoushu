@@ -28,6 +28,7 @@ import {
 } from '@ziwei/nutrition';
 import { IconTrash } from '../Icons.js';
 import { addWeight, completeDaysStore, eraseNourish, intakeDays, logStore, removeWeight, updateProfile, type Guidance } from '../../lib/nourish-store.js';
+import { erasePersonal } from '../../lib/personal-store.js';
 import { toast } from '../../lib/toast.js';
 import { Check, Disclosure, FallbackLabel, Notices, Remark, SourceLink, useT } from './common.js';
 import { CONDITION_LABELS, CUISINE_LABELS, DATA_STATUS_LABELS, DIET_LABELS, LIFE_STAGE_LABELS, MEDICATION_LABELS, MODE_LABELS, SEX_LABELS, dayLabel, fmt, fmtAuto, gapReason, quantityLabel, unitText } from './labels.js';
@@ -571,19 +572,20 @@ function DeleteData() {
       <h2 id="nz-delete-title">{t.t('Your data', '你的数据')}</h2>
       <p className="field-note">
         {t.t(
-          'Your Nourish profile, plans, food log and preferences are stored on this device only, and are part of your own backup file. Nothing is sent anywhere unless you ask ZiXi a question about it in chat.',
-          '你的"滋养"档案、计划、饮食记录与偏好只保存在这台设备上,并包含在你自己的备份文件里。除非你在对话中就此向紫析提问,否则不会发送到任何地方。',
+          'Your Nourish profile, plans, food log, preferences and personal-plan settings (constitution, self-check answers, weight target, weather place) are stored on this device only, and are part of your own backup file. Nothing is sent anywhere unless you ask ZiXi a question about it in chat, or switch on live weather, which sends the place you chose to the weather service.',
+          '你的"滋养"档案、计划、饮食记录、偏好以及个人方案的设置(体质、自测作答、体重目标、天气地点)只保存在这台设备上,并包含在你自己的备份文件里。除非你在对话中就此向紫析提问,或开启实时天气(会把你选择的地点发送给天气服务),否则不会发送到任何地方。',
         )}
       </p>
       {confirming ? (
         <div className="nz-notice violation" role="alertdialog" aria-labelledby="nz-delete-ask">
-          <p id="nz-delete-ask">{t.t('Delete your Nourish profile, plans, food log and preferences from this device? This cannot be undone.', '要从这台设备上删除你的"滋养"档案、计划、饮食记录与偏好吗?此操作无法撤销。')}</p>
+          <p id="nz-delete-ask">{t.t('Delete your Nourish profile, plans, food log, preferences and personal-plan settings from this device? This cannot be undone.', '要从这台设备上删除你的"滋养"档案、计划、饮食记录、偏好与个人方案设置吗?此操作无法撤销。')}</p>
           <div className="btn-row">
             <button
               type="button"
               className="btn danger"
               onClick={() => {
                 eraseNourish();
+                erasePersonal();
                 toast(t.t('Your Nourish data was deleted from this device.', '已从这台设备上删除你的"滋养"数据。'), { tone: 'success' });
               }}
             >

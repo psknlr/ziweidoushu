@@ -1,14 +1,15 @@
-# ZiXi 0.5: what this version is
+# ZiXi 0.6: what this version is
 
 **ZiXi (紫析) — a personal life intelligence agent. "Know Yourself. Live Better."**
 
-Version 0.5 turns the Zi Wei Dou Shu workbench into a broader personal app with three areas:
+Version 0.5 turned the Zi Wei Dou Shu workbench into a broader personal app with three areas. Version 0.6 adds
+the personal plan and Tarot:
 
 | Area | What it holds in this version |
 |---|---|
-| **Discover** | The existing chart engines (Zi Wei Dou Shu, BaZi, Western astrology, synastry) and chart reading |
-| **Nourish** | New: a nutrition engine, meal planning, a food log, Singapore hawker ordering, food-wellness tradition |
-| **Evolve** | New: a daily briefing, reflection prompts, reminders the person controls, and consent-based memory |
+| **Discover** | The chart engines (Zi Wei Dou Shu, BaZi, Western astrology, synastry), chart reading, and (0.6) Tarot: a card of the day and question spreads |
+| **Nourish** | A nutrition engine, meal planning, a food log, Singapore hawker ordering, food-wellness tradition, and (0.6) the personal plan: constitution, solar term, weather, chart symbolism, a weight target, everyday teas and a movement outline, each suggestion with its reason |
+| **Evolve** | A daily briefing, reflection prompts, reminders the person controls, and consent-based memory |
 
 This page says what was built, what was deliberately left out, and what is still missing. The engine is described
 in [nutrition.md](nutrition.md); deployment in [deploy-zixi.md](deploy-zixi.md).
@@ -33,6 +34,68 @@ It is enforced in code, not only stated:
   advice", and never reaches the targets.
 - **Every model prompt starts with the same constitution** (`ZIXI_CONSTITUTION` in `apps/web/src/lib/agents.ts`),
   which states the rule in English and Chinese.
+- **The personal plan is built in layers** (0.6, next section): constitution, season, weather and chart symbols
+  are given to the planner only as a preference between foods that already meet every requirement. A test builds
+  the plan with every lens on and with every lens off and checks that the targets are identical.
+
+## The personal plan: what each kind of input may do
+
+The request behind 0.6 was meal planning "based on" TCM constitution, sun sign, Zi Wei Dou Shu and BaZi, with
+solar terms and weather, a weight-loss target, teas and decoctions, exercise, and Tarot. A birth chart cannot say
+how many calories a body needs, so the plan is built in three layers, and every line it shows carries a tag for
+the layer it comes from.
+
+| Layer | Inputs | What it decides | Tag |
+|---|---|---|---|
+| **Science** | Body data, activity, goal, the health screening, allergens and diet, the weight target, cited guidelines | Calories, nutrients, limits, what is excluded, the deficit and its safety floors, movement amounts | Science |
+| **Tradition** | The constitution the person picked (weight 3; further tendencies 1.5), today's weather (2), the solar term's season (2) | A leaning between foods, teas and activities that already fit | Tradition |
+| **Symbolism** | BaZi favourable elements, the sun sign's element, the Zi Wei five-element bureau (weight 1 each); a Tarot card (no weight) | A light colour-and-element touch on the same choice; the card gives a theme for the day and chooses nothing | Symbolic |
+
+A fourth tag, **Practical**, marks everyday good sense that is not a guideline figure (for example "indoors, so
+the rain does not get in the way").
+
+- **Food.** Each lens "pushes" towards some traditional food traits and away from others. A food's score is the
+  weighted sum of the pushes it matches divided by the weight in play, so it lies between −1 and 1. The screen
+  lists foods to lean towards and foods tradition would go easy on, each with its reasons. Only whole foods that
+  pass the person's allergens and diet are put forward.
+- **Meals.** With "let my lenses help choose the meals" on, the planner gives 15 of its 100 points to how well a
+  day's dishes match those scores, taken from taste, cuisine, cost and variety. The 50 points for nutrition and
+  guideline agreement are untouched, and no hard constraint reads the scores. Each dish then says which lens it
+  fits. Only today has weather; later days of a week go by constitution, their own season and the chart.
+- **Constitution.** The nine names are the ones in common use (平和、气虚、阳虚、阴虚、痰湿、湿热、血瘀、气郁、特禀).
+  The person picks one, or takes an informal 27-statement self-check written for ZiXi. It is not the standard
+  clinical questionnaire and is not a diagnosis; the screen says so.
+- **Weather.** Described by hand from seven presets (nothing leaves the device), or read live for a city the
+  person types. Hot weather brings the World Health Organization's advice on drinking and exertion, quoted with
+  its source.
+- **Weight target.** A target in kilograms and a pace (gentle: about 250 kcal a day under maintenance; standard:
+  up to 500). The engine refuses a target below the healthy BMI range used where the person lives, keeps its
+  calorie floors, and shows no deficit to anyone the screening excludes (pregnancy, under 18, an eating-disorder
+  history, conditions needing a care team), or where the estimated maintenance is already at the calorie floor.
+  It projects the time to the target as a range, because maintenance is an estimate, marks 5% of the starting
+  weight as the first milestone, and reads the trend from the person's own weigh-ins (at least three over two
+  weeks). It never cuts calories by itself when the trend is slow.
+- **Teas.** Fifteen everyday drinks made from ordinary foods and from items on China's 2002 food-and-medicine
+  list. **No prescription decoctions or herbal formulas are offered**: those are medicines chosen by a registered
+  practitioner for one person, and the screen says so. Herb-based drinks are held back wherever the engine holds
+  back medicinal-style dishes: in pregnancy and breastfeeding, on an anticoagulant or a diabetes medicine, with
+  a condition that needs a care team, and until a birth year is given. No tea is described as causing weight
+  loss.
+- **Movement.** A weekly outline (starting at 3 × 20 minutes, or the guideline's 150 minutes a week, or more),
+  with activities ranked by weather and constitution, quoted CDC and WHO guidance, and energy estimates from the
+  2024 Compendium of Physical Activities. It is kept gentle, with nothing vigorous, for pregnancy and
+  breastfeeding, for conditions that need a care team, for high blood pressure and for anyone on a diabetes
+  medicine, and it shows no calorie figures where the engine withholds them. Under 18 there is no outline. It
+  is not a training programme.
+- **Tarot.** A 78-card deck with original bilingual texts, five spreads, and seeded draws made on the device, so a
+  saved spread comes back exactly. Card faces are drawn from number and suit; no deck artwork is used. A reading
+  by ZiXi follows fixed rules: reflection, not prediction, and no health, legal or financial claims.
+
+**Live weather and the outside world.** Live weather uses Open-Meteo. It is off until the person switches it
+on; then the place name they typed and that place's coordinates, rounded to two decimals, are sent, with no
+account, cookie or referrer. The device's own location is never requested. Open-Meteo's data is CC BY 4.0 and is
+credited on screen; its free service is for non-commercial use, so a commercial deployment needs their paid plan
+or another source (see `cloud/zixi/README.md`).
 
 ## How the app is arranged
 
@@ -42,8 +105,8 @@ Five tabs, conversation first:
 |---|---|
 | **Chat** | "How can I help you today?" with six starting points. A general ZiXi conversation, and (once a chart is cast) chart reading |
 | **Today** | The daily briefing: today's meals, one thing from yesterday's own log or a cited guideline message, the cultural calendar (if switched on), a reflection prompt, due reminders |
-| **Nourish** | Plan, Log, Hawker (Singapore), Food wellness, Profile |
-| **Discover** | Birth details and saved profiles; the chart boards |
+| **Nourish** | Plan, Personal (0.6), Log, Hawker (Singapore), Food wellness, Profile |
+| **Discover** | Birth details and saved profiles; the chart boards; Tarot (0.6) |
 | **You** | Account, language and region, memory, reminders, how ZiXi works, settings |
 
 The interface is in English and Simplified Chinese (the language button in the header). The chart boards and the
@@ -59,12 +122,13 @@ is handed.
 |---|---|
 | ZiXi Core | A deterministic router (`route()`): picks the domain, flags medical wording, mixed chart-and-health questions and possible crisis messages |
 | Zi Wei, BaZi, Astro | The existing chart engines |
+| Tarot | The Tarot engine in `@ziwei/core`: deck, spreads, seeded draws, and the fixed rules a reading must follow |
 | Nutrition, Meal, Food, Evidence, Local | `@ziwei/nutrition`: targets, the planner, the FoodGraph, the policy registry, the country packs |
-| Food wellness | Tradition and solar terms, each item labelled with its evidence class |
+| Food wellness | Tradition and solar terms, each item labelled with its evidence class; in 0.6 also constitution, weather and everyday teas, which steer choices and change no number |
 | Safety | Eligibility screening and constraint checks in the engine, plus an allergen scan of every model answer |
 | Memory | Local, per-domain storage with consent |
 | Life | A language model, for reflection and planning conversations |
-| Fit | Limited: general activity guidance only. No training plans |
+| Fit | An engine since 0.6: a weekly movement outline from public guidelines and the Compendium's MET values. Not a training programme |
 
 Which model answers depends on the copy, not on a setting. On zixi.impf.ai it is TaoChronos's default service,
 Tao-R1, for a signed-in TaoChronos account; that site has no model settings. On a copy without the account service
@@ -131,6 +195,10 @@ there the safeguards are the prompt rules and the allergen scan of each answer, 
 
 ## What is not built, and what needs doing before real use
 
+- **The tradition and symbolism layers are not evidence.** Food natures, the constitution leanings, the tea
+  descriptions and the five-colour and four-element pairings are recorded as tradition or symbolism and were not
+  tested as health claims. Sources disagree on many of them; ZiXi's table is one reading. No TCM practitioner has
+  reviewed it.
 - **No clinical review.** No clinician or dietitian has reviewed the rules or the recipes. Registry values are
   marked `source_verified` (read against the cited source), never `clinically_reviewed`. The app describes itself
   as general wellness information for suitable adults, and withholds personal targets in pregnancy and

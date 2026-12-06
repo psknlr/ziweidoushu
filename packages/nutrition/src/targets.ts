@@ -26,11 +26,16 @@ export const GOAL_LABELS: Record<Goal, { en: string; zh: string }> = {
   healthy_ageing: { en: 'Healthy ageing', zh: '健康老龄' },
 };
 
+/** How fast a weight-loss goal is pursued: the size of the daily deficit, inside the safety policy. */
+export type Pace = 'gentle' | 'standard';
+
 export interface TargetInput {
   pack: PackId;
   body: BodyProfile;
   lifeStage: LifeStage;
   goal: Goal;
+  /** only read with the goal `lose_weight`; `standard` when absent */
+  pace?: Pace;
   conditions?: readonly ConditionId[];
   medications?: readonly MedicationClass[];
   eatingDisorderHistory?: boolean;
@@ -89,6 +94,8 @@ export const SAFETY_POLICY = {
   energyFloorKcal: { female: 1200, male: 1500 } as const,
   /** largest deficit in kcal/day, whatever the share of maintenance */
   maxDeficitKcal: 500,
+  /** the deficit of the gentle pace, kcal/day */
+  gentleDeficitKcal: 250,
   surplusKcal: 250,
   /** half-width of the target range around its centre */
   targetBand: 0.05,
@@ -178,9 +185,10 @@ export function computeTargets(input: TargetInput, options: ActivationOptions = 
   let energyZh = '维持:按你的身高体重与活动量估算的区间。';
   if (input.goal === 'lose_weight') {
     if (eligibility.allowDeficit) {
-      adjustment = -Math.min(SAFETY_POLICY.maxDeficitKcal, maintenance.central * eligibility.maxDeficitShare);
-      energyEn = `A gradual deficit of about ${round(-adjustment, 10)} kcal a day below your estimated maintenance.`;
-      energyZh = `在估算的维持水平之下,每天约 ${round(-adjustment, 10)} 千卡的温和缺口。`;
+      const cap = input.pace === 'gentle' ? SAFETY_POLICY.gentleDeficitKcal : SAFETY_POLICY.maxDeficitKcal;
+      adjustment = -Math.min(cap, maintenance.central * eligibility.maxDeficitShare);
+      energyEn = `A ${input.pace === 'gentle' ? 'gentle' : 'gradual'} deficit of about ${round(-adjustment, 10)} kcal a day below your estimated maintenance.`;
+      energyZh = `在估算的维持水平之下,每天约 ${round(-adjustment, 10)} 千卡的${input.pace === 'gentle' ? '小幅' : '温和'}缺口。`;
     } else {
       energyEn = 'Kept at maintenance: an energy deficit is not planned for you (see the notes).';
       energyZh = '保持在维持水平:不为你安排热量缺口(见说明)。';
@@ -195,6 +203,16 @@ export function computeTargets(input: TargetInput, options: ActivationOptions = 
   if (central < floor) {
     central = floor;
     adjustment = central - maintenance.central;
+    if (input.goal === 'lose_weight' && eligibility.allowDeficit) {
+      // the sentence written above named the deficit before the floor cut it short
+      if (adjustment < 0) {
+        energyEn = `A deficit of about ${round(-adjustment, 10)} kcal a day below your estimated maintenance, held at ZiXi's safety floor.`;
+        energyZh = `在估算的维持水平之下,每天约 ${round(-adjustment, 10)} 千卡的缺口,以紫析的安全下限为界。`;
+      } else {
+        energyEn = "Set at ZiXi's safety floor: your estimated maintenance is at or below it, so no deficit is planned.";
+        energyZh = '定在紫析的安全下限:你估算的维持水平已不高于这一下限,因此不安排热量缺口。';
+      }
+    }
     notices.push({
       code: 'energy_floor',
       severity: 'caution',

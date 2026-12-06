@@ -52,7 +52,8 @@ export interface Eligibility {
   notices: Notice[];
 }
 
-const CONDITIONS_NEEDING_CARE_TEAM: readonly ConditionId[] = ['diabetes', 'kidney_disease', 'cardiovascular', 'liver_disease', 'cancer_treatment', 'digestive_disease', 'other_medical'];
+/** Conditions for which diet is a matter for the person's own care team. Wellness and movement go by the same list. */
+export const CONDITIONS_NEEDING_CARE_TEAM: readonly ConditionId[] = ['diabetes', 'kidney_disease', 'cardiovascular', 'liver_disease', 'cancer_treatment', 'digestive_disease', 'other_medical'];
 
 export function screenEligibility(p: SafetyProfile): Eligibility {
   const notices: Notice[] = [];

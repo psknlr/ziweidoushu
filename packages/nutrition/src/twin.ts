@@ -16,7 +16,7 @@ import type { MealPrefs } from './optimiser.js';
 import { PACKS, bmiCategory } from './packs.js';
 import type { LifeStage, Sex } from './registry.js';
 import { NO_CONSTRAINTS, type ConditionId, type DietConstraints, type MedicationClass, type Notice } from './safety.js';
-import type { Goal, TargetInput } from './targets.js';
+import type { Goal, Pace, TargetInput } from './targets.js';
 import type { WeightEntry } from './adaptive.js';
 import type { Climate, Hemisphere } from './solar-terms.js';
 import { wellnessEligibility } from './wellness.js';
@@ -56,6 +56,11 @@ export interface NourishProfile {
   likedRecipes: string[];
   dislikedFoods: string[];
   weights: WeightEntry[];
+  /**
+   * A weight target, when the person set one. Only its pace reaches the targets, and only with the goal
+   * `lose_weight`; the target itself is checked and projected in weight-goal.ts.
+   */
+  weightGoal?: { targetKg: number; pace: Pace; startKg: number; startDate: string } | null;
   updatedAt: string;
 }
 
@@ -109,7 +114,16 @@ export function bodyOf(p: NourishProfile, now = new Date()): BodyProfile | null 
 export function toTargetInput(p: NourishProfile, now = new Date()): TargetInput | null {
   const body = bodyOf(p, now);
   if (!body || !p.screeningAnswered) return null;
-  return { pack: p.residence, body, lifeStage: p.lifeStage, goal: p.goal, conditions: p.conditions, medications: p.medications, eatingDisorderHistory: p.eatingDisorderHistory };
+  return {
+    pack: p.residence,
+    body,
+    lifeStage: p.lifeStage,
+    goal: p.goal,
+    ...(p.goal === 'lose_weight' && p.weightGoal ? { pace: p.weightGoal.pace } : {}),
+    conditions: p.conditions,
+    medications: p.medications,
+    eatingDisorderHistory: p.eatingDisorderHistory,
+  };
 }
 
 /**

@@ -21,9 +21,12 @@ import { Markdown } from '../lib/markdown.js';
 import { memoryPrompt } from '../lib/memory.js';
 import type { NourishSection, View } from '../lib/nav.js';
 import { planFor, plansStore, logStore, profileStore, targetsFor, totalsOn } from '../lib/nourish-store.js';
+import { personalFor } from '../lib/personal.js';
+import { personalStore } from '../lib/personal-store.js';
 import { usePwa } from '../lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
 import { streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
+import { dailyCard, tarotStore } from '../lib/tarot-store.js';
 import { localDate } from '../lib/tasks.js';
 import { toast } from '../lib/toast.js';
 import { memoryStore } from '../lib/zixi-stores.js';
@@ -176,7 +179,7 @@ function groupByDay(list: Conversation[], lang: Lang, now = new Date()): { label
   return groups;
 }
 
-const DOMAIN_TAG: Record<Route['domain'], Text> = { nourish: { en: 'Nourish', zh: '滋养' }, chart: { en: 'Discover', zh: '探索' }, life: { en: 'Evolve', zh: '成长' } };
+const DOMAIN_TAG: Record<Route['domain'], Text> = { nourish: { en: 'Nourish', zh: '滋养' }, chart: { en: 'Discover', zh: '探索' }, tarot: { en: 'Tarot', zh: '塔罗' }, life: { en: 'Evolve', zh: '成长' } };
 
 interface Answerer {
   label: string;
@@ -325,7 +328,9 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     if (r.domain === 'nourish' && profile) {
       const targets = targetsFor(profile);
       const plan = planFor(plans, today)?.day ?? null;
-      nourishPrompt = buildNourishPrompt({ lang, profile, targets, plan, loggedToday: totalsOn(log, today) });
+      // the personal plan as the engine built it today: the model explains it and may not change it
+      const personal = personalFor(profile, targets, personalStore.get(), today, dailyCard(tarotStore.get(), today)).plan;
+      nourishPrompt = buildNourishPrompt({ lang, profile, targets, plan, loggedToday: totalsOn(log, today), personal });
     }
     const kind = r.domain === 'nourish' ? 'nourish' : r.domain === 'chart' ? 'chart' : 'core';
     return { prompt: buildCorePrompt({ lang, route: r, today, nourishPrompt, memory: memoryPrompt(memory, kind, lang), chartLoaded }), route: r };

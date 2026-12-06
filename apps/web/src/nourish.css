@@ -340,6 +340,68 @@
 .nz-badge.precaution { color: #f2b27c; border-color: rgba(242, 178, 124, 0.5); }
 .nz-evidence-explain { display: block; margin: 4px 0; padding: 6px 10px; border-radius: 8px; background: rgba(10, 11, 24, 0.6); border: 1px solid var(--border); font-size: 12px; line-height: 1.6; color: var(--text-dim); font-weight: 400; }
 
+/* ------------------------------------------------------------ personal plan: lenses, reasons, teas, movement, weight */
+.nz-personal { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.nz-gap { margin-top: 12px; }
+.nz-layer.symbolic { border: 1px dashed var(--nz-violet-line); background: linear-gradient(180deg, var(--nz-violet-soft), rgba(24, 25, 52, 0.72) 180px); }
+.nz-layer.symbolic::before { display: none; }
+.nz-layer.symbolic .nz-layer-tag { color: var(--violet); }
+.nz-linkbtn { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--violet); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.nz-linkbtn:hover { color: var(--gold-bright); }
+
+/* the tag that says which kind of reason a line rests on */
+.nz-basis-tag {
+  display: inline-block; padding: 0 7px; margin-right: 2px; border-radius: 999px; vertical-align: 1px;
+  font-family: var(--font-body); font-size: 10.5px; font-weight: 700; letter-spacing: 0.3px; line-height: 1.7; white-space: nowrap;
+  border: 1px solid var(--border-strong); color: var(--text-dim); background: rgba(10, 11, 24, 0.5);
+}
+.nz-basis-tag.science { color: var(--nz-jade); border-color: var(--nz-jade-line); }
+.nz-basis-tag.practical { color: #93c1fb; border-color: rgba(96, 165, 250, 0.45); }
+.nz-basis-tag.tradition { color: var(--gold-bright); border-color: var(--nz-gold-line); }
+.nz-basis-tag.symbolic { color: var(--violet); border-color: var(--nz-violet-line); }
+.nz-reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.nz-reasons li { font-size: 12.5px; line-height: 1.7; color: var(--text-dim); min-width: 0; overflow-wrap: anywhere; }
+.nz-cite { display: block; margin: 4px 0 0; padding: 6px 10px; border-left: 2px solid var(--nz-jade-line); background: rgba(10, 11, 24, 0.45); border-radius: 0 8px 8px 0; font-size: 12px; line-height: 1.6; color: var(--text-faint); }
+.nz-cite q { display: block; color: var(--text-dim); font-style: italic; margin-bottom: 2px; }
+.nz-legend { margin: 0; display: grid; gap: 10px; }
+.nz-legend > div { display: grid; grid-template-columns: minmax(84px, max-content) 1fr; gap: 10px; align-items: baseline; }
+.nz-legend dt, .nz-legend dd { margin: 0; }
+.nz-legend dd { font-size: 12.5px; line-height: 1.65; color: var(--text-dim); }
+
+/* the lenses in play */
+.nz-lenses { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 0; }
+.nz-lens { padding: 11px 0; border-top: 1px solid var(--border); min-width: 0; opacity: 0.72; }
+.nz-lens:first-child { border-top: 0; padding-top: 0; }
+.nz-lens.on { opacity: 1; }
+.nz-lens-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
+.nz-lens-name { font-size: 13.5px; color: var(--text); min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.nz-lens-weight { font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.nz-lens-text { margin: 5px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--text-dim); overflow-wrap: anywhere; }
+.nz-lens .nz-switch { padding: 8px 0 8px 8px; gap: 0; border: 0; background: none; flex: 0 0 auto; }
+.nz-lens .chip-btn { flex: 0 0 auto; }
+
+/* teas, movement, weight */
+.nz-tea h4 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.nz-tea .nz-details { margin-top: 8px; }
+.nz-tea .nz-notice { margin-top: 8px; }
+.nz-tea .nz-statements li { font-size: 12.5px; }
+.nz-food .nz-reasons { margin-top: 6px; }
+.nz-food h4 .nz-tag { font-family: var(--font-body); vertical-align: 1px; }
+.nz-moveweek { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.nz-moveweek li { display: grid; grid-template-columns: minmax(64px, max-content) 1fr; gap: 12px; padding: 7px 10px; border-radius: 8px; background: rgba(10, 11, 24, 0.4); border: 1px solid var(--border); font-size: 12.5px; line-height: 1.6; color: var(--text); }
+.nz-moveweek li.rest { color: var(--text-faint); background: transparent; border-style: dashed; }
+.nz-moveweek-day { font-weight: 700; color: var(--gold); white-space: nowrap; }
+.nz-figures { margin: 0 0 4px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.nz-figures > div { padding: 10px 12px; border-radius: var(--radius-m); border: 1px solid var(--border); background: rgba(10, 11, 24, 0.4); min-width: 0; }
+.nz-figures dt { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-faint); margin-bottom: 3px; }
+.nz-figures dd { margin: 0; font-family: var(--font-display); font-size: 17px; color: var(--text); line-height: 1.4; }
+.nz-figures dd small { display: block; font-family: var(--font-body); font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
+.nz-selfcheck { margin: 0 0 12px; padding: 0 0 0 20px; display: grid; gap: 14px; }
+.nz-selfcheck li { font-size: 13px; line-height: 1.6; color: var(--text); min-width: 0; }
+.nz-selfcheck p { margin: 0 0 6px; }
+.nz-selfcheck .nz-option { padding: 5px 10px; font-size: 12px; }
+.nz-meal .nz-reasons { margin-bottom: 8px; }
+
 /* ------------------------------------------------------------ touch: every control at least 40px tall */
 @media (pointer: coarse) {
   .nz-root .chip-btn, .nz-root .seg-btn { min-height: 40px; }

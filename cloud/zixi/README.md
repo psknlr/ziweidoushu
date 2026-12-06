@@ -120,11 +120,17 @@ worker and the manifest are revalidated on every visit (`no-cache`); files under
 their names and are cached for a year.
 
 The Content-Security-Policy allows the build's own script and stylesheet, images from this origin, `data:` and
-`blob:`, connections to this origin and to the TaoChronos relay (`https://chat-api.impf.ai`) and to no other host,
+`blob:`, connections to this origin, to the TaoChronos relay (`https://chat-api.impf.ai`) and to Open-Meteo
+(`https://api.open-meteo.com`, `https://geocoding-api.open-meteo.com`) and to no other host,
 the service worker and the manifest, and Cloudflare Turnstile (`https://challenges.cloudflare.com`, as script and
 frame). It allows no inline or evaluated script, no injected `<style>`, no plugin, no `<base>`, no form posted
 elsewhere, no framing of the site. The site answers with TaoChronos's default service only (it has no settings
-for a model of one's own), so nothing a page script holds can be sent anywhere else. Cloudflare's Web Analytics
+for a model of one's own). The two Open-Meteo hosts serve the personal plan's optional live weather: nothing is
+sent to them until a person switches live weather on, and then only the place name they typed and that place's
+coordinates rounded to two decimals, without credentials or a referrer (`apps/web/src/lib/weather.ts`).
+Open-Meteo's free service is for non-commercial use and its data is CC BY 4.0, credited where a reading is shown;
+a commercial deployment needs their paid plan or another source, or the two hosts removed here, which leaves the
+hand-described weather working. Cloudflare's Web Analytics
 beacon, where the zone injects it, is refused by this policy as well: that shows as one "Refused to load the
 script" line in the console and changes nothing for the visitor.
 
