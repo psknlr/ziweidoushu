@@ -4,7 +4,7 @@
  * OpenAI 兼容协议,归一点只剩 URL/鉴权,已在 providers.ts 处理。)
  */
 import { upstreamRequest, type ProviderConfig } from './providers.js';
-import { deltasFromJson, ThinkTagSplitter, type StreamDelta } from './reasoning.js';
+import { StreamReader, type StreamDelta } from './reasoning.js';
 
 export type { StreamDelta } from './reasoning.js';
 
@@ -48,7 +48,7 @@ export async function* streamChatDeltas(provider: ProviderConfig, request: ChatR
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  const splitter = new ThinkTagSplitter();
+  const stream = new StreamReader();
   let buffer = '';
   try {
     for (;;) {
@@ -61,31 +61,31 @@ export async function* streamChatDeltas(provider: ProviderConfig, request: ChatR
       while ((sep = buffer.indexOf('\n\n')) !== -1) {
         const event = buffer.slice(0, sep);
         buffer = buffer.slice(sep + 2);
-        const { deltas, done: finished } = parseSseEvent(event, splitter);
+        const { deltas, done: finished } = parseSseEvent(event, stream);
         yield* deltas;
         if (finished) {
-          yield* splitter.flush();
+          yield* stream.end();
           return;
         }
       }
     }
-    const tail = parseSseEvent(buffer, splitter);
+    const tail = parseSseEvent(buffer, stream);
     yield* tail.deltas;
-    yield* splitter.flush();
+    yield* stream.end();
   } finally {
     reader.releaseLock();
   }
 }
 
 /** 解析一个 SSE 事件;一个事件内若有多条 data 行,增量按序输出 */
-function parseSseEvent(event: string, splitter: ThinkTagSplitter): { deltas: StreamDelta[]; done: boolean } {
+function parseSseEvent(event: string, stream: StreamReader): { deltas: StreamDelta[]; done: boolean } {
   const deltas: StreamDelta[] = [];
   for (const line of event.split('\n')) {
     if (!line.startsWith('data:')) continue;
     const data = line.slice(5).trim();
     if (data === '[DONE]') return { deltas, done: true };
     try {
-      deltas.push(...deltasFromJson(data, splitter));
+      deltas.push(...stream.push(data));
     } catch {
       // 非 JSON 的注释/心跳行,忽略
     }

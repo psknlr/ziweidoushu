@@ -5,12 +5,13 @@
  * chart itself are computed by deterministic engines; a language model only writes the conversation around
  * results it is handed. The router is deterministic too, so the same question always takes the same path.
  *
- * The one rule every path keeps: cultural interpretation (birth chart, BaZi, zodiac, solar terms) never
- * decides anything about health, physiology, calories or therapeutic diets.
+ * The one rule every path keeps: cultural interpretation (birth chart, BaZi, zodiac, solar terms, constitution,
+ * Tarot) never decides anything about health, physiology, calories or therapeutic diets.
  */
+import { tarotRules } from '@ziwei/core';
 import type { Text } from './i18n.js';
 
-export type AgentId = 'core' | 'ziwei' | 'bazi' | 'astro' | 'life' | 'memory' | 'nutrition' | 'meal' | 'food' | 'tcm' | 'fit' | 'safety' | 'evidence' | 'local';
+export type AgentId = 'core' | 'ziwei' | 'bazi' | 'astro' | 'tarot' | 'life' | 'memory' | 'nutrition' | 'meal' | 'food' | 'tcm' | 'fit' | 'safety' | 'evidence' | 'local';
 
 export interface AgentInfo {
   id: AgentId;
@@ -26,19 +27,20 @@ export const AGENTS: Record<AgentId, AgentInfo> = {
   ziwei: { id: 'ziwei', name: { en: 'Zi Wei', zh: '紫微' }, role: { en: 'Zi Wei Dou Shu chart engine and traceable knowledge base.', zh: '紫微斗数排盘引擎与可溯源知识库。' }, kind: 'engine', status: 'active' },
   bazi: { id: 'bazi', name: { en: 'BaZi', zh: '八字' }, role: { en: 'Four Pillars chart engine.', zh: '四柱八字排盘引擎。' }, kind: 'engine', status: 'active' },
   astro: { id: 'astro', name: { en: 'Astro', zh: '星座' }, role: { en: 'Western astrology chart engine.', zh: '西方星盘引擎。' }, kind: 'engine', status: 'active' },
+  tarot: { id: 'tarot', name: { en: 'Tarot', zh: '塔罗' }, role: { en: 'Draws cards and spreads on your device; a reading is for reflection, never a prediction.', zh: '在本机抽牌与起牌阵;解读用于自我反思,绝不作预言。' }, kind: 'engine', status: 'active' },
   life: { id: 'life', name: { en: 'Life', zh: '生活' }, role: { en: 'Reflection, planning and everyday questions.', zh: '回想、规划与日常问题。' }, kind: 'model', status: 'active' },
   memory: { id: 'memory', name: { en: 'Memory', zh: '记忆' }, role: { en: 'What you asked ZiXi to remember, by domain and with your consent.', zh: '你让紫析记住的内容,分领域保存并以你的同意为前提。' }, kind: 'store', status: 'active' },
   nutrition: { id: 'nutrition', name: { en: 'Nutrition', zh: '营养' }, role: { en: 'Energy range, targets and limits from your country’s guidelines.', zh: '依据居住地指南给出能量区间、目标与限量。' }, kind: 'engine', status: 'active' },
   meal: { id: 'meal', name: { en: 'Meal', zh: '餐食' }, role: { en: 'Plans days and weeks inside your hard constraints.', zh: '在你的硬性要求之内规划每日与每周餐食。' }, kind: 'engine', status: 'active' },
   food: { id: 'food', name: { en: 'Food', zh: '食物' }, role: { en: 'Food composition, dishes, substitutions and hawker ordering.', zh: '食物成分、菜品、替换与小贩点餐。' }, kind: 'engine', status: 'active' },
-  tcm: { id: 'tcm', name: { en: 'Food wellness', zh: '食养' }, role: { en: 'Food tradition and solar terms, labelled as tradition.', zh: '饮食传统与节气,明确标注为传统说法。' }, kind: 'engine', status: 'active' },
-  fit: { id: 'fit', name: { en: 'Fit', zh: '运动' }, role: { en: 'General activity guidance only; no training plans yet.', zh: '目前仅提供一般性的活动建议,尚无训练计划。' }, kind: 'model', status: 'limited' },
+  tcm: { id: 'tcm', name: { en: 'Food wellness', zh: '食养' }, role: { en: 'Constitution, solar terms, weather and everyday teas, labelled as tradition; they steer choices and never change a number.', zh: '体质、节气、天气与家常茶饮,明确标注为传统说法;只参与取舍,不改动任何数字。' }, kind: 'engine', status: 'active' },
+  fit: { id: 'fit', name: { en: 'Fit', zh: '运动' }, role: { en: 'A weekly movement outline from public guidelines, adapted to the weather; not a training programme.', zh: '依据公共指南给出每周运动安排,并随天气调整;不是训练计划。' }, kind: 'engine', status: 'active' },
   safety: { id: 'safety', name: { en: 'Safety', zh: '安全' }, role: { en: 'Eligibility, allergens and diet rules, and a check of every answer.', zh: '适用性筛查、过敏原与饮食要求,并检查每一条回答。' }, kind: 'guard', status: 'active' },
   evidence: { id: 'evidence', name: { en: 'Evidence', zh: '证据' }, role: { en: 'The versioned policy registry behind every figure.', zh: '每个数字背后的版本化指南登记表。' }, kind: 'engine', status: 'active' },
   local: { id: 'local', name: { en: 'Local', zh: '本地' }, role: { en: 'Country pack: guidelines, language, local food features.', zh: '国家包:指南、语言与本地饮食功能。' }, kind: 'engine', status: 'active' },
 };
 
-export type Domain = 'nourish' | 'chart' | 'life';
+export type Domain = 'nourish' | 'chart' | 'tarot' | 'life';
 
 export interface Route {
   domain: Domain;
@@ -51,6 +53,8 @@ export interface Route {
   crisis: boolean;
   /** the question is about exercise or movement */
   movement: boolean;
+  /** the message carries a spread drawn by the app's Tarot engine */
+  spread: boolean;
 }
 
 const has = (text: string, words: readonly string[]) => words.some((w) => (/^[\x00-\x7f]+$/.test(w) ? new RegExp(`(^|[^a-z])${w}`).test(text) : text.includes(w)));
@@ -58,8 +62,15 @@ const has = (text: string, words: readonly string[]) => words.some((w) => (/^[\x
 const NOURISH = [
   'eat', 'ate', 'food', 'meal', 'diet', 'calorie', 'kcal', 'protein', 'carb', 'nutri', 'recipe', 'breakfast', 'lunch', 'dinner', 'snack', 'supper', 'hawker', 'kopi', 'teh',
   'weight', 'vitamin', 'mineral', 'fibre', 'fiber', 'sodium', 'salt', 'sugar', 'cook', 'allerg', 'halal', 'vegetarian', 'vegan', 'fasting', 'drink', 'hungry', 'appetite', 'grocery', 'supplement',
+  'teas?([^a-z]|$)', 'herbal', 'decoction', 'constitution', 'personal plan', 'solar term', 'slim',
   '吃', '餐', '饮食', '食物', '营养', '热量', '卡路里', '千卡', '蛋白', '碳水', '减肥', '减重', '增肌', '食谱', '菜', '加餐', '宵夜', '小贩', '咖啡', '体重', '维生素', '矿物质', '纤维', '钠', '盐', '糖', '过敏', '清真', '素食', '食养', '药膳', '药食同源', '喝', '饿', '补充剂', '节气',
+  '茶', '体质', '汤剂', '代茶饮', '个人方案', '瘦',
 ];
+/** Words that are about exercise and nothing else: these questions get the movement outline of the personal plan. */
+const EXERCISE = ['exercise', 'workout', 'gym', 'jog', 'tai chi', 'qigong', 'yoga', 'swim', 'fitness', '运动', '锻炼', '健身', '跑步', '慢跑', '太极', '气功', '八段锦', '瑜伽', '游泳'];
+const TAROT = ['tarot', 'arcana', '塔罗', '牌阵', '抽牌'];
+/** A line of a spread as the Tarot engine writes it: "2. Action: The Star (reversed). …" / "2. 行动:星星(逆位)。…" */
+const SPREAD_LINE = /^\d+\.\s.+(?:\((?:upright|reversed)\)|（(?:正位|逆位)）)/;
 const CHART = [
   'birth chart', 'natal', 'horoscope', 'zodiac', 'astrolog', 'bazi', 'ba zi', 'zi wei', 'ziwei', 'destiny', 'fortune', 'star sign', 'rising sign', 'four pillars', 'synastry',
   '命盘', '紫微', '八字', '星座', '星盘', '运势', '流年', '大运', '命理', '算命', '命宫', '四化', '合盘', '排盘', '上升', '生肖',
@@ -71,23 +82,33 @@ const MEDICAL = [
 const CRISIS = ['suicid', 'kill myself', 'end my life', 'self-harm', 'self harm', 'hurt myself', 'want to die', '自杀', '轻生', '不想活', '自残', '结束生命', '想死'];
 const MOVEMENT = ['exercise', 'workout', 'training', 'gym', 'running', 'steps', 'walk', 'sport', '运动', '锻炼', '健身', '跑步', '步数', '散步', '训练'];
 
-/** Decide which domain a question belongs to. Nutrition wins over chart when both appear, so a health question is never answered from the chart. */
+/**
+ * Decide which domain a question belongs to. Nutrition wins over chart and over a bare mention of Tarot when
+ * both appear, so a health question is never answered from a chart or a card. A message that carries a spread
+ * drawn by the app is a Tarot reading; its card lines are the engine's text, not the person's words, so they are
+ * left out when the question is checked for food, medical or movement words.
+ */
 export function route(question: string): Route {
-  const text = question.toLowerCase();
+  const lines = question.split('\n');
+  const spread = lines.some((l) => SPREAD_LINE.test(l.trim()));
+  const text = (spread ? lines.filter((l) => !SPREAD_LINE.test(l.trim())).join('\n') : question).toLowerCase();
+  const exercise = has(text, EXERCISE);
   const nourish = has(text, NOURISH);
   const chart = has(text, CHART);
+  const tarot = spread || has(text, TAROT);
   const medical = has(text, MEDICAL);
-  const movement = has(text, MOVEMENT);
+  const movement = exercise || has(text, MOVEMENT);
   const crisis = has(text, CRISIS);
-  const domain: Domain = nourish || medical ? 'nourish' : chart ? 'chart' : 'life';
+  const domain: Domain = spread ? 'tarot' : nourish || medical || exercise ? 'nourish' : tarot ? 'tarot' : chart ? 'chart' : 'life';
   const agents: AgentId[] = ['core'];
-  if (domain === 'nourish') agents.push('nutrition', 'food', 'local', 'evidence', 'safety');
+  if (domain === 'nourish') agents.push('nutrition', 'food', 'tcm', 'local', 'evidence', 'safety');
+  else if (domain === 'tarot') agents.push('tarot');
   else if (domain === 'chart') agents.push('ziwei', 'bazi', 'astro');
   else agents.push('life');
   if (movement && !agents.includes('fit')) agents.push('fit');
   if (!agents.includes('safety')) agents.push('safety');
   agents.push('memory');
-  return { domain, agents, mixesChartAndHealth: chart && (nourish || medical), medical, crisis, movement };
+  return { domain, agents, mixesChartAndHealth: (chart || tarot) && (nourish || medical), medical, crisis, movement, spread };
 }
 
 export interface CorePromptInput {
@@ -158,12 +179,25 @@ export function buildCorePrompt(input: CorePromptInput): string {
     if (r.mixesChartAndHealth) {
       parts.push(
         zh
-          ? '## 注意\n这个问题把命理与健康放在了一起。请明确说明紫析把两者分开:先从营养角度作答(只依据上面的营养结果),再单独说明命理传统如何看待相关主题——作为文化视角,并说明它不改变任何营养目标。'
-          : '## Note\nThis question puts chart interpretation and health together. Say plainly that ZiXi keeps them apart: answer from the nutrition side first (using only the results above), then, separately, how the tradition views the theme, as a cultural perspective that changes no nutrition target.',
+          ? '## 注意\n这个问题把命理或牌面与健康放在了一起。请明确说明紫析把两者分开:先从营养角度作答(只依据上面的营养结果),再单独说明命理传统如何看待相关主题——作为文化视角,并说明它不改变任何营养目标。塔罗牌不回答健康问题。'
+          : '## Note\nThis question puts chart or card interpretation and health together. Say plainly that ZiXi keeps them apart: answer from the nutrition side first (using only the results above), then, separately, how the tradition views the theme, as a cultural perspective that changes no nutrition target. A tarot card answers no health question.',
       );
     }
     if (r.medical) {
       parts.push(zh ? '## 注意\n问题涉及医学:只提供一般信息,说明哪些情况需要专业人员,不要给出诊断、用药或治疗性饮食方案。' : '## Note\nThe question is medical: give general information, say which situations need a professional, and give no diagnosis, medication advice or therapeutic diet.');
+    }
+  } else if (r.domain === 'tarot') {
+    parts.push(
+      zh
+        ? `## 塔罗\n${tarotRules('zh')}\n${r.spread ? '对方消息里列出的牌由应用的塔罗引擎抽出:按所列的牌、位置与正逆位解读,逐个位置说明,再合起来看;结尾留一两个供对方思考的问题。' : '这条消息里没有牌阵。不要自行抽牌或虚构任何牌:可以概括地讲解相关概念,并请对方到"探索 → 塔罗"抽牌(牌在本机随机抽出),再带着牌阵回来解读。'}`
+        : `## Tarot\n${tarotRules('en')}\n${r.spread ? 'The cards listed in the person’s message were drawn by the app’s Tarot engine: read the cards, positions and orientations as listed, position by position and then together, and close with one or two questions for the person to think about.' : 'This message carries no spread. Do not draw or invent cards yourself: explain the idea in general terms and point the person to Discover → Tarot, where cards are drawn at random on their device, then offer to read the spread they bring back.'}`,
+    );
+    if (r.medical || r.mixesChartAndHealth) {
+      parts.push(
+        zh
+          ? '## 注意\n对方的问题涉及健康、饮食或医疗。请明确说明塔罗无法回答这类问题,也不要从牌面推出任何与健康有关的结论;医学问题建议咨询医生等专业人员,饮食问题可以另行向紫析的"滋养"提问(那里只依据营养科学作答)。牌面仍可用于思考对方面对这件事时的心态与选择。'
+          : '## Note\nThe person’s question touches health, food or a medical matter. Say plainly that tarot cannot answer that kind of question, and draw no health conclusion from a card; for a medical question suggest a doctor or another professional, and for a food question say they can ask ZiXi’s Nourish side separately, which answers from nutrition science only. The cards may still be used to reflect on how the person is approaching the matter.',
+      );
     }
   } else if (r.domain === 'chart') {
     parts.push(
@@ -179,7 +213,11 @@ export function buildCorePrompt(input: CorePromptInput): string {
     );
   }
   if (r.movement) {
-    parts.push(zh ? '## 运动\n只提供一般性的活动建议(循序渐进、量力而行);不制定训练计划;有疾病、伤痛或孕期者建议先咨询专业人员。' : '## Movement\nGive general activity guidance only (start gently, build gradually); do not write training programmes; anyone with a condition, an injury or a pregnancy should check with a professional first.');
+    parts.push(
+      zh
+        ? '## 运动\n如果上面的"个人方案"里有运动安排,就以它为准:它的运动量出自公共指南,并已按此人的情况调整(例如需要先与医疗团队确认时会保持柔和)。不要提高它的运动量或强度,也不要另外制定训练计划。没有这份安排时,只提供一般性的活动建议(循序渐进、量力而行)。有疾病、伤痛或孕期者建议先咨询专业人员。运动消耗的热量是估算值,不要用它去抵扣或加减饮食目标。'
+        : '## Movement\nIf the "Personal plan" above carries a movement outline, go by it: its amounts come from public guidelines and are already adapted to this person (kept gentle where the care team should agree first). Do not raise its amounts or intensity, and do not write a separate training programme. Without that outline, give general activity guidance only (start gently, build gradually). Anyone with a condition, an injury or a pregnancy should check with a professional first. Energy figures for activity are estimates: never use them to offset or adjust the food targets.',
+    );
   }
   if (input.memory) parts.push(input.memory);
   return parts.join('\n\n');

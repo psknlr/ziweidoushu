@@ -12,6 +12,7 @@ import { Choice, Remark, useT } from './nourish/common.js';
 import { HawkerSection } from './nourish/HawkerSection.js';
 import { SECTION_LABELS } from './nourish/labels.js';
 import { LogSection } from './nourish/LogSection.js';
+import { PersonalSection } from './nourish/PersonalSection.js';
 import { PlanSection, type ProfileFocus } from './nourish/PlanSection.js';
 import { ProfileSection } from './nourish/ProfileSection.js';
 import { SetupFlow, pendingQuestions } from './nourish/questions.js';
@@ -25,11 +26,13 @@ export interface NourishViewProps {
   request: SectionRequest<NourishSection> | null;
   /** hand a question to the ZiXi chat, which answers with the nutrition engine's results as context */
   onAsk: (question: string) => void;
+  /** open the Tarot screen (the personal plan can carry the card of the day as a theme) */
+  onTarot: () => void;
 }
 
-const SECTIONS: readonly NourishSection[] = ['plan', 'log', 'hawker', 'wellness', 'profile'];
+const SECTIONS: readonly NourishSection[] = ['plan', 'personal', 'log', 'hawker', 'wellness', 'profile'];
 
-export function NourishView({ active, request, onAsk }: NourishViewProps) {
+export function NourishView({ active, request, onAsk, onTarot }: NourishViewProps) {
   const profile = profileStore.use();
   const answered = answeredStore.use();
   const [section, setSection] = useState<NourishSection>(request?.section ?? 'plan');
@@ -49,7 +52,7 @@ export function NourishView({ active, request, onAsk }: NourishViewProps) {
 
   return (
     <div className="view-stack nz-root">
-      {profile ? <Workspace profile={profile} answered={answered} section={section} onSection={setSection} today={today} onAsk={onAsk} requestNonce={nonce ?? null} /> : <Welcome />}
+      {profile ? <Workspace profile={profile} answered={answered} section={section} onSection={setSection} today={today} onAsk={onAsk} onTarot={onTarot} requestNonce={nonce ?? null} /> : <Welcome />}
     </div>
   );
 }
@@ -100,7 +103,7 @@ function Welcome() {
 
 // ------------------------------------------------------------------------------------------------------ workspace
 
-function Workspace({ profile, answered, section, onSection, today, onAsk, requestNonce }: { profile: NourishProfile; answered: readonly QuestionId[]; section: NourishSection; onSection: (section: NourishSection) => void; today: string; onAsk: (question: string) => void; requestNonce: number | null }) {
+function Workspace({ profile, answered, section, onSection, today, onAsk, onTarot, requestNonce }: { profile: NourishProfile; answered: readonly QuestionId[]; section: NourishSection; onSection: (section: NourishSection) => void; today: string; onAsk: (question: string) => void; onTarot: () => void; requestNonce: number | null }) {
   const t = useT();
   const plans = plansStore.use();
   const guidance = useMemo(() => guidanceFor(profile, answered), [profile, answered]);
@@ -171,7 +174,8 @@ function Workspace({ profile, answered, section, onSection, today, onAsk, reques
                 </button>
               </Remark>
             )}
-            {current === 'plan' && <PlanSection profile={profile} guidance={guidance} today={today} onAsk={onAsk} onSetup={openSetup} onProfile={openProfile} />}
+            {current === 'plan' && <PlanSection profile={profile} guidance={guidance} today={today} onAsk={onAsk} onSetup={openSetup} onProfile={openProfile} onPersonal={() => go('personal')} />}
+            {current === 'personal' && <PersonalSection profile={profile} guidance={guidance} today={today} onAsk={onAsk} onSection={go} onTarot={onTarot} />}
             {current === 'log' && <LogSection profile={profile} guidance={guidance} today={today} onAsk={onAsk} onSetup={openSetup} />}
             {current === 'hawker' && <HawkerSection profile={profile} guidance={guidance} today={today} requirementsKnown={answered.includes('allergies')} onSetup={openSetup} />}
             {current === 'wellness' && <WellnessSection profile={profile} plan={todayPlan} onProfile={openProfile} />}

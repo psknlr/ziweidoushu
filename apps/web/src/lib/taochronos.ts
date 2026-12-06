@@ -14,14 +14,20 @@
  * research records.
  */
 import { useSyncExternalStore } from 'react';
-import { deltasFromJson, ThinkTagSplitter, type StreamDelta } from './reasoning.js';
+import { CUT_REASONS, StreamReader, noAnswerMessage, type StreamDelta } from './reasoning.js';
 
 export const TAO_SITE = 'https://chat.impf.ai';
 export const TAO_RELAY = 'https://chat-api.impf.ai/v1';
 export const TAO_MODEL = 'Tao-R1';
 export const TAO_LABEL = 'TaoChronos · Tao-R1';
-/** the relay allows more; ZiXi answers are short */
-const MAX_OUTPUT_TOKENS = 8192;
+/**
+ * The most one reply may be, which is the relay's own limit. Tao-R1 thinks before it answers and its thinking
+ * counts against this number: asked for less (ZiXi used to ask for 8,192), a long train of thought used the
+ * whole reply and the answer was never written.
+ */
+export const MAX_OUTPUT_TOKENS = 32768;
+/** an answer that stopped at the output limit is written on from where it stopped, this many times */
+export const MAX_CONTINUATIONS = 2;
 
 export interface TaoMe {
   user: string;
@@ -374,7 +380,7 @@ export function relayPass(): Promise<string | null> {
 export class TaoError extends Error {
   constructor(
     message: string,
-    readonly kind: 'sign_in' | 'rate_limit' | 'refused' | 'unavailable',
+    readonly kind: 'sign_in' | 'rate_limit' | 'refused' | 'unavailable' | 'empty' | 'cut',
   ) {
     super(message);
     this.name = 'TaoError';
@@ -388,11 +394,25 @@ export interface TaoMessage {
 
 const newTurnId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
+/** What the model is told when its answer stopped at the output limit and is to be written on. */
+const WRITE_ON = {
+  en: '[Note: the answer above was cut off at the output limit. Continue from exactly where it stopped: do not repeat what is already written, add no opening words, and do not start again.]',
+  zh: '［提示:上面的回答在输出上限处被截断了。请从截断处接着写下去:不要重复已写的内容,不要加开场白,也不要从头再来。］',
+};
+
+interface TaoRound {
+  /** the answer this request wrote (thinking is not part of it) */
+  answer: string;
+  /** how the service said the reply ended; null when the stream broke off */
+  finish: string | null;
+}
+
 /**
- * One streamed answer from TaoChronos's default model. The request is the plain chat call the relay expects
- * from a page: the pass, a name for the turn, the messages. Nothing else is sent.
+ * One request to the relay, streamed. The request is the plain chat call the relay expects from a page: the pass,
+ * a name for the turn, the messages. `thinking: false` asks for the least thinking the model does (the relay's own
+ * switch for it), and none of it is sent back.
  */
-export async function* streamTao(messages: TaoMessage[], signal?: AbortSignal, lang: 'en' | 'zh' = 'en'): AsyncGenerator<StreamDelta> {
+async function* askTao(messages: TaoMessage[], ask: { thinking: boolean; turn: string }, signal: AbortSignal | undefined, lang: 'en' | 'zh'): AsyncGenerator<StreamDelta, TaoRound> {
   const say = (en: string, zh: string) => (lang === 'zh' ? zh : en);
   const token = await relayPass();
   if (!token) throw new TaoError(say('Please sign in to your TaoChronos account first (You → Account).', '请先登录 TaoChronos 账户(「我」→ 账户)。'), 'sign_in');
@@ -400,8 +420,8 @@ export async function* streamTao(messages: TaoMessage[], signal?: AbortSignal, l
   try {
     response = await doFetch(`${TAO_RELAY}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Tao-Account': token, 'X-Tao-Turn': newTurnId() },
-      body: JSON.stringify({ model: TAO_MODEL, messages, stream: true, stream_options: { include_usage: true }, max_completion_tokens: MAX_OUTPUT_TOKENS }),
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Tao-Account': token, 'X-Tao-Turn': ask.turn },
+      body: JSON.stringify({ model: TAO_MODEL, messages, stream: true, stream_options: { include_usage: true }, max_completion_tokens: MAX_OUTPUT_TOKENS, ...(ask.thinking ? {} : { thinking: { type: 'disabled' } }) }),
       ...(signal ? { signal } : {}),
     });
   } catch (error) {
@@ -426,37 +446,88 @@ export async function* streamTao(messages: TaoMessage[], signal?: AbortSignal, l
     const message = String(detail?.error?.message ?? '').slice(0, 200);
     throw new TaoError(say(`TaoChronos answered ${response.status}${message ? `: ${message}` : ''}.`, `TaoChronos 返回 ${response.status}${message ? `:${message}` : ''}。`), response.status >= 500 ? 'unavailable' : 'refused');
   }
-  const splitter = new ThinkTagSplitter();
-  const reader = response.body.getReader();
+  const reader = new StreamReader();
+  const body = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  let done = false;
+  const read = function* (event: string): Generator<StreamDelta> {
+    for (const line of event.split('\n')) {
+      if (done || !line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (data === '[DONE]') {
+        done = true;
+        return;
+      }
+      let parsed: { error?: { message?: string } } | null = null;
+      try {
+        parsed = JSON.parse(data) as { error?: { message?: string } };
+      } catch {
+        continue; // a heartbeat line
+      }
+      if (parsed?.error) throw new TaoError(String(parsed.error.message ?? say('The model service reported an error.', '模型服务报告了一个错误。')).slice(0, 300), 'unavailable');
+      yield* reader.push(parsed);
+    }
+  };
+  while (!done) {
+    const { done: ended, value } = await body.read();
+    if (ended) break;
     buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
     let sep: number;
-    while ((sep = buffer.indexOf('\n\n')) !== -1) {
+    while (!done && (sep = buffer.indexOf('\n\n')) !== -1) {
       const event = buffer.slice(0, sep);
       buffer = buffer.slice(sep + 2);
-      for (const line of event.split('\n')) {
-        if (!line.startsWith('data:')) continue;
-        const data = line.slice(5).trim();
-        if (data === '[DONE]') {
-          yield* splitter.flush();
-          return;
-        }
-        let parsed: { error?: { message?: string } } | null = null;
-        try {
-          parsed = JSON.parse(data) as { error?: { message?: string } };
-        } catch {
-          continue; // a heartbeat line
-        }
-        if (parsed?.error) throw new TaoError(String(parsed.error.message ?? say('The model service reported an error.', '模型服务报告了一个错误。')).slice(0, 300), 'unavailable');
-        yield* deltasFromJson(data, splitter);
-      }
+      yield* read(event);
     }
   }
-  yield* splitter.flush();
+  if (!done && buffer.trim()) yield* read(buffer); // a last event without its blank line
+  yield* reader.end();
+  // a stream that stopped without saying it was finished, and before any answer: the connection broke
+  if (!done && !reader.finish && !reader.answer.trim()) {
+    throw new TaoError(say('The reply broke off before the answer began. Please try again.', '回复在正文开始之前就中断了,请重试。'), 'unavailable');
+  }
+  return { answer: reader.answer, finish: reader.finish };
+}
+
+/**
+ * One answer from TaoChronos's default model, streamed.
+ *
+ * Tao-R1 thinks before it answers, and its thinking counts against the reply's output limit. Two things can then
+ * go wrong, and neither is left as it is:
+ *  - the reply is all thinking and no answer: it is asked once more with the least thinking the model does;
+ *  - the answer stops at the limit: it is written on from where it stopped (MAX_CONTINUATIONS times at most).
+ * A reply that still has no answer ends with an error that says so; it never ends as an empty answer. An answer
+ * that is still cut off after that ends with an error too, so the turn is marked unfinished and can be continued.
+ * Every request of the one question carries the same turn name, so the relay counts it as one question.
+ */
+export async function* streamTao(messages: TaoMessage[], signal?: AbortSignal, lang: 'en' | 'zh' = 'en'): AsyncGenerator<StreamDelta> {
+  const say = (en: string, zh: string) => (lang === 'zh' ? zh : en);
+  const turn = newTurnId();
+  const unfinished = say('The answer reached the output limit before it was finished. Use Continue to have it written on.', '回答在写完之前达到了输出上限。点「继续生成」可以接着写。');
+  let written = '';
+  let thinking = true;
+  let continuations = 0;
+  for (;;) {
+    const asked: TaoMessage[] = written ? [...messages, { role: 'assistant', content: written }, { role: 'user', content: WRITE_ON[lang] }] : messages;
+    const round = yield* askTao(asked, { thinking, turn }, signal, lang);
+    written += round.answer;
+    if (round.answer.trim()) {
+      const cut = round.finish !== null && CUT_REASONS.has(round.finish);
+      if (!cut) return;
+      if (continuations >= MAX_CONTINUATIONS) throw new TaoError(unfinished, 'cut');
+      continuations += 1;
+      continue;
+    }
+    // this request wrote nothing
+    if (round.finish !== 'content_filter' && thinking) {
+      thinking = false;
+      yield { notice: say('The model spent this reply on thinking. Asking again for the answer…', '模型这次只输出了思考过程,正在重新请求正文…') };
+      continue;
+    }
+    // what was written before stands, and is marked as unfinished: it was cut off and could not be written on
+    if (written.trim()) throw new TaoError(unfinished, 'cut');
+    throw new TaoError(noAnswerMessage(round.finish, lang), 'empty');
+  }
 }
 
 /** The account service's words for a refusal, in the interface language. */

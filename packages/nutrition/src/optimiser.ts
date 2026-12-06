@@ -9,7 +9,11 @@
  *    "infeasible" with the reasons and the choices the PERSON could make. The engine never relaxes one itself.
  *  - SOFT objectives are combined with fixed, published weights (out of 100): nutrition 30, guideline agreement
  *    20, preference 15, cultural fit 15, affordability 10, diversity 5, seasonality 5, minus up to 10 for repeating
- *    recent meals.
+ *    recent meals. The seasonality objective is where the tradition lenses of the personal plan come in (the
+ *    constitution the person chose, the season, the weather, chart symbolism). Without them it is neutral.
+ *    When the person switched them on it counts for 15 points instead of 5, taken from preference, cultural
+ *    fit, affordability and diversity (PERSONAL_WEIGHTS): the 50 points for nutrition and guideline agreement
+ *    are never touched, and the lenses only ever choose between days that satisfy every hard constraint.
  *
  * The search is a seeded random-restart hill climb, so the same request gives the same plan.
  */
@@ -22,6 +26,12 @@ import type { NutritionTargets } from './targets.js';
 
 export const WEIGHTS = { nutrition: 30, evidence: 20, preference: 15, cultural: 15, affordability: 10, diversity: 5, seasonality: 5, repetition: 10 } as const;
 export type Objective = Exclude<keyof typeof WEIGHTS, 'repetition'>;
+export type ObjectiveWeights = Readonly<Record<keyof typeof WEIGHTS, number>>;
+/**
+ * The weights when the person switched tradition lenses on: 15 points for how well the dishes match them, taken
+ * from preference, cultural fit, affordability and diversity. Nutrition and guideline agreement keep their 50.
+ */
+export const PERSONAL_WEIGHTS = { nutrition: 30, evidence: 20, preference: 12, cultural: 12, affordability: 8, diversity: 3, seasonality: 15, repetition: 10 } as const;
 
 export const PORTION_SCALES = [0.75, 1, 1.25, 1.5] as const;
 /** Highest weight-averaged cost tier a budget level accepts. */
@@ -49,6 +59,11 @@ export interface PlanRequest {
   /** recipe ids eaten recently, oldest first */
   history?: readonly string[];
   seed?: number;
+  /**
+   * How well each food matches the tradition lenses the person switched on, −1 … 1 by food id (personal.ts).
+   * It moves the seasonality objective and nothing else: no target, limit or hard constraint reads it.
+   */
+  tradition?: { scores: Readonly<Record<string, number>> };
 }
 
 export interface PlannedMeal {
@@ -71,6 +86,8 @@ export interface ScoreBreakdown {
   repetition: number;
   /** 0..100 */
   total: number;
+  /** the weights this score was computed with */
+  weights: ObjectiveWeights;
 }
 
 export interface QA {
@@ -123,6 +140,7 @@ interface Candidate {
   deepFried: boolean;
   plantOrFishProtein: boolean;
   foods: Set<string>;
+  amounts: readonly Amount[];
 }
 
 const candidateCache = new Map<string, Candidate>();
@@ -160,6 +178,7 @@ function candidate(recipe: Recipe): Candidate {
     deepFried,
     plantOrFishProtein,
     foods: new Set(amounts.map((a) => a.food)),
+    amounts,
   };
   candidateCache.set(recipe.id, made);
   return made;
@@ -233,6 +252,26 @@ interface Ctx {
   /** grams of vegetables and fruit a day the guidelines ask for */
   vegFruitTarget: number;
   recent: readonly string[];
+  /** how well each recipe matches the tradition lenses, −1 … 1; null when none is in play */
+  tradition: ((recipeId: string, amounts: readonly Amount[]) => number) | null;
+  weights: ObjectiveWeights;
+}
+
+/**
+ * How well a dish matches the tradition lenses, −1 … 1: the mean of its ingredients' scores, each weighted by
+ * the square root of its grams so that a few slices of ginger count for something next to a bowl of rice.
+ * Water and ingredients the lenses have no view on count as neutral.
+ */
+export function traditionFit(amounts: readonly { food: string; grams: number }[], scores: Readonly<Record<string, number>>): number {
+  let sum = 0;
+  let weight = 0;
+  for (const a of amounts) {
+    if (a.food === 'water' || a.grams <= 0) continue;
+    const w = Math.sqrt(a.grams);
+    weight += w;
+    sum += w * (scores[a.food] ?? 0);
+  }
+  return weight > 0 ? Math.max(-1, Math.min(1, sum / weight)) : 0;
 }
 
 function makeCtx(request: PlanRequest): Ctx {
@@ -242,6 +281,27 @@ function makeCtx(request: PlanRequest): Ctx {
     upperLimits: request.targets.upperLimits.filter((ul) => ul.rule.applies_to !== 'supplements_and_fortified' && ul.rule.applies_to !== 'synthetic_forms').map((ul) => ({ n: ul.quantity as NutrientId, max: ul.value })),
     vegFruitTarget: vegFruitRule?.value ?? 400,
     recent: (request.history ?? []).slice(-6),
+    tradition: traditionOf(request),
+    weights: weightsFor(request),
+  };
+}
+
+const hasTradition = (request: { tradition?: PlanRequest['tradition'] }): boolean => Boolean(request.tradition && Object.keys(request.tradition.scores).length);
+
+/** The objective weights a request is scored with. */
+export const weightsFor = (request: { tradition?: PlanRequest['tradition'] }): ObjectiveWeights => (hasTradition(request) ? PERSONAL_WEIGHTS : WEIGHTS);
+
+function traditionOf(request: PlanRequest): Ctx['tradition'] {
+  const scores = request.tradition?.scores;
+  if (!scores || !hasTradition(request)) return null;
+  const cache = new Map<string, number>();
+  return (recipeId, amounts) => {
+    let fit = cache.get(recipeId);
+    if (fit === undefined) {
+      fit = traditionFit(amounts, scores);
+      cache.set(recipeId, fit);
+    }
+    return fit;
   };
 }
 
@@ -345,14 +405,21 @@ function scoreParts(picks: readonly Pick[], request: PlanRequest, ctx: Ctx = mak
   for (const p of picks) for (const g of p.c.groups) groups.add(g);
   const diversity = 0.6 * clamp(groups.size / 8) + 0.4 * (new Set(picks.map((p) => p.c.recipe.id)).size / picks.length);
 
-  // seasonality: the seed database carries no seasonal produce data, so this objective is neutral for every plan
-  const seasonality = 0.5;
+  // seasonality: the seed database carries no seasonal produce data, so without the personal plan's tradition
+  // lenses this objective is neutral for every plan; with them it is 0.5 plus the day's mean fit, kept in 0..1
+  let seasonality = 0.5;
+  if (ctx.tradition) {
+    let fit = 0;
+    for (const p of picks) fit += ctx.tradition(p.c.recipe.id, p.c.amounts);
+    seasonality = clamp(0.5 + fit / picks.length);
+  }
 
   const repetition = picks.filter((p) => ctx.recent.includes(p.c.recipe.id)).length / picks.length;
 
   const parts = { nutrition, evidence, preference, cultural, affordability, diversity, seasonality };
-  const sum = (Object.keys(parts) as Objective[]).reduce((s, k) => s + WEIGHTS[k] * parts[k], 0) - WEIGHTS.repetition * repetition;
-  return { parts, repetition, total: Math.max(0, sum) };
+  const w = ctx.weights;
+  const sum = (Object.keys(parts) as Objective[]).reduce((s, k) => s + w[k] * parts[k], 0) - w.repetition * repetition;
+  return { parts, repetition, total: Math.max(0, sum), weights: w };
 }
 
 // ------------------------------------------------------------------------------------------------------ search
@@ -500,8 +567,8 @@ function explain(day: DayPlan, score: ScoreBreakdown, request: PlanRequest, noti
     {
       question: { en: 'What is it based on?', zh: '依据是什么?' },
       answer: {
-        en: `Your targets come from ${new Set(targets.references.map((r) => r.rule.guideline_version)).size || 'the listed'} guideline source(s) in the policy registry; food composition is USDA FoodData Central (SR Legacy). Cultural or astrological content played no part in the numbers.`,
-        zh: `目标来自营养政策库中登记的指南来源;食物成分取自 USDA FoodData Central(SR Legacy)。任何文化或命理内容都不参与这些数字的计算。`,
+        en: `Your targets come from ${new Set(targets.references.map((r) => r.rule.guideline_version)).size || 'the listed'} guideline source(s) in the policy registry; food composition is USDA FoodData Central (SR Legacy). Cultural or astrological content played no part in the numbers.${hasTradition(request) ? ` Among days that already met every requirement, up to ${score.weights.seasonality} of the 100 points went to how well the dishes match the lenses you switched on (constitution, season, weather, chart symbolism); today that part scored ${fmt(score.parts.seasonality * score.weights.seasonality)}. The 50 points for nutrition and guideline agreement are the same with or without them.` : ''}`,
+        zh: `目标来自营养政策库中登记的指南来源;食物成分取自 USDA FoodData Central(SR Legacy)。任何文化或命理内容都不参与这些数字的计算。${hasTradition(request) ? `在已满足全部要求的方案之间,100 分中最多有 ${score.weights.seasonality} 分取决于菜品与你开启的视角(体质、时令、天气、命盘象征)的相合程度;今天这一项得 ${fmt(score.parts.seasonality * score.weights.seasonality)} 分。营养与指南符合度的 50 分,无论是否开启都不变。` : ''}`,
       },
     },
     {

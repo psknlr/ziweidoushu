@@ -28,6 +28,7 @@ import type { NourishSection } from '../../lib/nav.js';
 
 export const SECTION_LABELS: Record<NourishSection, Text & { full: Text }> = {
   plan: { en: 'Plan', zh: '计划', full: { en: 'Meal plan', zh: '餐食计划' } },
+  personal: { en: 'Personal', zh: '个人', full: { en: 'Personal plan: constitution, season, weather, teas, movement and weight target', zh: '个人方案:体质、时令、天气、茶饮、运动与体重目标' } },
   log: { en: 'Log', zh: '记录', full: { en: 'Log and analyse my food', zh: '记录并分析我的饮食' } },
   hawker: { en: 'Hawker', zh: '小贩', full: { en: 'Hawker dishes and drinks', zh: '小贩中心菜品与饮品' } },
   wellness: { en: 'Wellness', zh: '食养', full: { en: 'Food wellness', zh: '食养' } },
@@ -109,7 +110,7 @@ export const OBJECTIVE_LABELS: Record<Objective, Text & { hint: Text }> = {
   cultural: { en: 'Cuisine fit', zh: '菜系契合', hint: { en: 'The cuisines you chose, and dishes that are everyday options where you live', zh: '你挑选的菜系,以及居住地的日常菜品' } },
   affordability: { en: 'Affordability', zh: '经济实惠', hint: { en: 'A coarse cost level of the ingredients, not a price', zh: '食材的粗略成本档位,并非价格' } },
   diversity: { en: 'Variety', zh: '多样性', hint: { en: 'Food groups covered and dishes not repeated', zh: '覆盖的食物类别,且菜品不重复' } },
-  seasonality: { en: 'Seasonality', zh: '时令', hint: { en: 'Neutral for every plan: the food data has no seasonal produce information yet', zh: '对所有方案都取中性值:食物数据暂时没有时令信息' } },
+  seasonality: { en: 'Your lenses', zh: '个人视角', hint: { en: 'How well the dishes match the lenses of your personal plan (constitution, season, weather, chart symbolism). Neutral when no lens is in play', zh: '菜品与个人方案各视角(体质、时令、天气、命盘象征)的相合程度;没有视角参与时取中性值' } },
 };
 
 export const MODE_LABELS: Record<GuidanceMode, Text & { hint: Text }> = {

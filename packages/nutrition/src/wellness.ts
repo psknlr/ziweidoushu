@@ -11,12 +11,13 @@
  * descriptions vary between texts and have not been evaluated as health claims; nothing in layer 2 changes a
  * target, a score or a constraint, and it is never used to answer a medical question.
  *
- * Not included on purpose: a body-constitution questionnaire (the published instruments are copyrighted and
- * need a licence and validation), herbal formulas, and anything that names a disease.
+ * Not included on purpose: the published body-constitution questionnaires (they are copyrighted and need a
+ * licence; constitution.ts carries an informal self-check in ZiXi's own words instead, labelled as such),
+ * prescription decoctions and herbal formulas, and anything that names a disease.
  */
 import { getFood } from './foodgraph/index.js';
 import type { LifeStage } from './registry.js';
-import type { ConditionId, MedicationClass, Notice } from './safety.js';
+import { CONDITIONS_NEEDING_CARE_TEAM, type ConditionId, type MedicationClass, type Notice } from './safety.js';
 import type { Season } from './solar-terms.js';
 
 export type EvidenceClass =
@@ -94,6 +95,59 @@ const NATURES: Record<string, Nature> = {
   'banana-raw': 'cold',
   'seaweed-kelp-raw': 'cold',
   'crab-cooked': 'cold',
+  // added with the personal plan (the same tradition, more of the everyday foods)
+  'chicken-breast-cooked': 'warm',
+  'chicken-thigh-skinless-cooked': 'warm',
+  'chicken-thigh-with-skin-cooked': 'warm',
+  'chicken-with-skin-poached': 'warm',
+  'chicken-skinless-poached': 'warm',
+  'shrimp-cooked': 'warm',
+  'mussels-cooked': 'warm',
+  'onion-raw': 'warm',
+  'cilantro-raw': 'warm',
+  'basil-fresh': 'warm',
+  'pumpkin-cooked': 'warm',
+  'mandarin-raw': 'warm',
+  'sugar-brown': 'warm',
+  'cumin-seed': 'warm',
+  'chili-powder': 'hot',
+  'pork-lean-cooked': 'neutral',
+  'beef-lean-cooked': 'neutral',
+  'egg-boiled': 'neutral',
+  'milk-whole': 'neutral',
+  'milk-low-fat': 'neutral',
+  'carrot-raw': 'neutral',
+  'potato-boiled': 'neutral',
+  'sweet-potato-cooked': 'neutral',
+  'corn-sweet-cooked': 'neutral',
+  'taro-cooked': 'neutral',
+  'cabbage-cooked': 'neutral',
+  'lotus-root-cooked': 'neutral',
+  'black-beans-cooked': 'neutral',
+  'edamame-cooked': 'neutral',
+  'soy-milk-unsweetened': 'neutral',
+  'peanuts-roasted': 'neutral',
+  'apple-raw': 'neutral',
+  'grapes-raw': 'neutral',
+  'pineapple-raw': 'neutral',
+  'papaya-raw': 'neutral',
+  'sea-bass-cooked': 'neutral',
+  'eggplant-cooked': 'cool',
+  'tomato-raw': 'cool',
+  'celery-raw': 'cool',
+  'lettuce-romaine-raw': 'cool',
+  'bok-choy-cooked': 'cool',
+  'napa-cabbage-cooked': 'cool',
+  'bean-sprouts-raw': 'cool',
+  'mushroom-white-cooked': 'cool',
+  'barley-pearled-cooked': 'cool',
+  'orange-raw': 'cool',
+  'mango-raw': 'cool',
+  'strawberries-raw': 'cool',
+  'kiwi-raw': 'cold',
+  'kangkong-cooked': 'cold',
+  'seaweed-laver-raw': 'cold',
+  'clams-cooked': 'cold',
 };
 
 export const TRADITIONAL: readonly TraditionalProfile[] = Object.entries(NATURES).map(([foodId, nature]) => ({ foodId, nature, evidence: 'traditional_use' as const }));
@@ -276,14 +330,23 @@ export function wellnessEligibility(p: WellnessPerson): WellnessEligibility {
       zh: '由于你在服用抗凝药,紫析不推荐药膳类汤饮:有些传统食材可能与之相互作用。请先咨询药师。',
     });
   }
-  const careTeam: readonly ConditionId[] = ['kidney_disease', 'liver_disease', 'cancer_treatment', 'cardiovascular', 'diabetes', 'other_medical'];
-  if (p.conditions.some((c) => careTeam.includes(c))) {
+  if (p.conditions.some((c) => CONDITIONS_NEEDING_CARE_TEAM.includes(c)) || p.medications.includes('diabetes_medication')) {
     medicinalRecipes = false;
     notices.push({
       code: 'wellness_condition',
       severity: 'caution',
-      en: 'With the health condition you told us about, medicinal-style soups and teas should be discussed with your care team first, so ZiXi does not suggest them.',
-      zh: '基于你告知的健康状况,药膳类汤饮应先与医疗团队讨论,因此紫析不作推荐。',
+      en: 'With the health condition or medicine you told us about, medicinal-style soups and teas should be discussed with your care team first, so ZiXi does not suggest them.',
+      zh: '基于你告知的健康状况或用药,药膳类汤饮应先与医疗团队讨论,因此紫析不作推荐。',
+    });
+  }
+  if (p.ageYears === null && medicinalRecipes) {
+    // these are suggested to adults only, and without a birth year ZiXi cannot tell
+    medicinalRecipes = false;
+    notices.push({
+      code: 'wellness_age_unknown',
+      severity: 'info',
+      en: 'Medicinal-style soups and herbal teas are suggested to adults only. Add your birth year in your Nourish profile to see them.',
+      zh: '药膳类汤饮与草本茶饮只向成年人推荐。在"滋养"资料中填写出生年份后即可看到。',
     });
   }
   return { tradition: true, medicinalRecipes, notices };

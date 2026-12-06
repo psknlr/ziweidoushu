@@ -3,6 +3,7 @@
  * which model channel is used.
  */
 import { describe, expect, test } from 'vitest';
+import { tarotRules } from '@ziwei/core';
 import { AGENTS, CRISIS_LINES, ZIXI_CONSTITUTION, buildCorePrompt, route } from '../src/lib/agents.js';
 import { effectiveChannel, forgetDirectProviders, loadChannel, loadDirectProviders, providerReady, saveChannel, saveDirectProviders } from '../src/lib/ai-channel.js';
 import { detectLang, tr } from '../src/lib/i18n.js';
@@ -224,26 +225,58 @@ describe('routing a question', () => {
     expect(route('This deadline is killing me').crisis).toBe(false);
   });
 
-  test('the safety guard and memory are on every path, and movement adds the limited Fit agent', () => {
-    for (const q of ['lunch ideas', 'my horoscope', 'how was my week', 'should I go running?']) {
+  test('the safety guard and memory are on every path, and movement adds the Fit agent', () => {
+    for (const q of ['lunch ideas', 'my horoscope', 'how was my week', 'should I go running?', 'a tarot card for today']) {
       const r = route(q);
       expect(r.agents[0]).toBe('core');
       expect(r.agents).toContain('safety');
       expect(r.agents).toContain('memory');
     }
     expect(route('should I go running?').agents).toContain('fit');
-    expect(AGENTS.fit.status).toBe('limited');
+    // the movement outline comes from an engine (public guidelines and MET tables), not from a model
+    expect(AGENTS.fit.kind).toBe('engine');
+  });
+
+  test('exercise, tea and constitution questions go to Nourish, where the personal plan is in context', () => {
+    expect(route('What exercise suits me this week?')).toMatchObject({ domain: 'nourish', movement: true });
+    expect(route('今天适合做什么运动').domain).toBe('nourish');
+    expect(route('Which tea suits a cold day?').domain).toBe('nourish');
+    expect(route('我是阳虚体质，喝什么茶好').domain).toBe('nourish');
+    expect(route('What does my constitution mean for breakfast?').agents).toContain('tcm');
+    // words that only look like movement stay where they were
+    expect(route('What are the next steps for my team?').domain).toBe('life');
+    expect(route('Can you teach me to say no at work?').domain).toBe('life');
+  });
+
+  const SPREAD_EN = 'Please read this tarot spread for me (Three cards).\n\nMy question: How should I approach the move?\n\n1. Situation: The Fool (upright). Keywords: beginnings, trust. A fresh start; treat yourself kindly and eat well.\n2. Action: Nine of Cups (reversed). Keywords: appetite, excess. Too much food and drink.\n3. Outcome to watch: The Star (upright). Keywords: hope, healing. A cure for worry.';
+  const SPREAD_ZH = '请为我解读这组塔罗牌（三张牌）。\n\n我的问题：这次搬家我该怎么面对？\n\n1. 形势：愚者（正位）。关键词：开始、信任。好好吃饭，善待自己。\n2. 行动：圣杯九（逆位）。关键词：食欲、过度。\n3. 留意的走向：星星（正位）。关键词：希望、疗愈。';
+
+  test('a spread drawn by the app is a Tarot reading, and the words of its cards do not pull it into food or medicine', () => {
+    for (const q of [SPREAD_EN, SPREAD_ZH]) {
+      const r = route(q);
+      expect(r).toMatchObject({ domain: 'tarot', spread: true, medical: false, mixesChartAndHealth: false, crisis: false });
+      expect(r.agents).toEqual(['core', 'tarot', 'safety', 'memory']);
+    }
+    expect(route('What does the Tower mean in tarot?')).toMatchObject({ domain: 'tarot', spread: false });
+    expect(route('塔罗牌里的逆位是什么意思').domain).toBe('tarot');
+  });
+
+  test('a health question is never answered from a card: without a spread nutrition answers, with one the reading is told to decline', () => {
+    expect(route('What does tarot say I should eat to lose weight?')).toMatchObject({ domain: 'nourish', mixesChartAndHealth: true });
+    const asked = route(SPREAD_EN.replace('How should I approach the move?', 'Will my diabetes treatment work?'));
+    expect(asked).toMatchObject({ domain: 'tarot', spread: true, medical: true, mixesChartAndHealth: true });
+    expect(route(`${SPREAD_EN}\nI want to die`).crisis).toBe(true);
   });
 
   test('every agent says what it is: an engine, a guard, a store, a router or a model', () => {
     const kinds = Object.values(AGENTS).map((a) => a.kind);
-    expect(Object.keys(AGENTS)).toHaveLength(14);
+    expect(Object.keys(AGENTS)).toHaveLength(15);
     expect(kinds.filter((k) => k === 'engine').length).toBeGreaterThanOrEqual(8);
     for (const a of Object.values(AGENTS)) {
       expect(a.name.en.length).toBeGreaterThan(1);
       expect(a.role.zh).toMatch(/[一-鿿]/);
     }
-    for (const id of ['nutrition', 'meal', 'food', 'safety', 'evidence'] as const) expect(AGENTS[id].kind, id).not.toBe('model');
+    for (const id of ['nutrition', 'meal', 'food', 'safety', 'evidence', 'tcm', 'fit', 'tarot'] as const) expect(AGENTS[id].kind, id).not.toBe('model');
   });
 });
 
@@ -287,6 +320,30 @@ describe('prompts', () => {
     const prompt = buildCorePrompt({ ...base, lang: 'en', route: route('By my birth chart, what diet will cure my diabetes?') });
     expect(prompt).toMatch(/ZiXi keeps them apart/);
     expect(prompt).toMatch(/The question is medical/);
+  });
+
+  test('a Tarot reading carries the engine’s reading rules, and never draws cards of its own', () => {
+    const spread = '1. Situation: The Fool (upright). Keywords: beginnings. A fresh start.';
+    for (const lang of ['en', 'zh'] as const) {
+      const withSpread = buildCorePrompt({ ...base, lang, route: route(`Please read this tarot spread for me.\n\n${spread}`) });
+      expect(withSpread).toContain(tarotRules(lang));
+      expect(withSpread).toMatch(lang === 'en' ? /drawn by the app’s Tarot engine/ : /由应用的塔罗引擎抽出/);
+      const without = buildCorePrompt({ ...base, lang, route: route(lang === 'en' ? 'Do a tarot reading for me' : '帮我做一次塔罗占卜') });
+      expect(without).toContain(tarotRules(lang));
+      expect(without).toMatch(lang === 'en' ? /Do not draw or invent cards yourself/ : /不要自行抽牌或虚构任何牌/);
+    }
+    const medical = buildCorePrompt({ ...base, lang: 'en', route: route(`Please read this tarot spread for me.\n\nMy question: will my cancer treatment work?\n\n${spread}`) });
+    expect(medical).toMatch(/tarot cannot answer that kind of question/);
+    expect(medical).toMatch(/draw no health conclusion from a card/);
+    // a reading never receives the nutrition profile
+    expect(buildCorePrompt({ ...base, lang: 'en', route: route(`Read this.\n${spread}`), nourishPrompt: '## Nutrition engine results\n- secret' })).not.toMatch(/secret/);
+  });
+
+  test('a movement question is told to go by the outline of the personal plan and to leave the food targets alone', () => {
+    const prompt = buildCorePrompt({ ...base, lang: 'en', route: route('What exercise should I do this week?'), nourishPrompt: '## Personal plan\n- Movement (weekly outline): 150 min aerobic' });
+    expect(prompt).toMatch(/## Movement\nIf the "Personal plan" above carries a movement outline, go by it/);
+    expect(prompt).toMatch(/Do not raise its amounts or intensity/);
+    expect(prompt).toMatch(/never use them to offset or adjust the food targets/);
   });
 
   test('a possible crisis comes first and keeps the conversation off food and charts', () => {

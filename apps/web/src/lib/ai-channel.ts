@@ -12,7 +12,7 @@
  * - 默认预置 MiniMax 国内版(api.minimaxi.com)+ MiniMax-M3,用户只需填 Key。
  */
 
-import { deltasFromJson, ThinkTagSplitter, type StreamDelta } from './reasoning.js';
+import { StreamReader, noAnswerMessage, type StreamDelta } from './reasoning.js';
 
 export interface DirectProvider {
   label: string;
@@ -100,8 +100,9 @@ export async function* streamDirect(
   provider: DirectProvider,
   messages: ChatMessage[],
   signal?: AbortSignal,
+  lang: 'en' | 'zh' = 'zh',
 ): AsyncGenerator<StreamDelta> {
-  const splitter = new ThinkTagSplitter();
+  const stream = new StreamReader();
   const response = await fetch(`${provider.baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
     headers: { authorization: `Bearer ${provider.apiKey}`, 'content-type': 'application/json' },
@@ -128,18 +129,21 @@ export async function* streamDirect(
         if (!line.startsWith('data:')) continue;
         const data = line.slice(5).trim();
         if (data === '[DONE]') {
-          yield* splitter.flush();
+          yield* stream.end();
+          if (!stream.answer.trim()) throw new Error(noAnswerMessage(stream.finish, lang));
           return;
         }
         try {
-          yield* deltasFromJson(data, splitter);
+          yield* stream.push(data);
         } catch {
           /* 心跳行忽略 */
         }
       }
     }
   }
-  yield* splitter.flush();
+  yield* stream.end();
+  // 只有思考、没有正文的回复不算回答:说明原因,而不是静悄悄地结束
+  if (!stream.answer.trim()) throw new Error(noAnswerMessage(stream.finish, lang));
 }
 
 /** 网关流式调用;产出 { text } / { reasoning } 结构化增量 */

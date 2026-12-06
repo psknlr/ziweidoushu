@@ -10,6 +10,7 @@ import {
   type NourishProfile,
   type NutritionTargets,
   type Objective,
+  type ObjectiveWeights,
   PACKS,
   type PlanInfeasible,
   type PlanRequest,
@@ -17,14 +18,15 @@ import {
   type PlannedMeal,
   type PolicyRule,
   type QuestionId,
+  type Reason,
   type Recipe,
-  WEIGHTS,
   alternativesFor,
   armMean,
   dashboard,
   effectiveConstraints,
   getFood,
   localName,
+  mealRationale,
   newArm,
   planDay,
   planWeek,
@@ -36,10 +38,13 @@ import {
 } from '@ziwei/nutrition';
 import type { Lang } from '../../lib/i18n.js';
 import { addLogEntry, armsStore, logStore, mealPrefsFor, planFor, plansStore, recentRecipes, savePlan, updateProfile, type Guidance } from '../../lib/nourish-store.js';
+import { personalForDate } from '../../lib/personal.js';
+import { personalStore } from '../../lib/personal-store.js';
 import { toast } from '../../lib/toast.js';
 import { Disclosure, FallbackLabel, NoticeBox, Notices, NutrientRows, Remark, SourceLink, useT } from './common.js';
 import { JURISDICTION_LABELS, KIND_LABELS, MEAL_LABELS, MODE_LABELS, OBJECTIVE_LABELS, REVIEW_LABELS, dayLabel, fmt, fmtAuto, longDayLabel, quantityLabel, shiftDate, withNutrientNames, withoutEnergy } from './labels.js';
 import { QUESTION_TITLES, bodyProblemText } from './questions.js';
+import { ReasonList } from './reasons.js';
 
 export type ProfileFocus = QuestionId | 'targets' | 'residence';
 
@@ -52,6 +57,8 @@ interface Props {
   onSetup: () => void;
   /** open one setting in the profile */
   onProfile: (focus: ProfileFocus) => void;
+  /** open the personal plan */
+  onPersonal: () => void;
 }
 
 /** A seed that differs from day to day, so two days planned from the same history do not start from the same draw. */
@@ -62,7 +69,7 @@ const RELAXATION_TARGET: Record<string, ProfileFocus> = { add_snack: 'budget', f
 
 type Busy = { kind: 'day' } | { kind: 'week'; done: number; total: number } | null;
 
-export function PlanSection({ profile, guidance, today, onAsk, onSetup, onProfile }: Props) {
+export function PlanSection({ profile, guidance, today, onAsk, onSetup, onProfile, onPersonal }: Props) {
   const t = useT();
   const plans = plansStore.use();
   const arms = armsStore.use();
@@ -98,10 +105,15 @@ export function PlanSection({ profile, guidance, today, onAsk, onSetup, onProfil
   // what the person entered, plus what their life stage adds (no alcohol in pregnancy and while breastfeeding)
   const constraints = useMemo(() => effectiveConstraints(profile), [profile]);
   const stored = useMemo(() => planFor(plans, date), [plans, date]);
+  // the lenses of the personal plan as they apply to the day on screen; they tip the choice between days that
+  // already meet every requirement, and never reach a target or a constraint
+  const personalSettings = personalStore.use();
+  const personal = useMemo(() => personalForDate(profile, guidance.targets, personalSettings, date, today), [profile, guidance.targets, personalSettings, date, today]);
+  const tradition = personal.tradition;
 
   const request = useMemo<PlanRequest | null>(
-    () => (targets ? { targets, constraints, prefs, history: recentRecipes(plans, date), seed: stored?.stored.seed ?? seedFor(date) } : null),
-    [targets, constraints, prefs, plans, date, stored],
+    () => (targets ? { targets, constraints, prefs, history: recentRecipes(plans, date), seed: stored?.stored.seed ?? seedFor(date), ...(tradition ? { tradition } : {}) } : null),
+    [targets, constraints, prefs, plans, date, stored, tradition],
   );
   // every day on screen is reviewed against the person's requirements as they are now, a restored one included
   const review = useMemo(() => {
@@ -135,7 +147,7 @@ export function PlanSection({ profile, guidance, today, onAsk, onSetup, onProfil
     setSwapping(null);
     later(() => {
       try {
-        const result = planDay({ targets, constraints, prefs, history: [...recentRecipes(plansStore.get(), date), ...seen], seed });
+        const result = planDay({ targets, constraints, prefs, history: [...recentRecipes(plansStore.get(), date), ...seen], seed, ...(tradition ? { tradition } : {}) });
         if (keep(date, result, seed) && alive.current) toast(fresh ? t.t('Here is another suggestion.', '换了一个建议。') : t.t('Your day is planned.', '这一天已经安排好了。'), { tone: 'success' });
       } catch {
         failed();
@@ -159,7 +171,8 @@ export function PlanSection({ profile, guidance, today, onAsk, onSetup, onProfil
       if (!alive.current || !day) return;
       try {
         const seed = seedFor(day);
-        const [result] = planWeek({ targets, constraints, prefs, history: recentRecipes(plansStore.get(), day), seed }, 1);
+        const lenses = personalForDate(profile, guidance.targets, personalStore.get(), day, today).tradition;
+        const [result] = planWeek({ targets, constraints, prefs, history: recentRecipes(plansStore.get(), day), seed, ...(lenses ? { tradition: lenses } : {}) }, 1);
         if (!result || !keep(day, result, seed)) {
           setDate(day);
           setBusy(null);
@@ -300,6 +313,15 @@ export function PlanSection({ profile, guidance, today, onAsk, onSetup, onProfil
           {busy ? t.t('Working it out on your device. This takes a few seconds.', '正在本机计算,需要几秒钟。') : ''}
         </p>
 
+        <p className="field-note">
+          {tradition
+            ? t.t('Your personal lenses are helping to choose among days that already meet every requirement. ', '在已满足全部要求的方案之间,你的个人视角正在参与取舍。')
+            : t.t('Constitution, season, weather and chart symbolism can help choose among days that already meet every requirement. ', '体质、时令、天气与命盘象征,可以在已满足全部要求的方案之间参与取舍。')}
+          <button type="button" className="nz-linkbtn" onClick={onPersonal}>
+            {tradition ? t.t('See or change them', '查看或调整') : t.t('Set up the personal plan', '设置个人方案')}
+          </button>
+        </p>
+
         {blocked && <Infeasible result={blocked} onProfile={onProfile} />}
 
         {!stored && !blocked && (
@@ -345,6 +367,7 @@ export function PlanSection({ profile, guidance, today, onAsk, onSetup, onProfil
                     setSwapping(index);
                   }}
                   onLog={() => logMeal(meal)}
+                  fit={mealRationale(meal.recipe, personal.plan)}
                 >
                   {swapping === index && (
                     <div className="nz-swap" role="region" aria-label={t.t('Other dishes for this meal', '这一餐的其他选择')}>
@@ -407,7 +430,7 @@ export function PlanSection({ profile, guidance, today, onAsk, onSetup, onProfil
                   </dl>
                 </Disclosure>
                 <Disclosure summary={t.t(`How it was scored: ${fmt(review.score.total, t.lang)} of 100`, `评分方式:${fmt(review.score.total, t.lang)} / 100`)}>
-                  <Score parts={review.score.parts} repetition={review.score.repetition} total={review.score.total} />
+                  <Score parts={review.score.parts} repetition={review.score.repetition} total={review.score.total} weights={review.score.weights} />
                 </Disclosure>
                 <Disclosure summary={t.t('Sources', '来源')}>
                   <Sources targets={targets} profile={profile} numberFree={guidance.numberFree} />
@@ -513,7 +536,7 @@ function Infeasible({ result, onProfile }: { result: PlanInfeasible; onProfile: 
   );
 }
 
-function MealCard({ meal, showEnergy, liked, logged, swapOpen, onSwap, onLike, onDecline, onLog, children }: { meal: PlannedMeal; showEnergy: boolean; liked: boolean; logged: boolean; swapOpen: boolean; onSwap: () => void; onLike: () => void; onDecline: () => void; onLog: () => void; children?: ReactNode }) {
+function MealCard({ meal, showEnergy, liked, logged, swapOpen, onSwap, onLike, onDecline, onLog, fit, children }: { meal: PlannedMeal; showEnergy: boolean; liked: boolean; logged: boolean; swapOpen: boolean; onSwap: () => void; onLike: () => void; onDecline: () => void; onLog: () => void; fit: readonly Reason[]; children?: ReactNode }) {
   const t = useT();
   const v = meal.nutrients.values;
   const name = localName(meal.recipe.names, t.lang);
@@ -544,6 +567,12 @@ function MealCard({ meal, showEnergy, liked, logged, swapOpen, onSwap, onLike, o
         </ul>
         {meal.recipe.note && <p className="field-note">{t.tx(meal.recipe.note)}</p>}
       </Disclosure>
+      {fit.length > 0 && (
+        <Disclosure summary={t.t(`How it fits your lenses (${fit.length})`, `与个人视角的相合之处(${fit.length})`)}>
+          <ReasonList reasons={fit} />
+          <p className="field-note">{t.t('These are leanings from tradition and symbolism. The dish is in the plan because the whole day meets your nutrition requirements.', '这些是传统与象征层面的偏向。这道菜之所以在计划里,是因为整天的搭配满足你的营养要求。')}</p>
+        </Disclosure>
+      )}
       <div className="nz-meal-actions">
         <button type="button" className={swapOpen ? 'chip-btn active' : 'chip-btn'} aria-expanded={swapOpen} onClick={onSwap} aria-label={t.t(`Swap ${name}`, `更换${name}`)}>
           {t.t('Swap', '更换')}
@@ -603,7 +632,7 @@ function PlanNotices({ notices, day, targets, lang }: { notices: readonly Notice
   );
 }
 
-function Score({ parts, repetition, total }: { parts: Record<Objective, number>; repetition: number; total: number }) {
+function Score({ parts, repetition, total, weights }: { parts: Record<Objective, number>; repetition: number; total: number; weights: ObjectiveWeights }) {
   const t = useT();
   const objectives = Object.keys(parts) as Objective[];
   return (
@@ -615,7 +644,7 @@ function Score({ parts, repetition, total }: { parts: Record<Objective, number>;
             <div className="nz-row-head">
               <span className="nz-row-label">{t.tx(OBJECTIVE_LABELS[key])}</span>
               <span className="nz-row-value">
-                <b>{fmt(WEIGHTS[key] * parts[key], t.lang, 1)}</b> / {WEIGHTS[key]}
+                <b>{fmt(weights[key] * parts[key], t.lang, 1)}</b> / {weights[key]}
               </span>
             </div>
             <div className="nz-bar" aria-hidden="true">
@@ -628,7 +657,7 @@ function Score({ parts, repetition, total }: { parts: Record<Objective, number>;
           <div className="nz-row-head">
             <span className="nz-row-label">{t.t('Repeating recent meals', '与近期餐食重复')}</span>
             <span className="nz-row-value">
-              <b>{repetition > 0 ? `−${fmt(WEIGHTS.repetition * repetition, t.lang, 1)}` : '0'}</b> / −{WEIGHTS.repetition}
+              <b>{repetition > 0 ? `−${fmt(weights.repetition * repetition, t.lang, 1)}` : '0'}</b> / −{weights.repetition}
             </span>
           </div>
         </li>

@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ALLERGEN_LABELS, buildNourishPrompt, scanTextForAllergens, type AllergenId } from '@ziwei/nutrition';
 import { AGENTS, buildCorePrompt, CRISIS_LINES, route, type AgentId, type Route } from '../lib/agents.js';
 import { effectiveChannel, loadDirectProviders, providerReady, streamDirect, type Channel, type ChatMessage } from '../lib/ai-channel.js';
-import { CONTINUE_PROMPT, type RunTarget } from '../lib/chat-runtime.js';
+import { CONTINUE_PROMPT, RESUME_WAIT_NOTICE, RESUMING_NOTICE, type RunTarget } from '../lib/chat-runtime.js';
 import { conversationTitle, conversationToMarkdown, formatClock, formatStamp, historyFor, newConversation, settleStale, type ChatTurn, type Conversation } from '../lib/chat-store.js';
 import { copyText } from '../lib/clipboard.js';
 import { saveTextFile } from '../lib/export-file.js';
@@ -21,9 +21,12 @@ import { Markdown } from '../lib/markdown.js';
 import { memoryPrompt } from '../lib/memory.js';
 import type { NourishSection, View } from '../lib/nav.js';
 import { planFor, plansStore, logStore, profileStore, targetsFor, totalsOn } from '../lib/nourish-store.js';
+import { personalFor } from '../lib/personal.js';
+import { personalStore } from '../lib/personal-store.js';
 import { usePwa } from '../lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
 import { streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
+import { dailyCard, tarotStore } from '../lib/tarot-store.js';
 import { localDate } from '../lib/tasks.js';
 import { toast } from '../lib/toast.js';
 import { memoryStore } from '../lib/zixi-stores.js';
@@ -45,6 +48,12 @@ export interface CoreChatProps {
   chartLoaded: boolean;
   onNavigate: (target: { view: View; nourish?: NourishSection; chartReading?: boolean }) => void;
 }
+
+/** The chat runtime's own status lines, in English (it writes them in Chinese). */
+const NOTICE_EN: Record<string, string> = {
+  [RESUME_WAIT_NOTICE]: 'The connection was interrupted in the background. Writing on when you come back…',
+  [RESUMING_NOTICE]: 'Writing on…',
+};
 
 const T = {
   title: { en: 'How can I help you today?', zh: '今天想聊点什么?' },
@@ -176,7 +185,7 @@ function groupByDay(list: Conversation[], lang: Lang, now = new Date()): { label
   return groups;
 }
 
-const DOMAIN_TAG: Record<Route['domain'], Text> = { nourish: { en: 'Nourish', zh: '滋养' }, chart: { en: 'Discover', zh: '探索' }, life: { en: 'Evolve', zh: '成长' } };
+const DOMAIN_TAG: Record<Route['domain'], Text> = { nourish: { en: 'Nourish', zh: '滋养' }, chart: { en: 'Discover', zh: '探索' }, tarot: { en: 'Tarot', zh: '塔罗' }, life: { en: 'Evolve', zh: '成长' } };
 
 interface Answerer {
   label: string;
@@ -287,7 +296,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
   // a copy served with TaoChronos's account service answers with its default service, and has no other model
   const resolved = effectiveChannel(channel, taoIsService(tao.state));
   const taoAnswerer: Answerer = { label: TAO_LABEL, stream: (messages, signal) => streamTao(messages, signal, lang) };
-  const directAnswerer = (i: 0 | 1): Answerer => ({ label: providers[i].label, stream: (messages, signal) => streamDirect(providers[i], messages, signal) });
+  const directAnswerer = (i: 0 | 1): Answerer => ({ label: providers[i].label, stream: (messages, signal) => streamDirect(providers[i], messages, signal, lang) });
 
   /** Who answers here, or why nobody can yet and where that is put right (`wait`: the account service is still being asked). */
   const answerers = (): { ok: Answerer[] } | { problem: Text; title: Text; action: 'account' | 'settings' | 'wait' | 'none' } => {
@@ -325,7 +334,9 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     if (r.domain === 'nourish' && profile) {
       const targets = targetsFor(profile);
       const plan = planFor(plans, today)?.day ?? null;
-      nourishPrompt = buildNourishPrompt({ lang, profile, targets, plan, loggedToday: totalsOn(log, today) });
+      // the personal plan as the engine built it today: the model explains it and may not change it
+      const personal = personalFor(profile, targets, personalStore.get(), today, dailyCard(tarotStore.get(), today)).plan;
+      nourishPrompt = buildNourishPrompt({ lang, profile, targets, plan, loggedToday: totalsOn(log, today), personal });
     }
     const kind = r.domain === 'nourish' ? 'nourish' : r.domain === 'chart' ? 'chart' : 'core';
     return { prompt: buildCorePrompt({ lang, route: r, today, nourishPrompt, memory: memoryPrompt(memory, kind, lang), chartLoaded }), route: r };
@@ -521,7 +532,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
               : `This answer mentions something you listed as an allergen: ${hits.map((h) => ALLERGEN_LABELS[h.allergen].en).join(', ')}. Check before you follow it; no mention is not proof of safety.`}
           </div>
         )}
-        {turn.notice && <div className="msg-notice">{turn.notice}</div>}
+        {turn.notice && <div className="msg-notice">{lang === 'en' ? NOTICE_EN[turn.notice] ?? turn.notice : turn.notice}</div>}
         {!streaming && r?.domain === 'chart' && !turn.error && (
           <div className="msg-notice">
             {t(T.chartHint)}{' '}
