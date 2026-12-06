@@ -68,8 +68,12 @@ console or the store fails: 503 with `Retry-After: 10`. Every answer carries `Ca
 | `DELETE /api/me/conversations?updated=<ms>[&scope=<list>]` | every conversation (of that list) last changed before `updated` |
 
 The newest copy of a conversation wins, by the time it was last changed (the page's clock, in milliseconds; a time
-more than a day ahead of the Worker's clock is refused). Limits: 2 MiB a conversation, 2,000 conversations and
-64 MiB an account (507 `quota` beyond). A device shows the newest 200 it has room for.
+more than a day ahead of the Worker's clock is refused with 400 `updated` and the Worker's own time as `now`, so
+that a page whose clock is wrong can say so). Limits: 2 MiB a conversation, 2,000 conversations and 64 MiB an
+account (507 `quota` beyond). A device shows the newest 200 it has room for. A write of several statements (a
+conversation's pieces and its row, "delete everything") is one transaction of the object's storage: kept whole or
+not at all. If the address limiter itself fails, the request goes on (the failure is logged as `history limit`);
+the zone's own limit on `/api/` still stands.
 
 A conversation's id travels in the query, never in the path: the zone's edge rules (below) refuse any path that
 contains `wp-`, and an id (a time and random letters) contains it about once in 1,300.

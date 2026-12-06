@@ -137,7 +137,8 @@ interface Props {
   channel: Channel;
   onChannelChange: (channel: Channel) => void;
   /** 备份导入/恢复后,让应用重新读取本机数据(档案、通道、流派) */
-  onDataRestored: () => void;
+  /** stored data was changed under the app; `fromBackup`: a backup file was put back (conversations among it) */
+  onDataRestored: (fromBackup: boolean) => void;
   /** 有解读正在生成(此时不宜刷新页面启用新版本) */
   busy: boolean;
 }
@@ -210,7 +211,7 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
       const after = restoreBackup(localStorage, b, mode);
       setBackupMsg({ en: `Merged. This device now holds ${summaryText('en', after)}.`, zh: `✓ 已合并:现有 ${summaryText('zh', after)}` });
       setProviders(loadDirectProviders());
-      onDataRestored();
+      onDataRestored(true);
       force((n) => n + 1);
     } catch (error) {
       setBackupMsg({ en: `Import failed: ${(error as Error).message}`, zh: `导入失败:${(error as Error).message}` });
@@ -236,7 +237,7 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
       restoreBackup(localStorage, b, 'replace');
       setBackupMsg(T.restored);
       setProviders(loadDirectProviders());
-      onDataRestored();
+      onDataRestored(true);
       force((n) => n + 1);
     } catch (error) {
       setBackupMsg({ en: `Restore failed: ${(error as Error).message}`, zh: `恢复失败:${(error as Error).message}` });
@@ -430,7 +431,7 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
                 onClick={() => {
                   forgetDirectProviders();
                   setProviders(loadDirectProviders());
-                  onDataRestored();
+                  onDataRestored(false);
                   setBackupMsg(T.forgotten);
                 }}
               >

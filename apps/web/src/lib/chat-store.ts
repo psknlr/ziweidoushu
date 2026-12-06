@@ -70,6 +70,16 @@ export type StoreEvent = { saved: string } | { removed: string[]; latest: number
 const latestOf = (list: Conversation[]): number => list.reduce((most, c) => Math.max(most, Date.parse(c.updatedAt) || 0), 0);
 
 /**
+ * The copy of a conversation to build on: the one the page shows, unless the store holds a later one (it came
+ * from the person's account a moment ago and the page has yet to catch up). A turn added to the older copy
+ * would otherwise replace what another device wrote.
+ */
+export function latestCopy(store: Pick<ChatStore, 'get'>, shown: Conversation): Conversation {
+  const stored = store.get(shown.id);
+  return stored && Date.parse(stored.updatedAt) > Date.parse(shown.updatedAt) ? stored : shown;
+}
+
+/**
  * 一段对话「此刻被改动」的时间:不早于上一次改动之后。设备时钟偏慢、或这段对话刚从别的设备同步来时,
  * 也保证本机的新改动比原来的那一份新(同步时较新的一份胜出)。
  */
@@ -279,6 +289,41 @@ export class ChatStore {
     rest.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     this.writeAll(rest.slice(0, this.maxConversations));
     this.emit({ saved: conv.id });
+  }
+
+  /**
+   * Keep a copy that came from the person's account, without losing anything for it. Where `save` drops the
+   * oldest conversations to stay within the cap or the browser's room, this drops only older ones that `spare`
+   * says are safe elsewhere (the account holds them): never the copy itself, and never a newer conversation for
+   * an older one. False when there was no room: nothing was changed.
+   */
+  put(conv: Conversation, spare: (c: Conversation) => boolean): boolean {
+    const next = this.readAll().filter((c) => c.id !== conv.id);
+    next.push(conv);
+    next.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    /** drops the oldest conversation that may go; false when there is none */
+    const dropOne = (): boolean => {
+      for (let i = next.length - 1; i >= 0; i--) {
+        const c = next[i]!;
+        if (c.id === conv.id) return false; // everything further up is newer than the copy
+        if (spare(c)) {
+          next.splice(i, 1);
+          return true;
+        }
+      }
+      return false;
+    };
+    while (next.length > this.maxConversations) if (!dropOne()) return false;
+    for (;;) {
+      try {
+        this.storage.setItem(STORAGE_KEY, JSON.stringify(next));
+        break;
+      } catch {
+        if (!dropOne()) return false;
+      }
+    }
+    this.emit({ saved: conv.id });
+    return true;
   }
 
   remove(id: string): void {

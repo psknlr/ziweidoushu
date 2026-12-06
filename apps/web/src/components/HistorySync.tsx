@@ -19,8 +19,8 @@ const T = {
   title: { en: 'Conversation history', zh: '对话历史' },
   switchLabel: { en: 'Keep my conversations in my account', zh: '把我的对话保存在账户中' },
   onHint: {
-    en: 'Your conversations are kept in your account on ZiXi’s server as well as on this device, and follow you to the other devices you sign in on.',
-    zh: '你的对话除了保存在这台设备上,也保存在紫析服务器上你的账户里,在你登录的其他设备上同样可见。',
+    en: 'Your conversations are kept in your account on ZiXi’s server as well as on this device, and follow you to the other devices you sign in on. A conversation you delete while signed in is deleted from your account and your other devices too.',
+    zh: '你的对话除了保存在这台设备上,也保存在紫析服务器上你的账户里,在你登录的其他设备上同样可见。登录状态下删除的对话,也会从账户和你的其他设备中删除。',
   },
   offHint: { en: 'Your conversations are kept on this device only.', zh: '你的对话只保存在这台设备上。' },
   what: {
@@ -58,7 +58,7 @@ const T = {
   removed: { en: 'Deleted from your account. This device keeps its copy.', zh: '已从账户中删除。这台设备保留自己的那一份。' },
   removeFailed: { en: 'The account could not be reached, so nothing was deleted. Please try again.', zh: '无法连接账户,没有删除任何内容,请重试。' },
   turnedOff: { en: 'Conversations stay on this device from now on. What your account already holds is still there.', zh: '此后对话只保存在这台设备上。账户中已有的内容仍然保留。' },
-  held: { en: 'kept on this device only (too large for the account)', zh: '只保存在这台设备上(超出账户的单段大小限制)' },
+  held: { en: 'kept on this device only (too large for the account, or not accepted by it)', zh: '只保存在这台设备上(超出账户的单段大小限制,或未被账户接受)' },
 } satisfies Record<string, Text>;
 
 const PROBLEMS: Record<SyncProblem, Text> = {
@@ -67,6 +67,10 @@ const PROBLEMS: Record<SyncProblem, Text> = {
   unavailable: { en: 'The account’s history could not be reached just now. It will be tried again.', zh: '暂时无法连接账户中的历史,稍后会重试。' },
   rate_limited: { en: 'Too many requests just now. It will be tried again shortly.', zh: '请求过于频繁,稍后会重试。' },
   full: { en: 'Your account’s history is full: delete some conversations to make room. Nothing on this device is lost.', zh: '账户中的历史已满:删除一些对话即可腾出空间。这台设备上的内容不受影响。' },
+  clock: {
+    en: 'This device’s clock is more than a day ahead, so its history cannot be kept in your account. Set the date and time right; nothing on this device is lost.',
+    zh: '这台设备的时钟快了一天以上,因此无法把它的历史保存到账户。请校正日期和时间;这台设备上的内容不受影响。',
+  },
 };
 
 function size(bytes: number): string {
@@ -91,10 +95,14 @@ export function historyLine(s: SyncStatus, lang: Lang): { text: string; tone: ''
   return { text: `${tr(lang, T.synced)} · ${ago(s.lastAt, lang)}`, tone: 'ok' };
 }
 
+const focusOnce = (el: HTMLElement | null): void => el?.focus({ preventScroll: true });
+
 async function removeFromAccount(lang: Lang): Promise<void> {
   if (!window.confirm(tr(lang, T.removeConfirm))) return;
   const ok = await historySync.deleteFromAccount();
-  toast(tr(lang, ok ? T.removed : T.removeFailed), { tone: ok ? 'success' : 'error' });
+  // refused because this device's clock is wrong: say that, not that the account could not be reached
+  const why = !ok && historySync.getStatus().problem === 'clock' ? PROBLEMS.clock : T.removeFailed;
+  toast(tr(lang, ok ? T.removed : why), { tone: ok ? 'success' : 'error' });
 }
 
 /**
@@ -116,7 +124,9 @@ export function HistoryChoiceDialog() {
       onMouseDown={(e) => e.target === e.currentTarget && answerHistoryAsk(null)}
       onKeyDown={(e) => e.key === 'Escape' && answerHistoryAsk(null)}
     >
-      <div className="modal panel history-dialog">
+      {/* the dialog itself takes the focus, not a button: the Enter that sent the question, held a moment too long
+          or pressed twice, must not answer for the person */}
+      <div className="modal panel history-dialog" tabIndex={-1} ref={focusOnce}>
         <h2 id="history-ask-title">{t(T.askTitle)}</h2>
         <p className="modal-text">{t(T.ask)}</p>
         {held > 0 && (
@@ -130,7 +140,7 @@ export function HistoryChoiceDialog() {
           <button type="button" className="btn ghost" onClick={() => answerHistoryAsk('off')}>
             {t(T.no)}
           </button>
-          <button type="button" className="btn primary" autoFocus onClick={() => answerHistoryAsk('on')}>
+          <button type="button" className="btn primary" onClick={() => answerHistoryAsk('on')}>
             {t(T.yes)}
           </button>
         </div>

@@ -9,7 +9,8 @@
  * appear on the person's other devices and survive a cleared browser. The rules of an exchange:
  *
  *  - of each conversation the newest copy wins, by the time it was last changed (`updated`, the page's clock, in
- *    milliseconds; a time more than a day ahead of this Worker's clock is refused);
+ *    milliseconds; a time more than a day ahead of this Worker's clock is refused, and the answer gives this
+ *    clock's time, so that a page whose own clock is wrong can say so);
  *  - a deleted conversation leaves a tombstone (its id and when), so the person's other devices delete it too;
  *    tombstones are dropped after HISTORY_LIMITS.tombstoneDays. A device that the person tells to put its
  *    conversations back into the account says so (`revive`), and a tombstone then gives way to the copy;
@@ -112,10 +113,15 @@ export type PutResult = { stored: true; updated: number } | { stored: false; upd
  * deleted, its size, the number of the change), and its JSON in pieces. Every method is one synchronous step, so a
  * Durable Object commits it whole or not at all.
  */
+/** Runs a change of several statements as one: all of it is kept, or (when it throws) none of it. */
+export type Atomic = <T>(change: () => T) => T;
+
 export class HistoryCore {
   constructor(
     private readonly sql: Sql,
     private readonly limits: HistoryLimits = HISTORY_LIMITS,
+    /** a Durable Object's `storage.transactionSync` (worker.ts); the tests give SQLite's own transaction */
+    private readonly atomic: Atomic = (change) => change(),
   ) {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, scope TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL, " +
@@ -174,22 +180,29 @@ export class HistoryCore {
     const had = it && !it.deleted ? it.size : 0;
     const isNew = !it || it.deleted;
     if (use.bytes - had + size > this.limits.maxTotal || (isNew && use.items >= this.limits.maxItems)) return { error: 'quota', usage: use };
-    this.sql.exec('DELETE FROM parts WHERE id = ?', id);
-    pieces(body, this.limits.chunk).forEach((data, n) => this.sql.exec('INSERT INTO parts (id, n, data) VALUES (?, ?, ?)', id, n, data));
-    this.sql.exec(
-      'INSERT INTO items (id, scope, updated, deleted, size, seq) VALUES (?, ?, ?, 0, ?, ?) ' +
-        'ON CONFLICT(id) DO UPDATE SET scope = excluded.scope, updated = excluded.updated, deleted = 0, size = excluded.size, seq = excluded.seq',
-      id,
-      scope,
-      updated,
-      size,
-      this.next(),
-    );
+    // the pieces and the row that describes them, together: a conversation is never left half replaced
+    this.atomic(() => {
+      this.sql.exec('DELETE FROM parts WHERE id = ?', id);
+      pieces(body, this.limits.chunk).forEach((data, n) => this.sql.exec('INSERT INTO parts (id, n, data) VALUES (?, ?, ?)', id, n, data));
+      this.sql.exec(
+        'INSERT INTO items (id, scope, updated, deleted, size, seq) VALUES (?, ?, ?, 0, ?, ?) ' +
+          'ON CONFLICT(id) DO UPDATE SET scope = excluded.scope, updated = excluded.updated, deleted = 0, size = excluded.size, seq = excluded.seq',
+        id,
+        scope,
+        updated,
+        size,
+        this.next(),
+      );
+    });
     return { stored: true, updated };
   }
 
   /** Delete a conversation if the deletion is newer than what is here: its text goes, a tombstone stays. */
   remove(id: string, updated: number): { stored: boolean; updated: number; deleted: boolean } {
+    return this.atomic(() => this.removeOne(id, updated));
+  }
+
+  private removeOne(id: string, updated: number): { stored: boolean; updated: number; deleted: boolean } {
     const it = this.item(id);
     if (it && it.updated >= updated) return { stored: false, updated: it.updated, deleted: it.deleted };
     this.sql.exec('DELETE FROM parts WHERE id = ?', id);
@@ -213,7 +226,10 @@ export class HistoryCore {
         ? this.sql.exec('SELECT id FROM items WHERE deleted = 0 AND updated < ?', updated)
         : this.sql.exec('SELECT id FROM items WHERE deleted = 0 AND updated < ? AND scope = ?', updated, scope);
     const ids = rows.toArray().map((r) => String(r.id));
-    for (const id of ids) this.remove(id, updated);
+    // all of them or none: "delete my history" is not left half done
+    this.atomic(() => {
+      for (const id of ids) this.removeOne(id, updated);
+    });
     return { removed: ids.length, updated };
   }
 
@@ -249,7 +265,7 @@ export async function historyApi(request: Request, url: URL, store: HistoryCore,
     // every conversation at once: "delete my history from my account"
     if (method !== 'DELETE') return json({ error: 'method' }, 405);
     const updated = Number(url.searchParams.get('updated'));
-    if (!validTime(updated, now)) return json({ error: 'updated' }, 400);
+    if (!validTime(updated, now)) return json({ error: 'updated', now }, 400);
     const scope = url.searchParams.get('scope');
     if (scope !== null && scope.length > MOST_SCOPE) return json({ error: 'scope' }, 400);
     return json({ ...store.removeAll(updated, scope ?? undefined), usage: store.usage() });
@@ -282,7 +298,7 @@ export async function historyApi(request: Request, url: URL, store: HistoryCore,
       return json({ error: 'json' }, 400);
     }
     const updated = Number(sent?.updated);
-    if (!validTime(updated, now)) return json({ error: 'updated' }, 400);
+    if (!validTime(updated, now)) return json({ error: 'updated', now }, 400);
     const conversation = sent.conversation as { id?: unknown; turns?: unknown; chartHash?: unknown } | null | undefined;
     if (!conversation || typeof conversation !== 'object' || Array.isArray(conversation) || conversation.id !== id || !Array.isArray(conversation.turns)) {
       return json({ error: 'conversation' }, 400);
@@ -296,7 +312,7 @@ export async function historyApi(request: Request, url: URL, store: HistoryCore,
 
   if (method === 'DELETE') {
     const updated = Number(url.searchParams.get('updated'));
-    if (!validTime(updated, now)) return json({ error: 'updated' }, 400);
+    if (!validTime(updated, now)) return json({ error: 'updated', now }, 400);
     return json({ ...store.remove(id, updated), usage: store.usage() });
   }
 

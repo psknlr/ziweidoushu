@@ -26,7 +26,7 @@
  * stand in for a page later; so the Worker answers it with the page itself.
  */
 
-import { HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
+import { type Atomic, HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
 
 /** The Workers types this module needs, declared here instead of depending on @cloudflare/workers-types. */
 export interface Fetcher {
@@ -199,8 +199,14 @@ async function history(request: Request, env: Env, url: URL): Promise<Response> 
   if (!USER.test(named)) return json({ error: 'user' }, 400);
   // the address's limit first: a request with a made-up session is counted before the console is asked anything
   if (env.HISTORY_LIMIT) {
-    const { success } = await env.HISTORY_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
-    if (!success) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
+    let within = true;
+    try {
+      within = (await env.HISTORY_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' })).success;
+    } catch (err) {
+      // the limiter failing is not the person's fault: the request goes on, counted by the zone's own limit only
+      console.error('history limit', err instanceof Error ? err.name : 'Error');
+    }
+    if (!within) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
   }
   // refused by its declared length before anything is read
   if (Number(request.headers.get('Content-Length') || '0') > HISTORY_LIMITS.maxItem + 4096) return json({ error: 'too_large', most: HISTORY_LIMITS.maxItem }, 413);
@@ -241,8 +247,9 @@ async function history(request: Request, env: Env, url: URL): Promise<Response> 
 export class UserHistory {
   private readonly core: HistoryCore;
 
-  constructor(state: { storage: { sql: Sql } }) {
-    this.core = new HistoryCore(state.storage.sql);
+  constructor(state: { storage: { sql: Sql; transactionSync: Atomic } }) {
+    // a write of several statements is one transaction: rolled back as a whole if any of it fails
+    this.core = new HistoryCore(state.storage.sql, HISTORY_LIMITS, (change) => state.storage.transactionSync(change));
   }
 
   async fetch(request: Request): Promise<Response> {

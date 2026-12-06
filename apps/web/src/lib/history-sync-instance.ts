@@ -8,7 +8,7 @@
  * the page is open and in view.
  */
 import { useSyncExternalStore } from 'react';
-import { HistorySync, type SyncStatus } from './history-sync.js';
+import { HistorySync, SYNC_KEY, type SyncStatus } from './history-sync.js';
 import { chatRuntime, chatStore } from './runtime-instance.js';
 import { getTaoAccount, onTaoAccount, probeTao, taoHere } from './taochronos.js';
 
@@ -48,6 +48,14 @@ export function syncSoon(ms = AFTER_CHANGE_MS): void {
 export function chooseHistory(choice: 'on' | 'off'): void {
   historySync.choose(choice);
   if (choice === 'on') syncSoon(0);
+  // opted out: what the person deleted while the history was on, and the account has yet to hear of, is still told
+  else void historySync.flush();
+}
+
+/** Conversations were put back from a backup file: they are kept, in the account too when the history is on. */
+export function historyRestored(): void {
+  historySync.restored();
+  syncSoon();
 }
 
 // ---- the question asked with the person's first question
@@ -99,9 +107,17 @@ if (browser) {
     const tao = getTaoAccount();
     historySync.setAccount(tao.state === 'in' && tao.me ? tao.me.user : null, taoHere());
     if (historySync.ready()) syncSoon(0);
+    else void historySync.flush();
   };
   onTaoAccount(account);
   account();
+
+  // another tab of this browser changed the choice (or whose history this is): it holds here too, and shows
+  window.addEventListener('storage', (event) => {
+    if (event.key !== null && event.key !== SYNC_KEY) return;
+    historySync.reload();
+    if (historySync.ready()) syncSoon();
+  });
 
   chatStore.subscribe(() => {
     if (historySync.ready()) syncSoon();
@@ -136,7 +152,9 @@ if (browser) {
 
   let lastLook = 0;
   const look = () => {
-    if (!historySync.ready() || document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') return;
+    // opted out with deletions the account has yet to hear of (there was no network when they were made)
+    if (!historySync.ready()) return void historySync.flush();
     lastLook = Date.now();
     syncSoon(0);
   };

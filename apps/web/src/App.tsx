@@ -25,7 +25,7 @@ import { createKeepAlive } from './lib/keep-alive.js';
 import { loadPreset, savePreset } from './lib/prefs.js';
 import { APP_NAME } from './lib/brand.js';
 import { getLang, setLang, tr, useLang, type Text } from './lib/i18n.js';
-import { syncSoon } from './lib/history-sync-instance.js';
+import { historyRestored } from './lib/history-sync-instance.js';
 import { reloadLocalStores } from './lib/local-store.js';
 import type { ChatDomain, DiscoverSection, NourishSection, SectionRequest, View } from './lib/nav.js';
 import { loadProfiles, type Profile } from './lib/profiles.js';
@@ -632,12 +632,13 @@ export function App() {
               setChannel(c);
               saveChannel(c);
             }}
-            onDataRestored={() => {
+            onDataRestored={(fromBackup) => {
               setProfiles(loadProfiles());
               setChannel(loadChannel());
               changePreset(loadPreset());
               reloadLocalStores();
-              syncSoon(); // restored conversations go to the account too, when the person keeps their history there
+              // restored conversations are kept: in the account too, when the person keeps their history there
+              if (fromBackup) historyRestored();
             }}
             onNavigate={navigate}
           />

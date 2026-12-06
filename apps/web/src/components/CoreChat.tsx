@@ -13,7 +13,7 @@ import { ALLERGEN_LABELS, buildNourishPrompt, scanTextForAllergens, type Allerge
 import { AGENTS, buildCorePrompt, CRISIS_LINES, route, type AgentId, type Route } from '../lib/agents.js';
 import { effectiveChannel, loadDirectProviders, providerReady, streamDirect, type Channel, type ChatMessage } from '../lib/ai-channel.js';
 import { CONTINUE_PROMPT, RESUME_WAIT_NOTICE, RESUMING_NOTICE, type RunTarget } from '../lib/chat-runtime.js';
-import { conversationTitle, conversationToMarkdown, formatClock, formatStamp, historyFor, laterIso, newConversation, settleStale, type ChatTurn, type Conversation } from '../lib/chat-store.js';
+import { conversationTitle, conversationToMarkdown, formatClock, formatStamp, historyFor, laterIso, latestCopy, newConversation, settleStale, type ChatTurn, type Conversation } from '../lib/chat-store.js';
 import { copyText } from '../lib/clipboard.js';
 import { saveTextFile } from '../lib/export-file.js';
 import { tr, useLang, type Lang, type Text } from '../lib/i18n.js';
@@ -377,7 +377,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     if (askHistoryFirst(() => send(override))) return;
     const { prompt, route: r } = systemPromptFor(text);
     const now = new Date().toISOString();
-    const base = shown ?? newConversation(CORE_KEY, 'ZiXi', new Date());
+    const base = shown ? latestCopy(chatStore, shown) : newConversation(CORE_KEY, 'ZiXi', new Date());
     const userTurn: ChatTurn = { role: 'user', content: text, at: now, system: 'zixi', skill: r.domain, ...(r.crisis ? { mode: 'crisis' } : {}) };
     const startIndex = base.turns.length + 1;
     const next: Conversation = {
@@ -412,7 +412,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
   sendRef.current = send;
 
   const regenerate = (index: number) => {
-    const cur = shown;
+    const cur = shown && latestCopy(chatStore, shown);
     const turn = cur?.turns[index];
     if (!cur || !turn || turn.role !== 'assistant' || busy) return;
     let u = index - 1;

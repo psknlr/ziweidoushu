@@ -40,6 +40,7 @@ import {
   groupKey,
   historyFor,
   laterIso,
+  latestCopy,
   newConversation,
   settleStale,
   type ChatTurn,
@@ -635,7 +636,7 @@ export function AIPanel({
     const sent = context ? `${q}\n\n${context}` : q;
 
     const now = new Date().toISOString();
-    const base = shown ?? newConversation(convKey, convLabel, new Date(), convMembers);
+    const base = shown ? latestCopy(chatStore, shown) : newConversation(convKey, convLabel, new Date(), convMembers);
     const userTurn: ChatTurn = {
       role: 'user', content: q, at: now,
       ...(context ? { context } : {}), ...(skillKey ? { skill: skillKey } : {}), mode, system: sys,
@@ -667,7 +668,7 @@ export function AIPanel({
 
   /** 续写被中断/停止的回答,或重试出错的回答(沿用那一问当时的体系、技法与运限上下文) */
   const regenerate = (index: number) => {
-    const cur = shown;
+    const cur = shown && latestCopy(chatStore, shown);
     const turn = cur?.turns[index];
     if (!cur || !turn || turn.role !== 'assistant' || busy || foreign) return;
     let u = index - 1;

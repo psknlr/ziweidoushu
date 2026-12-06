@@ -4,8 +4,8 @@
  * requires before a request reaches anybody's store.
  */
 import { DatabaseSync } from 'node:sqlite';
-import { beforeEach, describe, expect, test } from 'vitest';
-import { HISTORY_LIMITS, HistoryCore, historyApi, pieces, type HistoryLimits, type Sql } from '../src/history.js';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { HISTORY_LIMITS, HistoryCore, historyApi, pieces, type Atomic, type HistoryLimits, type Sql } from '../src/history.js';
 import worker, { UserHistory, sessions, type Env, type Fetcher, type ObjectNamespace } from '../src/worker.js';
 
 const SITE = 'https://zixi.impf.ai';
@@ -13,10 +13,10 @@ const ANN = 'usr_00000000000000000000000ann';
 const BEN = 'usr_00000000000000000000000ben';
 const NOW = Date.UTC(2026, 11, 6, 8, 0, 0);
 
-/** node:sqlite behind the two calls of a Durable Object's SQL API the store uses. */
-function sqlite(): Sql {
+/** node:sqlite behind the calls of a Durable Object's storage the store uses: its SQL, and a change made as one. */
+function storage(): { sql: Sql; transactionSync: Atomic } {
   const db = new DatabaseSync(':memory:');
-  return {
+  const sql: Sql = {
     exec(query, ...bindings) {
       const statement = db.prepare(query);
       if (/^\s*SELECT/i.test(query)) {
@@ -27,7 +27,20 @@ function sqlite(): Sql {
       return { toArray: () => [] };
     },
   };
+  const transactionSync: Atomic = (change) => {
+    db.exec('BEGIN');
+    try {
+      const result = change();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  };
+  return { sql, transactionSync };
 }
+const sqlite = (): Sql => storage().sql;
 
 const conversation = (id: string, text = 'hello') => ({ id, chartHash: 'zixi:core', chartLabel: '', title: text, createdAt: '2026-12-06T08:00:00.000Z', updatedAt: '2026-12-06T08:00:00.000Z', turns: [{ role: 'user', content: text, at: '2026-12-06T08:00:00.000Z' }] });
 
@@ -151,6 +164,66 @@ describe('the store', () => {
     expect(store.list(0).items.filter((i) => i.deleted).map((i) => i.id).sort()).toEqual(['old1', 'old2']);
   });
 
+  describe('a change of several statements is all kept or not at all', () => {
+    /** A store whose SQL fails at the statement that matches, once it is armed. */
+    function failing(at: RegExp) {
+      const { sql, transactionSync } = storage();
+      const armed = { on: false };
+      const breaking: Sql = {
+        exec(query, ...bindings) {
+          if (armed.on && at.test(query)) throw new Error('storage failed');
+          return sql.exec(query, ...bindings);
+        },
+      };
+      return { store: new HistoryCore(breaking, { ...HISTORY_LIMITS, chunk: 4 }, transactionSync), armed };
+    }
+
+    test('a conversation is never left half replaced', () => {
+      const { store, armed } = failing(/^INSERT INTO items/);
+      store.put('a1', '{"v":"the first copy"}', 1000);
+      armed.on = true;
+      expect(() => store.put('a1', '{"v":"the second, longer copy"}', 2000)).toThrow('storage failed');
+      armed.on = false;
+      expect(store.get('a1')).toEqual({ updated: 1000, body: '{"v":"the first copy"}' });
+      // and a new one that failed left nothing behind
+      armed.on = true;
+      expect(() => store.put('a2', '{"v":"new"}', 2000)).toThrow();
+      armed.on = false;
+      expect(store.get('a2')).toBeNull();
+      expect(store.usage()).toMatchObject({ items: 1 });
+    });
+
+    test('nor a deletion: the text does not go without the tombstone', () => {
+      const { store, armed } = failing(/^UPDATE items|^INSERT INTO items/);
+      store.put('a1', '{"v":1}', 1000);
+      armed.on = true;
+      expect(() => store.remove('a1', 2000)).toThrow('storage failed');
+      armed.on = false;
+      expect(store.get('a1')).toEqual({ updated: 1000, body: '{"v":1}' });
+    });
+
+    test('“delete everything” deletes everything or nothing', () => {
+      const { sql, transactionSync } = storage();
+      let deletions = 0;
+      const armed = { on: false };
+      const breaking: Sql = {
+        exec(query, ...bindings) {
+          // the second conversation's text cannot be deleted
+          if (armed.on && /^DELETE FROM parts/.test(query) && ++deletions === 2) throw new Error('storage failed');
+          return sql.exec(query, ...bindings);
+        },
+      };
+      const store = new HistoryCore(breaking, HISTORY_LIMITS, transactionSync);
+      for (const id of ['a1', 'a2', 'a3']) store.put(id, `{"id":"${id}"}`, 1000);
+      armed.on = true;
+      expect(() => store.removeAll(2000)).toThrow('storage failed');
+      armed.on = false;
+      expect(store.usage()).toMatchObject({ items: 3 });
+      expect(store.list(0).items.filter((i) => i.deleted)).toEqual([]);
+      for (const id of ['a1', 'a2', 'a3']) expect(store.get(id)?.body).toBe(`{"id":"${id}"}`);
+    });
+  });
+
   test('tombstones are dropped after their time, kept conversations never', () => {
     const store = new HistoryCore(sqlite());
     const day = 86_400_000;
@@ -207,6 +280,11 @@ describe('the API of a person’s store', () => {
     expect(await bad({ updated: 1.5, conversation: conversation('a1') })).toEqual([400, 'updated']);
     // a clock more than a day ahead would win every exchange from then on
     expect(await bad({ updated: NOW + 2 * 86_400_000, conversation: conversation('a1') })).toEqual([400, 'updated']);
+    // a time that is refused is answered with this clock's, so that a device whose own clock is wrong can tell
+    const ahead = NOW + 2 * 86_400_000;
+    expect(await (await api(store, 'PUT', '/api/me/conversation?id=a1', { updated: ahead, conversation: conversation('a1') })).json()).toEqual({ error: 'updated', now: NOW });
+    expect(await (await api(store, 'DELETE', `/api/me/conversation?id=a1&updated=${ahead}`)).json()).toEqual({ error: 'updated', now: NOW });
+    expect(await (await api(store, 'DELETE', `/api/me/conversations?updated=${ahead}`)).json()).toEqual({ error: 'updated', now: NOW });
     expect(store.list(0).items).toEqual([]);
   });
 
@@ -313,7 +391,7 @@ describe('what the Worker requires before a request reaches a store', () => {
           reached.push({ name, request });
           let store = stores.get(name);
           if (!store) {
-            store = new UserHistory({ storage: { sql: sqlite() } });
+            store = new UserHistory({ storage: storage() });
             stores.set(name, store);
           }
           return store.fetch(request);
@@ -423,6 +501,40 @@ describe('what the Worker requires before a request reaches a store', () => {
     expect(await error(res)).toEqual([429, 'rate_limited']);
     expect(asked).toEqual([]);
     expect((await ask(env, 'GET', '/api/me/sync', { session: annSession, headers: { 'CF-Connecting-IP': '203.0.113.10' } })).status).toBe(200);
+  });
+
+  test('the limiter failing is not the person’s failure: the request goes on, and the failure is logged', async () => {
+    const { env } = site({
+      limit: () => {
+        throw new Error('limiter unreachable');
+      },
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect((await ask(env, 'GET', '/api/me/sync', { session: annSession })).status).toBe(200);
+      expect(logged).toHaveBeenCalledWith('history limit', 'Error');
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  test('a person’s store writes each change as one transaction', async () => {
+    const { sql } = storage();
+    let transactions = 0;
+    const history = new UserHistory({
+      storage: {
+        sql,
+        transactionSync: (change) => {
+          transactions += 1;
+          return change();
+        },
+      },
+    });
+    const put = await history.fetch(new Request('https://history.internal/api/me/conversation?id=a1', { method: 'PUT', body: JSON.stringify({ updated: Date.now(), conversation: conversation('a1') }), headers: { 'Content-Type': 'application/json' } }));
+    expect(put.status).toBe(200);
+    expect(transactions).toBe(1);
+    expect((await history.fetch(new Request(`https://history.internal/api/me/conversation?id=a1&updated=${Date.now() + 5}`, { method: 'DELETE' }))).status).toBe(200);
+    expect(transactions).toBe(2);
   });
 
   test('other methods, other /api paths and an oversized body go nowhere', async () => {

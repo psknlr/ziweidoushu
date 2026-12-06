@@ -11,6 +11,7 @@ import {
   formatFull,
   formatStamp,
   historyFor,
+  latestCopy,
   newConversation,
   type KeyValueStorage,
 } from '../src/lib/chat-store.js';
@@ -74,6 +75,70 @@ describe('ChatStore', () => {
     expect(ids.length).toBeLessThan(9);
     // 留下的一定是最近更新的那几段
     expect(ids).toEqual([...ids].sort().reverse());
+  });
+
+  describe('a copy from the person’s account (put)', () => {
+    const conv = (id: string, day: string) => ({ ...newConversation('h', 'L'), id, title: id, updatedAt: at(`2026-01-${day}`) });
+    const ids = (store: ChatStore) => store.list().map((c) => c.id);
+
+    test('takes the place of the copy held, and is saved like any other', () => {
+      const store = new ChatStore(createMemoryStorage(), 2);
+      store.save(conv('a', '01'));
+      store.save(conv('b', '02'));
+      const events: unknown[] = [];
+      store.subscribe((e) => events.push(e));
+      expect(store.put({ ...conv('a', '05'), title: 'newer' }, () => false)).toBe(true);
+      expect(store.list().map((c) => c.title)).toEqual(['newer', 'b']);
+      expect(events).toEqual([{ saved: 'a' }]);
+    });
+
+    test('at the limit, only an older conversation that is safe elsewhere makes way', () => {
+      const store = new ChatStore(createMemoryStorage(), 3);
+      for (const [id, day] of [['a', '01'], ['b', '02'], ['c', '03']] as const) store.save(conv(id, day));
+      // nothing may go: the copy is not kept, and nothing changed
+      expect(store.put(conv('n', '09'), () => false)).toBe(false);
+      expect(ids(store)).toEqual(['c', 'b', 'a']);
+      // b may go (a, older still, may not)
+      expect(store.put(conv('n', '09'), (c) => c.id === 'b')).toBe(true);
+      expect(ids(store)).toEqual(['n', 'c', 'a']);
+    });
+
+    test('a newer conversation is never dropped for an older copy', () => {
+      const store = new ChatStore(createMemoryStorage(), 2);
+      store.save(conv('b', '05'));
+      store.save(conv('c', '06'));
+      expect(store.put(conv('old', '01'), () => true)).toBe(false);
+      expect(ids(store)).toEqual(['c', 'b']);
+    });
+
+    test('a browser with no room: the same rule, and no error', () => {
+      const inner = createMemoryStorage();
+      const tight: KeyValueStorage = {
+        getItem: (k) => inner.getItem(k),
+        removeItem: (k) => inner.removeItem(k),
+        setItem(k, v) {
+          if ((JSON.parse(v) as unknown[]).length > 2) throw new DOMException('quota', 'QuotaExceededError');
+          inner.setItem(k, v);
+        },
+      };
+      const store = new ChatStore(tight);
+      store.save(conv('a', '01'));
+      store.save(conv('b', '02'));
+      expect(store.put(conv('n', '09'), () => false)).toBe(false);
+      expect(ids(store)).toEqual(['b', 'a']);
+      expect(store.put(conv('n', '09'), () => true)).toBe(true);
+      expect(ids(store)).toEqual(['n', 'b']);
+    });
+  });
+
+  test('the copy to build on is the later of the one shown and the one stored', () => {
+    const store = new ChatStore(createMemoryStorage());
+    const shown = { ...newConversation('h', 'L'), id: 'a', title: 'shown', updatedAt: at('2026-01-02') };
+    expect(latestCopy(store, shown)).toBe(shown); // not stored at all
+    store.save({ ...shown, title: 'stored, older', updatedAt: at('2026-01-01') });
+    expect(latestCopy(store, shown)).toBe(shown);
+    store.save({ ...shown, title: 'from another device', updatedAt: at('2026-01-03') });
+    expect(latestCopy(store, shown).title).toBe('from another device');
   });
 
   test('存储完全不可用时保存与删除都不抛错', () => {
