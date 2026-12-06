@@ -43,8 +43,8 @@ const T = {
   existing: { en: 'The conversations already on this device would be kept in your account too', zh: '这台设备上已有的对话也会一并保存到你的账户中' },
   adopt: { en: 'Show this account’s history here', zh: '在这里显示当前账户的历史' },
   adoptConfirm: {
-    en: 'This removes the conversations now on this device (they stay in the account they belong with, if they were kept there) and fetches this account’s. Continue?',
-    zh: '这会移除这台设备上现有的对话(如果它们已保存在所属账户中,账户里的那一份不受影响),并取回当前账户的对话。继续吗?',
+    en: 'This removes the conversations now on this device (they stay in the account they belong with, if they were kept there) and fetches this account’s. From then on, the conversations on this device are kept in this account; you can turn that off here afterwards. Continue?',
+    zh: '这会移除这台设备上现有的对话(如果它们已保存在所属账户中,账户里的那一份不受影响),并取回当前账户的对话。此后这台设备上的对话会保存到当前账户中,之后可以在这里关闭。继续吗?',
   },
   syncNow: { en: 'Sync now', zh: '立即同步' },
   syncing: { en: 'Syncing…', zh: '正在同步…' },
@@ -57,6 +57,10 @@ const T = {
   },
   removed: { en: 'Deleted from your account. This device keeps its copy.', zh: '已从账户中删除。这台设备保留自己的那一份。' },
   removeFailed: { en: 'The account could not be reached, so nothing was deleted. Please try again.', zh: '无法连接账户,没有删除任何内容,请重试。' },
+  removeUnknown: {
+    en: 'The account did not confirm the deletion, so it may or may not have happened. This device keeps its copy and has stopped syncing. Please try again to make sure.',
+    zh: '账户没有确认删除,因此无法确定是否已删除。这台设备保留自己的那一份,并已停止同步。请再试一次以确认。',
+  },
   turnedOff: { en: 'Conversations stay on this device from now on. What your account already holds is still there.', zh: '此后对话只保存在这台设备上。账户中已有的内容仍然保留。' },
   held: { en: 'kept on this device only (too large for the account, or not accepted by it)', zh: '只保存在这台设备上(超出账户的单段大小限制,或未被账户接受)' },
 } satisfies Record<string, Text>;
@@ -99,10 +103,12 @@ const focusOnce = (el: HTMLElement | null): void => el?.focus({ preventScroll: t
 
 async function removeFromAccount(lang: Lang): Promise<void> {
   if (!window.confirm(tr(lang, T.removeConfirm))) return;
-  const ok = await historySync.deleteFromAccount();
+  const outcome = await historySync.deleteFromAccount();
+  if (outcome === 'deleted') toast(tr(lang, T.removed), { tone: 'success' });
+  // asked, and no answer came back: the account may or may not be empty, and this device has stopped syncing
+  else if (outcome === 'unknown') toast(tr(lang, T.removeUnknown), { tone: 'error' });
   // refused because this device's clock is wrong: say that, not that the account could not be reached
-  const why = !ok && historySync.getStatus().problem === 'clock' ? PROBLEMS.clock : T.removeFailed;
-  toast(tr(lang, ok ? T.removed : why), { tone: ok ? 'success' : 'error' });
+  else toast(tr(lang, historySync.getStatus().problem === 'clock' ? PROBLEMS.clock : T.removeFailed), { tone: 'error' });
 }
 
 /**

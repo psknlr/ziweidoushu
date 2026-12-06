@@ -22,8 +22,8 @@
  *
  *   GET    /api/me/sync?since=<seq>             what changed after change number `since` (ids, times, sizes: no text)
  *   GET    /api/me/conversation?id=<id>         { updated, conversation }
- *   PUT    /api/me/conversation?id=<id>         body { updated, conversation, revive? } → { stored, updated, usage }
- *   DELETE /api/me/conversation?id=<id>&updated= → { stored, updated, deleted, usage }
+ *   PUT    /api/me/conversation?id=<id>         body { updated, conversation, revive? } → { stored, updated, seq, usage }
+ *   DELETE /api/me/conversation?id=<id>&updated= → { stored, updated, deleted, seq, usage }
  *   DELETE /api/me/conversations?updated=[&scope=]  every conversation (of that scope) last changed before
  *                                               `updated` → { removed, updated, usage }
  *
@@ -106,7 +106,17 @@ export interface HistoryUsage {
   most_items: number;
 }
 
-export type PutResult = { stored: true; updated: number } | { stored: false; updated: number; deleted: boolean } | { error: 'too_large' | 'quota'; most?: number; usage?: HistoryUsage };
+/** `seq`: the change number of what the store holds for that id now (the page compares it with a listing's cursor). */
+export type PutResult =
+  | { stored: true; updated: number; seq: number }
+  | { stored: false; updated: number; deleted: boolean; seq: number }
+  | { error: 'too_large' | 'quota'; most?: number; usage?: HistoryUsage };
+export interface RemoveResult {
+  stored: boolean;
+  updated: number;
+  deleted: boolean;
+  seq: number;
+}
 
 /**
  * One person's conversations over SQLite: a row for each conversation (when it was last changed, whether it is
@@ -135,9 +145,9 @@ export class HistoryCore {
     return Number(this.sql.exec('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM items').toArray()[0]!.n);
   }
 
-  private item(id: string): { updated: number; deleted: boolean; size: number } | null {
-    const row = this.sql.exec('SELECT updated, deleted, size FROM items WHERE id = ?', id).toArray()[0];
-    return row ? { updated: Number(row.updated), deleted: Number(row.deleted) === 1, size: Number(row.size) } : null;
+  private item(id: string): { updated: number; deleted: boolean; size: number; seq: number } | null {
+    const row = this.sql.exec('SELECT updated, deleted, size, seq FROM items WHERE id = ?', id).toArray()[0];
+    return row ? { updated: Number(row.updated), deleted: Number(row.deleted) === 1, size: Number(row.size), seq: Number(row.seq) } : null;
   }
 
   usage(): HistoryUsage {
@@ -173,7 +183,7 @@ export class HistoryCore {
    */
   put(id: string, body: string, updated: number, scope = '', revive = false): PutResult {
     const it = this.item(id);
-    if (it && it.updated >= updated && !(revive && it.deleted)) return { stored: false, updated: it.updated, deleted: it.deleted };
+    if (it && it.updated >= updated && !(revive && it.deleted)) return { stored: false, updated: it.updated, deleted: it.deleted, seq: it.seq };
     const size = new TextEncoder().encode(body).length;
     if (size > this.limits.maxItem) return { error: 'too_large', most: this.limits.maxItem };
     const use = this.usage();
@@ -181,7 +191,8 @@ export class HistoryCore {
     const isNew = !it || it.deleted;
     if (use.bytes - had + size > this.limits.maxTotal || (isNew && use.items >= this.limits.maxItems)) return { error: 'quota', usage: use };
     // the pieces and the row that describes them, together: a conversation is never left half replaced
-    this.atomic(() => {
+    const seq = this.atomic(() => {
+      const next = this.next();
       this.sql.exec('DELETE FROM parts WHERE id = ?', id);
       pieces(body, this.limits.chunk).forEach((data, n) => this.sql.exec('INSERT INTO parts (id, n, data) VALUES (?, ?, ?)', id, n, data));
       this.sql.exec(
@@ -191,29 +202,31 @@ export class HistoryCore {
         scope,
         updated,
         size,
-        this.next(),
+        next,
       );
+      return next;
     });
-    return { stored: true, updated };
+    return { stored: true, updated, seq };
   }
 
   /** Delete a conversation if the deletion is newer than what is here: its text goes, a tombstone stays. */
-  remove(id: string, updated: number): { stored: boolean; updated: number; deleted: boolean } {
+  remove(id: string, updated: number): RemoveResult {
     return this.atomic(() => this.removeOne(id, updated));
   }
 
-  private removeOne(id: string, updated: number): { stored: boolean; updated: number; deleted: boolean } {
+  private removeOne(id: string, updated: number): RemoveResult {
     const it = this.item(id);
-    if (it && it.updated >= updated) return { stored: false, updated: it.updated, deleted: it.deleted };
+    if (it && it.updated >= updated) return { stored: false, updated: it.updated, deleted: it.deleted, seq: it.seq };
+    const seq = this.next();
     this.sql.exec('DELETE FROM parts WHERE id = ?', id);
     this.sql.exec(
       'INSERT INTO items (id, updated, deleted, size, seq) VALUES (?, ?, 1, 0, ?) ' +
         'ON CONFLICT(id) DO UPDATE SET updated = excluded.updated, deleted = 1, size = 0, seq = excluded.seq',
       id,
       updated,
-      this.next(),
+      seq,
     );
-    return { stored: true, updated, deleted: true };
+    return { stored: true, updated, deleted: true, seq };
   }
 
   /**

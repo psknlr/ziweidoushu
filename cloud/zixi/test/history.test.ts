@@ -48,7 +48,7 @@ describe('the store', () => {
   test('keeps a conversation and gives it back as it was', () => {
     const store = new HistoryCore(sqlite());
     const body = JSON.stringify(conversation('a1', '命宫紫微'));
-    expect(store.put('a1', body, 1000)).toEqual({ stored: true, updated: 1000 });
+    expect(store.put('a1', body, 1000)).toEqual({ stored: true, updated: 1000, seq: 1 });
     expect(store.get('a1')).toEqual({ updated: 1000, body });
     expect(store.usage()).toMatchObject({ items: 1, bytes: new TextEncoder().encode(body).length });
   });
@@ -56,30 +56,43 @@ describe('the store', () => {
   test('the newest copy wins: an older or equal one is not kept', () => {
     const store = new HistoryCore(sqlite());
     store.put('a1', '{"v":2}', 2000);
-    expect(store.put('a1', '{"v":1}', 1500)).toEqual({ stored: false, updated: 2000, deleted: false });
-    expect(store.put('a1', '{"v":1}', 2000)).toEqual({ stored: false, updated: 2000, deleted: false });
+    expect(store.put('a1', '{"v":1}', 1500)).toEqual({ stored: false, updated: 2000, deleted: false, seq: 1 });
+    expect(store.put('a1', '{"v":1}', 2000)).toEqual({ stored: false, updated: 2000, deleted: false, seq: 1 });
     expect(store.get('a1')?.body).toBe('{"v":2}');
-    expect(store.put('a1', '{"v":3}', 2001)).toEqual({ stored: true, updated: 2001 });
+    expect(store.put('a1', '{"v":3}', 2001)).toEqual({ stored: true, updated: 2001, seq: 2 });
     expect(store.get('a1')?.body).toBe('{"v":3}');
   });
 
   test('a deletion leaves a tombstone, and only a newer copy brings the conversation back', () => {
     const store = new HistoryCore(sqlite());
     store.put('a1', '{"v":1}', 1000);
-    expect(store.remove('a1', 2000)).toEqual({ stored: true, updated: 2000, deleted: true });
+    expect(store.remove('a1', 2000)).toEqual({ stored: true, updated: 2000, deleted: true, seq: 2 });
     expect(store.get('a1')).toBeNull();
     expect(store.usage()).toMatchObject({ items: 0, bytes: 0 });
     // a device that had not heard of the deletion sends its older copy: refused, and told why
-    expect(store.put('a1', '{"v":1}', 1500)).toEqual({ stored: false, updated: 2000, deleted: true });
+    expect(store.put('a1', '{"v":1}', 1500)).toEqual({ stored: false, updated: 2000, deleted: true, seq: 2 });
     // written on after the deletion: it is back
-    expect(store.put('a1', '{"v":2}', 2500)).toEqual({ stored: true, updated: 2500 });
+    expect(store.put('a1', '{"v":2}', 2500)).toEqual({ stored: true, updated: 2500, seq: 3 });
     expect(store.get('a1')?.body).toBe('{"v":2}');
+  });
+
+  test('every answer about a conversation says which change of the account it is, as the listing does', () => {
+    const store = new HistoryCore(sqlite());
+    const first = store.put('a1', '{"v":1}', 1000);
+    const second = store.put('a2', '{"v":1}', 1000);
+    const gone = store.remove('a1', 2000);
+    expect([first, second, gone].map((r) => ('seq' in r ? r.seq : null))).toEqual([1, 2, 3]);
+    // refused: the change that stands is named, so the page can tell it from one made before a listing it has
+    expect(store.put('a1', '{"v":1}', 1500)).toMatchObject({ stored: false, deleted: true, seq: 3 });
+    expect(store.remove('a2', 500)).toMatchObject({ stored: false, deleted: false, seq: 2 });
+    expect(store.list(0).items.map((i) => [i.id, i.seq])).toEqual([['a2', 2], ['a1', 3]]);
+    expect(store.list(0).cursor).toBe(3);
   });
 
   test('a deletion older than the copy kept changes nothing', () => {
     const store = new HistoryCore(sqlite());
     store.put('a1', '{"v":1}', 3000);
-    expect(store.remove('a1', 2000)).toEqual({ stored: false, updated: 3000, deleted: false });
+    expect(store.remove('a1', 2000)).toEqual({ stored: false, updated: 3000, deleted: false, seq: 1 });
     expect(store.get('a1')?.body).toBe('{"v":1}');
   });
 
@@ -145,12 +158,12 @@ describe('the store', () => {
     store.put('b', 'x'.repeat(40), 1000);
     expect(store.put('c', 'x'.repeat(30), 1000)).toMatchObject({ error: 'quota' });
     // replacing a kept one counts the difference, not the sum
-    expect(store.put('a', 'x'.repeat(20), 2000)).toEqual({ stored: true, updated: 2000 });
-    expect(store.put('c', 'x'.repeat(30), 1000)).toEqual({ stored: true, updated: 1000 });
+    expect(store.put('a', 'x'.repeat(20), 2000)).toMatchObject({ stored: true, updated: 2000 });
+    expect(store.put('c', 'x'.repeat(30), 1000)).toMatchObject({ stored: true, updated: 1000 });
     expect(store.put('d', 'x', 1000)).toMatchObject({ error: 'quota' }); // the fourth
     // a deleted one makes room
     store.remove('b', 3000);
-    expect(store.put('d', 'x', 1000)).toEqual({ stored: true, updated: 1000 });
+    expect(store.put('d', 'x', 1000)).toMatchObject({ stored: true, updated: 1000 });
   });
 
   test('deleting everything spares what was changed later elsewhere, and leaves tombstones', () => {
@@ -246,7 +259,7 @@ describe('the API of a person’s store', () => {
     const put = await api(store, 'PUT', '/api/me/conversation?id=a1', { updated: NOW - 5, conversation: conversation('a1') });
     expect(put.status).toBe(200);
     // every write says how much the account holds now
-    expect(await put.json()).toEqual({ stored: true, updated: NOW - 5, usage: store.usage() });
+    expect(await put.json()).toEqual({ stored: true, updated: NOW - 5, seq: 1, usage: store.usage() });
     expect(store.usage().items).toBe(1);
     expect(put.headers.get('Cache-Control')).toBe('no-store');
 

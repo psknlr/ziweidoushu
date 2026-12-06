@@ -63,7 +63,7 @@ console or the store fails: 503 with `Retry-After: 10`. Every answer carries `Ca
 |---|---|
 | `GET /api/me/sync?since=<n>` | what changed after change number `n`: ids, times, sizes, no text; and how much the account holds |
 | `GET /api/me/conversation?id=<id>` | `{ updated, conversation }`, or 404 `not_found` |
-| `PUT /api/me/conversation?id=<id>` with `{ updated, conversation }` | kept if newer than the copy (or the tombstone) there: `{ stored, updated, usage }` |
+| `PUT /api/me/conversation?id=<id>` with `{ updated, conversation }` | kept if newer than the copy (or the tombstone) there: `{ stored, updated, seq, usage }` (`seq`: the change number of what the account holds for that id now) |
 | `DELETE /api/me/conversation?id=<id>&updated=<ms>` | deleted if the deletion is newer than the copy there |
 | `DELETE /api/me/conversations?updated=<ms>[&scope=<list>]` | every conversation (of that list) last changed before `updated` |
 

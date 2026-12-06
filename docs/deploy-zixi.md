@@ -381,6 +381,7 @@ On the site:
 | Conversation history says *"Your account’s history is full"* | 2,000 conversations or 64 MiB are kept | Delete conversations; nothing on the device is lost meanwhile |
 | A conversation is on one device and not on the other | The other device opted out, has not synced yet, or is full (a device shows its newest 200) | **You** → **Settings** → **Conversation history**: the switch, then **Sync now** |
 | Conversation history says *"This device’s clock is more than a day ahead"* | The device's date or time is wrong, so the account refuses the times it gives | Set the device's date and time right; nothing on the device is lost, and the next sync sends what was waiting |
+| **Delete history from my account** says *"The account did not confirm the deletion"* | The request was sent and no answer came back (the connection dropped), so nobody knows whether the account was emptied | Press it again when the connection is back; the device keeps its copy and stays out of syncing meanwhile |
 | A deleted conversation came back | It was deleted while signed out, or while another account was signed in on that device: such a deletion stays on that device | Sign in as the account whose history it is, then delete it |
 | An old version is shown after a deploy | The installed app keeps its files until you accept the update | Accept the update notice, or close and reopen the app |
 

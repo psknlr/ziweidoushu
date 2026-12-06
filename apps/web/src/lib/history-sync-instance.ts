@@ -103,11 +103,19 @@ export function adoptHistory(): void {
 }
 
 if (browser) {
+  let was: string | null | undefined;
   const account = () => {
     const tao = getTaoAccount();
-    historySync.setAccount(tao.state === 'in' && tao.me ? tao.me.user : null, taoHere());
-    if (historySync.ready()) syncSoon(0);
-    else void historySync.flush();
+    const user = tao.state === 'in' && tao.me ? tao.me.user : null;
+    historySync.setAccount(user, taoHere());
+    const changed = user !== was;
+    was = user;
+    // deletions that are still to be told although no exchange runs (opted out since, or the device is another
+    // account's now)
+    if (!historySync.ready()) void historySync.flush();
+    // an exchange starts when who is signed in changed. Not when a look found the same person: the exchange asks
+    // for that look itself when the history API refuses the session, and would be started again without end
+    else if (changed) syncSoon(0);
   };
   onTaoAccount(account);
   account();
@@ -139,7 +147,8 @@ if (browser) {
   historySync.subscribe(() => {
     const s = historySync.getStatus();
     if (s.syncing) return;
-    if (s.problem !== 'rate_limited' && s.problem !== 'unavailable') {
+    // (a refused session, when the account service still says the person is signed in, passes too)
+    if (s.problem !== 'rate_limited' && s.problem !== 'unavailable' && s.problem !== 'sign_in') {
       if (!s.problem) tries = 0;
       return;
     }
@@ -153,6 +162,9 @@ if (browser) {
   let lastLook = 0;
   const look = () => {
     if (document.visibilityState !== 'visible') return;
+    // the account service could not be reached when it was last asked who is signed in (the page was opened
+    // without a network): the person counts as signed out until it is asked again
+    if (getTaoAccount().trouble) return void probeTao();
     // opted out with deletions the account has yet to hear of (there was no network when they were made)
     if (!historySync.ready()) return void historySync.flush();
     lastLook = Date.now();

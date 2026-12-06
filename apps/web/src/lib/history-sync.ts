@@ -20,7 +20,8 @@
  *    and keep it on this device only. The choice can be changed in the settings at any time, and an exchange
  *    that is running stops at its next request;
  *  - nothing is dropped from the device to make room for the account's conversations unless the account holds it;
- *  - a deletion goes to the account only when the person whose history it is made it, signed in;
+ *  - a deletion goes to the account only when the person whose history it is made it, signed in; one that could
+ *    not be told before the device became another account's is told when that person is signed in here again;
  *  - a device whose history belongs with one account (the one that made the choice on it, keep or opt out) is
  *    not mixed into another's: signed in as someone else, nothing is exchanged and "keep" is not offered, until
  *    that person asks for their own history here instead (the device's conversations then leave the device).
@@ -40,6 +41,12 @@ export const SYNC_KEY = 'zixi.history-sync.v1';
 
 export type SyncChoice = 'on' | 'off';
 
+/** Deletions an account has yet to be told of. */
+interface Ledger {
+  deleted: Record<string, number>;
+  sweeps: { scope: string | null; at: number }[];
+}
+
 /** What this device remembers between visits. */
 interface Kept {
   /** the person's choice on this device; absent until there is one */
@@ -47,15 +54,23 @@ interface Kept {
   /** the account this device's history belongs with */
   linked?: string;
   /**
-   * The person asked, at this time, for the conversations on this device to be kept in the account (turning the
-   * history on, or restoring a backup): until one exchange has sent them all. A deletion the account holds from
-   * before then gives way to the device's copy; one made after it is the later word and stands.
+   * The person asked for the conversations on this device to be kept in the account (turning the history on, or
+   * restoring a backup): until one exchange has sent them all. A deletion the account held when they asked gives
+   * way to the device's copy; one made after it is the later word and stands. Which is which is told by the
+   * account's own change numbers, not by anybody's clock: `through` is the account's last change when it was
+   * first listed after the asking (null until then: everything this visit has heard of is from before).
+   * `asked` tells one asking from the next.
    */
-  merge?: number;
+  merge?: { asked: number; through: number | null };
   /** conversations deleted here that the account has yet to hear of: id → when */
   deleted: Record<string, number>;
   /** lists cleared here that the account has yet to hear of (scope null: everything) */
   sweeps: { scope: string | null; at: number }[];
+  /**
+   * Deletions a person made while this device's history was theirs, which their account had not heard of when
+   * the device became another account's (adopt): by account, told when that person is signed in here again.
+   */
+  owed?: Record<string, Ledger>;
   /** conversations too large for the account: id → their time when they were refused */
   big: Record<string, number>;
   /** nothing last changed at or before this is fetched: the device had no room for it */
@@ -97,7 +112,12 @@ interface Remote {
   scope: string;
   updated: number;
   deleted: boolean;
+  /** the account's change number for it (0 when an answer did not say) */
+  seq: number;
 }
+
+/** What "delete my history from my account" came to. `unknown`: it was asked and no answer came back. */
+export type RemovalOutcome = 'deleted' | 'not_deleted' | 'unknown';
 
 export interface HistorySyncDeps {
   store: ChatStore;
@@ -132,13 +152,25 @@ const MOST_SCOPE = 600;
 const PER_MS = 10_000;
 
 const DAY = 86_400_000;
+/** How far ahead of its own clock the account takes a time (cloud/zixi/src/history.ts: validTime). */
+const AHEAD = DAY;
+/** A request that has not been answered after this long is given up: the exchange must not wait for ever. */
+const REQUEST_MS = 60_000;
 
 class Stop extends Error {
-  /** `stopped`: the person turned the history off, or is no longer the one signed in, while an exchange ran */
-  constructor(readonly problem: SyncProblem | 'user' | 'off' | 'stopped') {
+  /**
+   * `stopped`: the person turned the history off, or is no longer the one signed in, while an exchange ran.
+   * `status`: the answer's, or 0 when none came (no network, no answer in time).
+   */
+  constructor(
+    readonly problem: SyncProblem | 'user' | 'off' | 'stopped',
+    readonly status = 0,
+  ) {
     super(problem);
   }
 }
+
+const emptyLedger = (l: Ledger | null | undefined): boolean => !l || (l.sweeps.length === 0 && Object.keys(l.deleted).length === 0);
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const TURN_TEXT = ['label', 'context', 'skill', 'mode', 'system', 'reasoning', 'notice'] as const;
@@ -189,8 +221,12 @@ const BATCH = 4;
 
 export class HistorySync {
   private kept: Kept;
-  /** the notes could not be written (no room): what is in memory is all there is */
+  /** the notes could not be written (no room): what is in memory is ahead of what the browser's storage holds */
   private unsaved = false;
+  /** ...and what could not be written includes the person's choice, made in this tab */
+  private unsavedChoice = false;
+  /** the notes as the browser's storage held them when this tab last read or wrote them */
+  private seen: string | null = null;
   private user: string | null = null;
   private service = false;
   /** the site answered that it keeps no history (an older deployment, or one without the store) */
@@ -205,6 +241,8 @@ export class HistorySync {
   private applying = false;
   /** an exchange is running: each of its requests first checks that it still may (see `call`) */
   private exchanging = false;
+  /** which exchange: a request left waiting by one that has ended is not made */
+  private run = 0;
   private refused = new Set<string>();
   /** when the last requests were made (pace) */
   private recent: number[] = [];
@@ -217,7 +255,8 @@ export class HistorySync {
   private rev = 0;
 
   constructor(private readonly deps: HistorySyncDeps) {
-    this.kept = this.read() ?? { deleted: {}, sweeps: [], big: {} };
+    this.kept = { deleted: {}, sweeps: [], big: {} };
+    this.refresh();
     this.status = this.compute();
     deps.store.subscribe((event) => this.onStore(event));
   }
@@ -267,7 +306,7 @@ export class HistorySync {
     if (!user || (this.kept.linked !== undefined && this.kept.linked !== user)) return;
     this.update((kept) => {
       if (choice === 'on') {
-        const next: Kept = { ...kept, choice: 'on', linked: user, ...(kept.choice !== 'on' ? { merge: this.now() } : {}) };
+        const next: Kept = { ...kept, choice: 'on', linked: user, ...(kept.choice !== 'on' ? { merge: this.asking(kept) } : {}) };
         delete next.floor;
         return next;
       }
@@ -288,10 +327,22 @@ export class HistorySync {
   adopt(): void {
     const user = this.user;
     if (!user) return;
+    this.refresh();
     const held = this.deps.store.list().map((c) => c.id);
     this.silently(() => this.deps.store.clear());
     for (const id of held) this.deps.onApplied?.(id, true);
-    this.update(() => ({ choice: 'on', linked: user, deleted: {}, sweeps: [], big: {} }));
+    this.update((kept) => {
+      const owed: Record<string, Ledger> = { ...(kept.owed ?? {}) };
+      // what the person whose history this was deleted, and their account has yet to hear of, is still theirs to
+      // tell (flush, when they are signed in here again); what is owed to the person taking over is theirs now
+      if (kept.linked && kept.linked !== user && !emptyLedger(kept)) {
+        const before = owed[kept.linked];
+        owed[kept.linked] = { deleted: { ...(before?.deleted ?? {}), ...kept.deleted }, sweeps: [...(before?.sweeps ?? []), ...kept.sweeps] };
+      }
+      const mine = owed[user];
+      delete owed[user];
+      return { choice: 'on', linked: user, deleted: mine?.deleted ?? {}, sweeps: mine?.sweeps ?? [], big: {}, ...(Object.keys(owed).length ? { owed } : {}) };
+    });
     this.remote = new Map();
     this.cursor = null;
     this.rev += 1;
@@ -305,8 +356,15 @@ export class HistorySync {
    */
   restored(): void {
     this.refresh();
-    if (this.user && this.kept.choice === 'on' && this.kept.linked === this.user) this.update((kept) => ({ ...kept, merge: this.now() }));
+    // whoever is signed in at this moment (nobody, when the session has run out): the device's history is kept in
+    // the account it belongs with, and what was put back is part of it
+    if (this.kept.choice === 'on' && this.kept.linked) this.update((kept) => ({ ...kept, merge: this.asking(kept) }));
     this.applied();
+  }
+
+  /** A new asking for the device's conversations to be kept (see Kept.merge). */
+  private asking(kept: Kept): { asked: number; through: null } {
+    return { asked: Math.max(this.now(), (kept.merge?.asked ?? 0) + 1), through: null };
   }
 
   /** May an exchange run now? */
@@ -328,25 +386,26 @@ export class HistorySync {
     return this.running;
   }
 
-  /** Are there deletions the account has yet to be told of? */
+  /** Are there deletions the signed-in person's account has yet to be told of? */
   pending(): boolean {
     this.refresh();
-    return this.kept.sweeps.length > 0 || Object.keys(this.kept.deleted).length > 0;
+    return !!this.user && !emptyLedger(this.ledger(this.user));
   }
 
   /**
-   * Deletions made while the history was kept in the account, and not yet told to it, are told now, although the
-   * person has since opted out: they deleted those conversations from their history, and nothing else is sent.
-   * (While the history is on, the exchange tells them.)
+   * Deletions the person made while their history was kept in the account, and not yet told to it, are told now,
+   * although no exchange runs: they have since opted out, or this device has become another account's. They
+   * deleted those conversations from their history, and nothing else is sent. (While the history is on, the
+   * exchange tells them.)
    */
   flush(): Promise<void> {
     const user = this.user;
     if (this.flushing) return this.flushing;
     if (!user || !this.service || this.unsupported || this.paused || this.running) return Promise.resolve();
-    if (!this.pending() || this.kept.choice !== 'off' || this.kept.linked !== user) return Promise.resolve();
+    if (this.ready() || !this.pending()) return Promise.resolve();
     this.flushing = (async () => {
       try {
-        await this.sendDeletions(user, () => this.user === user && this.kept.choice === 'off' && this.kept.linked === user);
+        await this.sendDeletions(user, () => this.user === user && !this.paused && !this.running && !this.ready());
       } catch {
         /* told another time */
       } finally {
@@ -359,12 +418,16 @@ export class HistorySync {
   /**
    * "Delete my history from my account": everything the account holds is deleted (the person's other devices
    * remove their copies when they next exchange), this device keeps its copy and stops exchanging.
-   * True when the account confirmed it.
+   *
+   * When the account refuses, nothing was deleted and the choice is what it was. When the deletion was asked for
+   * and no answer came back, nobody here knows whether the account is empty: this device stays out of the
+   * exchange (an exchange would take the account's deletions for the person's wish on this device too, and remove
+   * its copies), and the person is told to try again.
    */
-  async deleteFromAccount(): Promise<boolean> {
+  async deleteFromAccount(): Promise<RemovalOutcome> {
     const user = this.user;
     this.refresh();
-    if (!user || !this.service || (this.kept.linked !== undefined && this.kept.linked !== user)) return false;
+    if (!user || !this.service || (this.kept.linked !== undefined && this.kept.linked !== user)) return 'not_deleted';
     const before = this.kept;
     // this device stops exchanging first, in every tab: an exchange that read the deletions below would take them
     // for the person's wish on this device too, and remove its copies
@@ -375,23 +438,34 @@ export class HistorySync {
       return next;
     });
     this.emit();
+    let asked = false;
     try {
       if (this.running) await this.running;
       if (this.flushing) await this.flushing;
       // later than anything the account holds, whatever this device's clock says
-      await this.call(user, 'DELETE', `/api/me/conversations?updated=${Math.max(this.now(), (await this.latestKept(user)) + 1)}`);
+      const at = Math.max(this.now(), (await this.latestKept(user)) + 1);
+      asked = true;
+      await this.call(user, 'DELETE', `/api/me/conversations?updated=${at}`);
     } catch (error) {
-      // nothing was deleted: the choice is what it was
-      this.update((kept) => {
-        const next: Kept = { ...kept, ...(before.choice ? { choice: before.choice } : {}), ...(before.merge !== undefined ? { merge: before.merge } : {}) };
-        if (!before.choice) delete next.choice;
-        if (!before.linked) delete next.linked;
-        return next;
-      });
-      if (error instanceof Stop && error.problem === 'clock') this.problem = 'clock';
       this.paused = false;
+      // refused (an answer that says so), or never asked: nothing was deleted
+      if (!asked || (error instanceof Stop && error.status >= 400 && error.status < 500)) {
+        this.update((kept) => {
+          const next: Kept = { ...kept, ...(before.choice ? { choice: before.choice } : {}), ...(before.merge !== undefined ? { merge: before.merge } : {}) };
+          if (!before.choice) delete next.choice;
+          if (!before.linked) delete next.linked;
+          return next;
+        });
+        if (error instanceof Stop && error.problem === 'clock') this.problem = 'clock';
+        this.emit();
+        return 'not_deleted';
+      }
+      // asked, and no answer: what this visit knew of the account may no longer be so
+      this.remote = new Map();
+      this.cursor = null;
+      this.usage = null;
       this.emit();
-      return false;
+      return 'unknown';
     }
     this.paused = false;
     // what was still to be told is told by this: everything is deleted
@@ -400,7 +474,7 @@ export class HistorySync {
     this.cursor = null;
     this.usage = this.usage ? { ...this.usage, bytes: 0, items: 0 } : null;
     this.emit();
-    return true;
+    return 'deleted';
   }
 
   /** The time of the newest conversation the account holds (a listing, when this visit has not read one yet). */
@@ -453,6 +527,9 @@ export class HistorySync {
     if (!user) return;
     this.syncing = true;
     this.exchanging = true;
+    this.run += 1;
+    // the asking this exchange answers: one made while it runs (a backup put back) is the next exchange's
+    const asked = this.kept.merge?.asked;
     this.emit();
     try {
       // 1. what was deleted here, first: so that the listing below already tells of it
@@ -463,8 +540,9 @@ export class HistorySync {
       //    fetched conversation is then in the account
       const sent = await this.sendNewer(user);
       // the conversations the person asked to be kept have all been sent: deletions are deletions again
-      if (sent.all && this.kept.merge !== undefined) {
+      if (sent.all && asked !== undefined) {
         this.update((kept) => {
+          if (kept.merge?.asked !== asked) return kept;
           const { merge: _merge, ...rest } = kept;
           return rest;
         });
@@ -497,41 +575,67 @@ export class HistorySync {
     }
   }
 
+  /** The deletions still to tell this person's account: the device's own notes, or what it owes them (adopt). */
+  private ledger(user: string): Ledger | null {
+    if (this.kept.linked === user) return this.kept;
+    return this.kept.owed?.[user] ?? null;
+  }
+
+  private editLedger(user: string, change: (ledger: Ledger) => Ledger): void {
+    this.update((kept) => {
+      if (kept.linked === user) {
+        const { deleted, sweeps } = change(kept);
+        return { ...kept, deleted, sweeps };
+      }
+      const theirs = kept.owed?.[user];
+      if (!theirs) return kept;
+      const { deleted, sweeps } = change(theirs);
+      const { [user]: _was, ...others } = kept.owed ?? {};
+      const owed = emptyLedger({ deleted, sweeps }) ? others : { ...others, [user]: { deleted, sweeps } };
+      const { owed: _owed, ...rest } = kept;
+      return Object.keys(owed).length ? { ...rest, owed } : rest;
+    });
+  }
+
   /** `may`: asked before each request when this is not part of an exchange (which checks for itself, in `call`). */
   private async sendDeletions(user: string, may: () => boolean = () => true): Promise<void> {
-    for (const sweep of [...this.kept.sweeps]) {
+    for (const sweep of [...(this.ledger(user)?.sweeps ?? [])]) {
       if (!may()) return;
       const scope = sweep.scope === null ? '' : `&scope=${encodeURIComponent(sweep.scope)}`;
       // an answer that the account will not take it as it is (400) ends it too: asking again would change nothing
-      await this.call(user, 'DELETE', `/api/me/conversations?updated=${this.timely(sweep.at)}${scope}`, undefined, true);
-      this.update((kept) => ({ ...kept, sweeps: kept.sweeps.filter((s) => s.scope !== sweep.scope || s.at !== sweep.at) }));
+      await this.tell(user, (at) => `/api/me/conversations?updated=${at}${scope}`, sweep.at);
+      this.editLedger(user, (ledger) => ({ ...ledger, sweeps: ledger.sweeps.filter((s) => s.scope !== sweep.scope || s.at !== sweep.at) }));
     }
-    for (const [id, at] of Object.entries(this.kept.deleted)) {
+    for (const [id, at] of Object.entries(this.ledger(user)?.deleted ?? {})) {
       if (!may()) return;
       const known = this.remote.get(id);
-      // nothing to tell when the account never had it (as far as a complete listing says), or already has it so
-      if (this.cursor !== null ? known && known.updated < at : true) {
-        const when = this.timely(at, known?.updated);
-        const { status, data } = await this.call(user, 'DELETE', `/api/me/conversation?id=${encodeURIComponent(id)}&updated=${when}`, undefined, true);
-        const answer = data as { stored?: boolean; updated?: number; deleted?: boolean };
+      // told unless a listing shows the account already has it so (deleted, or changed, later than this). What
+      // this visit has not heard of is told too: another tab may have sent it, or the answer to its upload was lost
+      if (!known || known.updated < at) {
+        const { status, data } = await this.tell(user, (when) => `/api/me/conversation?id=${encodeURIComponent(id)}&updated=${when}`, at);
+        const answer = data as { updated?: unknown; deleted?: unknown; seq?: unknown };
         // refused as it is (an id the account does not take): it never held such a conversation
-        if (status === 200 && known) this.remote.set(id, { scope: known.scope, updated: Number(answer.updated ?? when), deleted: answer.deleted !== false });
+        if (status === 200) this.remote.set(id, { scope: known?.scope ?? '', updated: Number(answer.updated) || at, deleted: answer.deleted !== false, seq: Number(answer.seq) || 0 });
       }
-      this.update((kept) => {
-        if (kept.deleted[id] !== at) return kept; // deleted again, later, in the meantime: that is still to be told
-        const { [id]: _done, ...rest } = kept.deleted;
-        return { ...kept, deleted: rest };
+      this.editLedger(user, (ledger) => {
+        if (ledger.deleted[id] !== at) return ledger; // deleted again, later, in the meantime: that is still to be told
+        const { [id]: _done, ...rest } = ledger.deleted;
+        return { ...ledger, deleted: rest };
       });
     }
   }
 
   /**
-   * The time a deletion is told with. One noted while this device's clock was far ahead (and since set right)
-   * carries a time the account would refuse for ever: it is told as made now, after the copy the account holds.
+   * Tells the account of a deletion, with the time it was noted. A time the account refuses although this
+   * device's clock is right now (a wrong clock stops the exchange: `call`) was noted while the clock was far
+   * ahead: it is told again as the latest time the account takes, the noted one being later still.
    */
-  private timely(at: number, after = 0): number {
-    const now = this.now();
-    return at > now + DAY / 2 ? Math.max(now, after + 1) : at;
+  private async tell(user: string, path: (at: number) => string, at: number): Promise<{ status: number; data: unknown }> {
+    const first = await this.call(user, 'DELETE', path(at), undefined, true);
+    const data = first.data;
+    if (first.status !== 400 || !isObject(data) || data.error !== 'updated' || typeof data.now !== 'number') return first;
+    const latest = Math.floor(data.now) + AHEAD;
+    return at > latest ? this.call(user, 'DELETE', path(latest), undefined, true) : first;
   }
 
   private async readChanges(user: string): Promise<void> {
@@ -543,7 +647,7 @@ export class HistorySync {
         if (!isObject(item) || typeof item.id !== 'string') continue;
         const updated = Number(item.updated);
         if (!Number.isSafeInteger(updated) || updated <= 0) continue;
-        this.remote.set(item.id, { scope: typeof item.scope === 'string' ? item.scope : '', updated, deleted: item.deleted === true });
+        this.remote.set(item.id, { scope: typeof item.scope === 'string' ? item.scope : '', updated, deleted: item.deleted === true, seq: Number(item.seq) || 0 });
       }
       const next = Number(listing.cursor);
       const advanced = Number.isSafeInteger(next) && next > since;
@@ -551,6 +655,11 @@ export class HistorySync {
       if (listing.more !== true || !advanced) break;
     }
     this.cursor = since;
+    // the first listing since the person asked for the device's conversations to be kept: what the account has
+    // deleted up to here was deleted before they asked
+    if (this.kept.merge && this.kept.merge.through === null) {
+      this.update((kept) => (kept.merge && kept.merge.through === null ? { ...kept, merge: { ...kept.merge, through: since } } : kept));
+    }
   }
 
   /** Is this conversation being written here right now? Then nobody else's copy touches it. */
@@ -560,7 +669,8 @@ export class HistorySync {
 
   /** A deletion the account holds that gives way to this device's copy: made before the person asked to keep it. */
   private overruled(theirs: Remote): boolean {
-    return theirs.deleted && this.kept.merge !== undefined && theirs.updated < this.kept.merge;
+    const merge = this.kept.merge;
+    return theirs.deleted && merge !== undefined && theirs.seq <= (merge.through ?? Number.MAX_SAFE_INTEGER);
   }
 
   private async takeNewer(user: string): Promise<void> {
@@ -669,9 +779,10 @@ export class HistorySync {
       if (full && (!theirs || theirs.deleted)) continue;
       const res = await this.call(user, 'PUT', `/api/me/conversation?id=${encodeURIComponent(conv.id)}`, { updated: at, conversation: conv, ...(revive ? { revive: true } : {}) }, true);
       if (res.status === 200) {
-        const answer = res.data as { stored?: boolean; updated?: number; deleted?: boolean };
+        const answer = res.data as { stored?: boolean; updated?: number; deleted?: boolean; seq?: number };
+        const seq = Number(answer.seq) || 0;
         if (answer.stored) {
-          this.remote.set(conv.id, { scope: conv.chartHash, updated: at, deleted: false });
+          this.remote.set(conv.id, { scope: conv.chartHash, updated: at, deleted: false, seq });
           if (this.kept.big[conv.id] !== undefined) {
             this.update((kept) => {
               const { [conv.id]: _was, ...rest } = kept.big;
@@ -680,7 +791,7 @@ export class HistorySync {
           }
         } else {
           // the account holds something newer (changed or deleted elsewhere a moment ago): look again
-          this.remote.set(conv.id, { scope: conv.chartHash, updated: Number(answer.updated ?? at), deleted: answer.deleted === true });
+          this.remote.set(conv.id, { scope: conv.chartHash, updated: Number(answer.updated ?? at), deleted: answer.deleted === true, seq });
           if (Number(answer.updated ?? at) > at) this.again = true;
         }
       } else if (res.status === 413) {
@@ -735,9 +846,16 @@ export class HistorySync {
    * 413, 507) is returned for the caller to deal with; anything that stops the whole exchange is thrown.
    */
   private async call(user: string, method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown, soft = false): Promise<{ status: number; data: unknown }> {
+    // made for an exchange: not made once that exchange has ended, however long it waited its turn
+    const run = this.exchanging ? this.run : 0;
     await this.pace();
+    if (run && (run !== this.run || !this.exchanging)) throw new Stop('stopped');
     this.still(user);
+    // a request that is never answered must not hold the exchange, and what waits on it, for ever
+    const giveUp = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = giveUp ? setTimeout(() => giveUp.abort(), REQUEST_MS) : null;
     let res: Response;
+    let data: unknown;
     try {
       res = await this.deps.fetch(path, {
         method,
@@ -745,29 +863,35 @@ export class HistorySync {
         cache: 'no-store',
         headers: { Accept: 'application/json', 'X-Zixi-User': user, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(giveUp ? { signal: giveUp.signal } : {}),
       });
+      data = (await res.json().catch(() => null)) as unknown;
     } catch {
       throw new Stop('offline');
+    } finally {
+      if (timer !== null) clearTimeout(timer);
     }
-    const data = (await res.json().catch(() => null)) as unknown;
     if (res.status === 200) {
+      // every answer of the history API is an object: anything else is not its answer (a connection cut short, a
+      // page some network put in its place)
+      if (!isObject(data)) throw new Stop('offline');
       // the listing and every write say how much the account holds now
-      const usage = isObject(data) ? data.usage : null;
+      const usage = data.usage;
       if (isObject(usage)) this.usage = { bytes: Number(usage.bytes) || 0, items: Number(usage.items) || 0, most_bytes: Number(usage.most_bytes) || 0, most_items: Number(usage.most_items) || 0 };
-      return { status: 200, data: data ?? {} };
+      return { status: 200, data };
     }
     const error = isObject(data) && typeof data.error === 'string' ? data.error : '';
-    if (res.status === 401) throw new Stop('sign_in');
-    if (res.status === 409) throw new Stop('user');
-    if (res.status === 429) throw new Stop('rate_limited');
+    if (res.status === 401) throw new Stop('sign_in', 401);
+    if (res.status === 409) throw new Stop('user', 409);
+    if (res.status === 429) throw new Stop('rate_limited', 429);
     // a time the account will not take, and the account's own clock with it: when this device's clock is far
     // ahead, every time it gives is refused, and nothing of its history can be kept until the clock is set right
-    if (res.status === 400 && error === 'updated' && isObject(data) && typeof data.now === 'number' && this.now() - data.now > DAY / 2) throw new Stop('clock');
+    if (res.status === 400 && error === 'updated' && isObject(data) && typeof data.now === 'number' && this.now() - data.now > DAY / 2) throw new Stop('clock', 400);
     // 404: this site keeps no history (or is a version from before it did), except for the one answer that says a
     // conversation asked for is not there
-    if (res.status === 404 && !(soft && error === 'not_found' && path.startsWith('/api/me/conversation?'))) throw new Stop('off');
+    if (res.status === 404 && !(soft && error === 'not_found' && path.startsWith('/api/me/conversation?'))) throw new Stop('off', 404);
     if (soft && [400, 404, 413, 507].includes(res.status)) return { status: res.status, data: data ?? {} };
-    throw new Stop('unavailable');
+    throw new Stop('unavailable', res.status);
   }
 
   // ------------------------------------------------------------------ notes and status
@@ -776,52 +900,92 @@ export class HistorySync {
     return this.deps.now ? this.deps.now() : Date.now();
   }
 
-  /** The notes as the browser's storage has them; null when there are none (or they cannot be read). */
-  private read(): Kept | null {
+  /** The notes as the browser's storage has them: the text, and what it says (null when it says nothing usable). */
+  private read(): { raw: string | null; notes: Kept | null } {
+    let text: string | null = null;
     try {
-      const raw = JSON.parse(this.deps.storage.getItem(SYNC_KEY) ?? 'null') as unknown;
-      if (!isObject(raw)) return null;
+      text = this.deps.storage.getItem(SYNC_KEY);
+      const raw = JSON.parse(text ?? 'null') as unknown;
+      if (!isObject(raw)) return { raw: text, notes: null };
       const numbers = (v: unknown): Record<string, number> => {
         const out: Record<string, number> = {};
         if (isObject(v)) for (const [k, n] of Object.entries(v)) if (typeof n === 'number' && Number.isFinite(n)) out[k] = n;
         return out;
       };
-      const sweeps = Array.isArray(raw.sweeps)
-        ? raw.sweeps.flatMap((s) => (isObject(s) && typeof s.at === 'number' && (s.scope === null || typeof s.scope === 'string') ? [{ scope: s.scope, at: s.at }] : []))
-        : [];
+      const sweepsOf = (v: unknown): Ledger['sweeps'] =>
+        Array.isArray(v) ? v.flatMap((s) => (isObject(s) && typeof s.at === 'number' && (s.scope === null || typeof s.scope === 'string') ? [{ scope: s.scope, at: s.at }] : [])) : [];
+      const owed: Record<string, Ledger> = {};
+      if (isObject(raw.owed)) {
+        for (const [who, l] of Object.entries(raw.owed)) {
+          const ledger = isObject(l) ? { deleted: numbers(l.deleted), sweeps: sweepsOf(l.sweeps) } : null;
+          if (!emptyLedger(ledger)) owed[who] = ledger!;
+        }
+      }
+      const merge = isObject(raw.merge) && typeof raw.merge.asked === 'number' ? { asked: raw.merge.asked, through: typeof raw.merge.through === 'number' ? raw.merge.through : null } : undefined;
       return {
-        ...(raw.choice === 'on' || raw.choice === 'off' ? { choice: raw.choice } : {}),
-        ...(typeof raw.linked === 'string' ? { linked: raw.linked } : {}),
-        ...(typeof raw.merge === 'number' && Number.isFinite(raw.merge) ? { merge: raw.merge } : {}),
-        ...(typeof raw.floor === 'number' ? { floor: raw.floor } : {}),
-        deleted: numbers(raw.deleted),
-        sweeps,
-        big: numbers(raw.big),
+        raw: text,
+        notes: {
+          ...(raw.choice === 'on' || raw.choice === 'off' ? { choice: raw.choice } : {}),
+          ...(typeof raw.linked === 'string' ? { linked: raw.linked } : {}),
+          ...(merge ? { merge } : {}),
+          ...(typeof raw.floor === 'number' ? { floor: raw.floor } : {}),
+          deleted: numbers(raw.deleted),
+          sweeps: sweepsOf(raw.sweeps),
+          big: numbers(raw.big),
+          ...(Object.keys(owed).length ? { owed } : {}),
+        },
       };
     } catch {
-      return null;
+      return { raw: text, notes: null };
     }
   }
 
   /**
    * The notes as they are now. Every tab of the site shares them, so they are read again before each decision:
-   * a choice made in another tab holds here at once. (When they could not be written, what is in memory stands.)
+   * a choice made in another tab holds here at once.
+   *
+   * When this tab could not write its last change (no room), what it remembers is ahead of the storage, and
+   * stands, until another tab writes. Then the two are put together: the choice is the other tab's, the later
+   * word, unless the change this tab could not write was itself the person's choice; and what this tab had still
+   * to tell (deletions) is added.
    */
   private refresh(): void {
-    if (this.unsaved) return;
-    const stored = this.read();
-    if (stored) this.kept = stored;
+    const { raw, notes } = this.read();
+    if (!this.unsaved) {
+      if (notes) this.kept = notes;
+      this.seen = raw;
+      return;
+    }
+    if (raw === this.seen || !notes) return;
+    const mine = this.kept;
+    const told = (s: { scope: string | null; at: number }) => notes.sweeps.some((o) => o.scope === s.scope && o.at === s.at);
+    const whose = this.unsavedChoice ? mine : notes;
+    const next: Kept = { ...notes, deleted: { ...notes.deleted, ...mine.deleted }, sweeps: [...notes.sweeps, ...mine.sweeps.filter((s) => !told(s))], big: { ...notes.big, ...mine.big } };
+    for (const key of ['choice', 'linked', 'merge'] as const) delete next[key];
+    this.kept = { ...next, ...(whose.choice ? { choice: whose.choice } : {}), ...(whose.linked ? { linked: whose.linked } : {}), ...(whose.merge ? { merge: whose.merge } : {}) };
+    this.seen = raw;
+    this.write();
   }
 
   /** One change to the notes, made to what they say now (another tab may have changed them since) and written. */
   private update(change: (kept: Kept) => Kept): void {
     this.refresh();
-    this.kept = change(this.kept);
+    const was = this.kept;
+    this.kept = change(was);
+    this.write();
+    if (this.unsaved && (this.kept.choice !== was.choice || this.kept.linked !== was.linked)) this.unsavedChoice = true;
+  }
+
+  private write(): void {
+    const text = JSON.stringify(this.kept);
     try {
-      this.deps.storage.setItem(SYNC_KEY, JSON.stringify(this.kept));
+      this.deps.storage.setItem(SYNC_KEY, text);
       this.unsaved = false;
+      this.unsavedChoice = false;
+      this.seen = text;
     } catch {
-      // no room for the notes: this tab goes by what it remembers, and the next visit by what the account says
+      // no room for the notes: this tab goes by what it remembers (see refresh), and the next visit by what the
+      // account says
       this.unsaved = true;
     }
   }
