@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { AGENTS, CRISIS_LINES, ZIXI_CONSTITUTION, buildCorePrompt, route } from '../src/lib/agents.js';
-import { effectiveChannel } from '../src/lib/ai-channel.js';
+import { effectiveChannel, forgetDirectProviders, loadChannel, loadDirectProviders, providerReady, saveChannel, saveDirectProviders } from '../src/lib/ai-channel.js';
 import { detectLang, tr } from '../src/lib/i18n.js';
 import {
   DOMAINS_FOR,
@@ -314,24 +314,45 @@ describe('prompts', () => {
 });
 
 describe('which model answers', () => {
-  test('a stored TaoChronos choice falls back to the direct model on sites without accounts', () => {
-    expect(effectiveChannel('tao', true, 'none', false)).toBe('directA');
-    expect(effectiveChannel('tao', true, 'in', false)).toBe('tao');
-    expect(effectiveChannel('tao', true, 'out', true)).toBe('tao');
-    expect(effectiveChannel('tao', true, 'unknown', true)).toBe('tao');
+  const mem = new Map<string, string>();
+  const withStorage = () => {
+    mem.clear();
+    (globalThis as unknown as { localStorage: Storage }).localStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+      removeItem: (k: string) => void mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i: number) => [...mem.keys()][i] ?? null,
+      get length() { return mem.size; },
+    } as Storage;
+  };
+
+  test("a copy served with TaoChronos's account service answers with its default service, whatever was stored", () => {
+    for (const stored of ['directA', 'directB', 'compare', 'gateway', 'tao'] as const) expect(effectiveChannel(stored, true)).toBe('tao');
   });
 
-  test('with no choice made and no model of their own, a site with accounts uses TaoChronos', () => {
-    expect(effectiveChannel('directA', false, 'in', false)).toBe('tao');
-    expect(effectiveChannel('directA', false, 'out', false)).toBe('tao');
-    expect(effectiveChannel('directA', false, 'none', false)).toBe('directA');
-    expect(effectiveChannel('directA', false, 'unknown', false)).toBe('directA');
+  test("every other copy uses the person's own choice", () => {
+    for (const stored of ['directA', 'directB', 'compare', 'gateway'] as const) expect(effectiveChannel(stored, false)).toBe(stored);
   });
 
-  test("the person's own choice or own model is never overridden", () => {
-    expect(effectiveChannel('directA', true, 'in', false)).toBe('directA');
-    expect(effectiveChannel('directA', false, 'in', true)).toBe('directA');
-    expect(effectiveChannel('compare', true, 'in', false)).toBe('compare');
-    expect(effectiveChannel('gateway', true, 'out', false)).toBe('gateway');
+  test('TaoChronos is not a choice that can be stored: one left by an older version means the default own model', () => {
+    expect(effectiveChannel('tao', false)).toBe('directA');
+    withStorage();
+    expect(loadChannel()).toBe('directA');
+    mem.set('ziwei.channel.v1', 'tao');
+    expect(loadChannel()).toBe('directA');
+    saveChannel('compare');
+    expect(loadChannel()).toBe('compare');
+  });
+
+  test("model settings left on a site that does not use them can be removed, key and channel together", () => {
+    withStorage();
+    saveDirectProviders([{ label: 'Mine', baseUrl: 'https://example.org/v1', model: 'm', apiKey: 'sk-test' }, { label: '', baseUrl: '', model: '', apiKey: '' }]);
+    saveChannel('gateway');
+    expect(providerReady(loadDirectProviders()[0])).toBe(true);
+    forgetDirectProviders();
+    expect([...mem.keys()]).toEqual([]);
+    expect(loadDirectProviders()[0].apiKey).toBe('');
+    expect(loadChannel()).toBe('directA');
   });
 });

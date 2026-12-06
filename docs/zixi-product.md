@@ -66,8 +66,10 @@ is handed.
 | Life | A language model, for reflection and planning conversations |
 | Fit | Limited: general activity guidance only. No training plans |
 
-A conversation uses whichever model the person has chosen: a TaoChronos account (on zixi.impf.ai), their own
-OpenAI-compatible endpoint, or the optional gateway.
+Which model answers depends on the copy, not on a setting. On zixi.impf.ai it is TaoChronos's default service,
+Tao-R1, for a signed-in TaoChronos account; that site has no model settings. On a copy without the account service
+(GitHub Pages, the apps, a self-hosted copy) it is the person's own OpenAI-compatible endpoint or the optional
+gateway, set up under You → Settings.
 
 ## Memory and reminders
 
@@ -79,8 +81,10 @@ OpenAI-compatible endpoint, or the optional gateway.
 
 ## Accounts and models: TaoChronos
 
-On zixi.impf.ai a person can sign in with their TaoChronos account (password, email code or passkey) and use the
-TaoChronos model service. ZiXi uses TaoChronos as a sign-in and model service only:
+On zixi.impf.ai a person signs in with their TaoChronos account (password, email code or passkey), and ZiXi
+answers with TaoChronos's default service, Tao-R1: chat and chart readings alike, with no key to enter and no
+channel to choose. Signed out, the site still works (charts, the nutrition engine, the food log), and asks for a
+sign-in when a question needs the model. ZiXi uses TaoChronos as a sign-in and model service only:
 
 - The page talks to `/auth/…` on its own origin; the `zixi` Worker forwards those requests to the TaoChronos
   account console. The session lives in host-only cookies.
@@ -91,8 +95,10 @@ TaoChronos model service. ZiXi uses TaoChronos as a sign-in and model service on
   ZiXi. (What the relay itself retains about a call is TaoChronos's policy; at the time of writing it keeps usage
   counts and a short digest of the start of the system prompt, which for ZiXi is the constant constitution text.)
 
-Elsewhere (GitHub Pages, the Android and iOS apps, a self-hosted copy) there is no account service; the person
-configures their own model endpoint under You → Settings, as before.
+Elsewhere (GitHub Pages, the Android and iOS apps, a self-hosted copy) there is no account service and nobody
+can sign in, so those copies keep the "AI channel" section under You → Settings, where the person configures
+their own model endpoint. The site's Content-Security-Policy lets its pages connect to the site itself and to
+the relay only.
 
 ## Subscription tiers: documented, not built
 
