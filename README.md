@@ -10,7 +10,7 @@ Know Yourself. Live Better. · 认识自己,活得更好
 
 医哲未来人工智能研究院（IMPF-AI）参考实现
 
-[在线体验](https://psknlr.github.io/ziweidoushu/) · [0.5 版本说明](docs/zixi-product.md) · [营养引擎](docs/nutrition.md) · [部署到 zixi.impf.ai](docs/deploy-zixi.md) · [Android APK](../../releases/tag/apk-latest) · [iOS IPA](../../releases/tag/ipa-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [PWA 安装与离线](docs/pwa.md) · [Android 构建](docs/android.md) · [iOS 构建与安装](docs/ios.md)
+[在线体验](https://psknlr.github.io/ziweidoushu/) · [0.5 版本说明](docs/zixi-product.md) · [营养引擎](docs/nutrition.md) · [部署到 zixi.impf.ai(分步教程)](docs/deploy-zixi.zh.md) · [Android APK](../../releases/tag/apk-latest) · [iOS IPA](../../releases/tag/ipa-latest) · [架构设计](docs/ziwei-app-design-framework.md) · [PWA 安装与离线](docs/pwa.md) · [Android 构建](docs/android.md) · [iOS 构建与安装](docs/ios.md)
 
 </div>
 
@@ -138,7 +138,7 @@ ziweidoushu-main/
 ├── docs/
 │   ├── zixi-product.md         # 0.5 版本说明:做了什么、没做什么
 │   ├── nutrition.md            # 营养引擎
-│   ├── deploy-zixi.md          # 部署到 zixi.impf.ai 的操作清单
+│   ├── deploy-zixi.zh.md       # 部署到 zixi.impf.ai 的分步教程(English: deploy-zixi.md)
 │   ├── ziwei-app-design-framework.md
 │   ├── pwa.md
 │   ├── android.md
