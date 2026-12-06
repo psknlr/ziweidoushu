@@ -211,6 +211,9 @@ jobs:
             连不上在线版时,App 自动改用安装包里的本机副本(不登录,内容只在本机);在那里写下的内容,下次连上在线版时带过去。
             通行密钥(Passkey)在 App 内不可用;受通行密钥保护的账号请用恢复码登录。
 
+            **塔罗升级**:可以亲手选牌(洗牌后摊开 35 张牌背,为每个位置各选一张;也可以改回快速抽牌),新增关系牌阵与马蹄牌阵,
+            牌阵按摆法画出,78 张牌的牌义可逐张查阅。
+
             **安装方式**(本次构建已签名包:${{ steps.sign.outputs.signed }})
             - `zixi-IMPF-AI-unsigned.ipa`:未签名包。iOS 不能直接安装,需用 Sideloadly / AltStore 等工具以自己的 Apple ID 重签后安装(免费 Apple ID 签名 7 天有效,到期重签即可,数据保留)。
             - `zixi-IMPF-AI.ipa`(仅在仓库配置了 Apple 签名 Secrets 时提供):已签名包,可按描述文件类型用 Apple Configurator / Xcode / TestFlight 安装分发。

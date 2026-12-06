@@ -87,9 +87,13 @@ the rain does not get in the way").
   breastfeeding, for conditions that need a care team, for high blood pressure and for anyone on a diabetes
   medicine, and it shows no calorie figures where the engine withholds them. Under 18 there is no outline. It
   is not a training programme.
-- **Tarot.** A 78-card deck with original bilingual texts, five spreads, and seeded draws made on the device, so a
-  saved spread comes back exactly. Card faces are drawn from number and suit; no deck artwork is used. A reading
-  by ZiXi follows fixed rules: reflection, not prediction, and no health, legal or financial claims.
+- **Tarot.** A 78-card deck with original bilingual texts, seven spreads, and draws made on the device. Since 0.8
+  the cards can be picked by hand: after the shuffle 35 cards are laid face down and the person takes one for
+  each position (a quick draw, which deals the top cards at once, remains a choice). A draw is stored as its seed
+  and the places picked, so a saved spread comes back exactly. A spread is shown as it lies on the table, and the
+  whole deck can be looked through card by card. Card faces are drawn from number and suit; no deck artwork is
+  used. A reading by ZiXi follows fixed rules: reflection, not prediction, and no health, legal or financial
+  claims.
 
 **Live weather and the outside world.** Live weather uses Open-Meteo. It is off until the person switches it
 on; then the place name they typed and that place's coordinates, rounded to two decimals, are sent, with no

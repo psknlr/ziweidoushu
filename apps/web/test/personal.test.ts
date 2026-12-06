@@ -3,7 +3,7 @@
  * answers, and how the screens assemble the plan from stores and a saved chart.
  */
 import { beforeEach, describe, expect, test } from 'vitest';
-import { cardOfTheDay, restoreDraw } from '@ziwei/core';
+import { cardOfTheDay, dailySeed, restoreDraw, tarotTable } from '@ziwei/core';
 import { WEATHER_PRESETS, emptyProfile, type NourishProfile } from '@ziwei/nutrition';
 import { createBackup } from '../src/lib/backup.js';
 import { reloadLocalStores } from '../src/lib/local-store.js';
@@ -140,8 +140,12 @@ describe('the weather the plan uses', () => {
 
 describe('Tarot on the device', () => {
   test('the salt is made once and stays; settings that are damaged fall back', () => {
-    expect(parseTarot(null)).toEqual({ version: 1, salt: '', reversals: true, dailyDrawnOn: null });
-    expect(parseTarot(JSON.stringify({ salt: 'NOT HEX', reversals: false, dailyDrawnOn: 'today' }))).toEqual({ version: 1, salt: '', reversals: false, dailyDrawnOn: null });
+    expect(parseTarot(null)).toEqual({ version: 1, salt: '', reversals: true, dailyDrawnOn: null, dailyPick: 0, mode: 'pick' });
+    expect(parseTarot(JSON.stringify({ salt: 'NOT HEX', reversals: false, dailyDrawnOn: 'today', dailyPick: 35, mode: 'fast' }))).toEqual({ version: 1, salt: '', reversals: false, dailyDrawnOn: null, dailyPick: 0, mode: 'pick' });
+    // what an earlier version stored (no pick, no mode) reads as the first card and picking by hand
+    expect(parseTarot(JSON.stringify({ version: 1, salt: 'abc123', reversals: true, dailyDrawnOn: TODAY }))).toEqual({ version: 1, salt: 'abc123', reversals: true, dailyDrawnOn: TODAY, dailyPick: 0, mode: 'pick' });
+    expect(parseTarot(JSON.stringify({ salt: 'abc123', dailyDrawnOn: TODAY, dailyPick: 34, mode: 'quick' }))).toMatchObject({ dailyPick: 34, mode: 'quick' });
+    for (const bad of [-1, 1.5, '3', null, 35]) expect(parseTarot(JSON.stringify({ dailyPick: bad })).dailyPick, String(bad)).toBe(0);
     const first = tarotSettings();
     expect(first.salt).toMatch(/^[0-9a-f]{16}$/);
     expect(tarotSettings().salt).toBe(first.salt);
@@ -161,6 +165,55 @@ describe('Tarot on the device', () => {
     const upright = dailyCard({ ...settings, reversals: false }, TODAY);
     expect(upright?.card.id).toBe(drawn.card.id);
     expect(upright?.reversed).toBe(false);
+  });
+
+  test('a card picked by hand from the day’s table is the card of the day, and it stays for the day', () => {
+    const drawn = drawDailyCard(TODAY, 17);
+    const settings = tarotStore.get();
+    expect(settings).toMatchObject({ dailyDrawnOn: TODAY, dailyPick: 17 });
+    expect(drawn).toEqual(cardOfTheDay(TODAY, settings.salt, { reversals: true, pick: 17 }));
+    expect(drawn.card).toBe(tarotTable(dailySeed(TODAY, settings.salt))[17]!.card);
+    expect(dailyCard(settings, TODAY)).toEqual(drawn);
+    // a second turn on the same day changes nothing
+    expect(drawDailyCard(TODAY, 3)).toEqual(drawn);
+    expect(drawDailyCard(TODAY)).toEqual(drawn);
+    expect(tarotStore.get().dailyPick).toBe(17);
+    // the next day another card can be taken; a pick that is no place on the table falls back to the first card
+    const next = drawDailyCard('2026-12-07', 99);
+    expect(tarotStore.get()).toMatchObject({ dailyDrawnOn: '2026-12-07', dailyPick: 0 });
+    expect(next).toEqual(cardOfTheDay('2026-12-07', settings.salt, { reversals: true }));
+    // it survives a reload of what was stored
+    expect(dailyCard(parseTarot(mem.get('ziwei.tarot.v1') ?? null), '2026-12-07')).toEqual(next);
+  });
+
+  test('a hand-picked spread is kept with its picks and comes back exactly', () => {
+    saveReading({ spread: 'three', seed: 42, reversals: true, picks: [34, 7, 20], at: '2026-12-06T08:00:00.000Z', question: '' });
+    const [stored] = parseReadings(mem.get('ziwei.tarot.readings.v1') ?? null);
+    expect(stored).toEqual({ spread: 'three', seed: 42, reversals: true, picks: [34, 7, 20], at: '2026-12-06T08:00:00.000Z', question: '' });
+    expect(restoreDraw(stored!).cards.map((c) => c.card.id)).toEqual(['major-10-wheel-of-fortune', 'major-15-devil', 'pentacles-six']);
+    // a quick draw carries no picks
+    saveReading({ spread: 'three', seed: 42, reversals: true, at: '2026-12-06T08:01:00.000Z', question: '' });
+    expect('picks' in readingsStore.get()[1]!).toBe(false);
+    expect(restoreDraw(readingsStore.get()[1]!).cards.map((c) => c.card.id)).toEqual(['pentacles-queen', 'wands-nine', 'major-13-death']);
+  });
+
+  test('a stored spread whose picks do not fit is dropped, never dealt another way', () => {
+    const at = '2026-12-06T08:00:00.000Z';
+    const kept = parseReadings(
+      JSON.stringify([
+        { spread: 'three', seed: 1, at, picks: [0, 1, 2] },
+        { spread: 'three', seed: 2, at, picks: [0, 1] },
+        { spread: 'three', seed: 3, at, picks: [0, 0, 1] },
+        { spread: 'three', seed: 4, at, picks: [0, 1, 35] },
+        { spread: 'three', seed: 5, at, picks: 'x' },
+        { spread: 'three', seed: 6, at, picks: null },
+        { spread: 'horseshoe', seed: 7, at, picks: [6, 5, 4, 3, 2, 1, 0] },
+        { spread: 'relationship', seed: 8, at },
+      ]),
+    );
+    expect(kept.map((r) => r.seed)).toEqual([1, 6, 7, 8]);
+    expect(kept.map((r) => r.picks)).toEqual([[0, 1, 2], undefined, [6, 5, 4, 3, 2, 1, 0], undefined]);
+    for (const r of kept) expect(() => restoreDraw(r)).not.toThrow();
   });
 
   test('a spread is kept as its seed and comes back exactly; only the last twenty are kept', () => {

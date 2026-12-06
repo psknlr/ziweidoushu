@@ -1,11 +1,12 @@
 /**
  * Tarot engine tests: the 78-card deck as data (order, names, bilingual text, tone guards),
- * the spreads, the seeded draw, the daily seed, stored draws, and the plain-text helpers.
+ * the spreads, the seeded draw, the table and a hand pick from it, the daily seed, stored draws, and the
+ * plain-text helpers.
  */
 import { describe, expect, test } from 'vitest';
 import {
-  cardOfTheDay, dailySeed, describeDraw, drawSpread, drawSummary, ELEMENT_NAMES, getCard, getSpread, RANK_NAMES,
-  restoreDraw, SUIT_ELEMENT, SUIT_NAMES, TAROT_DECK, TAROT_SPREADS, tarotRng, tarotRules,
+  cardOfTheDay, dailySeed, describeDraw, drawSpread, drawSummary, ELEMENT_NAMES, getCard, getSpread, isTarotPicks, RANK_NAMES,
+  restoreDraw, SUIT_ELEMENT, SUIT_NAMES, TAROT_DECK, TAROT_SPREADS, TAROT_TABLE, tarotRng, tarotRules, tarotTable,
   type StoredDraw, type TarotCard, type TarotDraw, type TarotRank, type TarotSpread, type TarotSuit, type TarotText,
 } from '@ziwei/core';
 
@@ -169,9 +170,16 @@ describe('tarot deck', () => {
 });
 
 describe('tarot spreads', () => {
-  test('five spreads with 1, 3, 5, 5 and 10 positions', () => {
-    expect(SPREAD_IDS).toEqual(['single', 'three', 'choice', 'cross', 'celtic']);
-    expect(TAROT_SPREADS.map((s) => s.positions.length)).toEqual([1, 3, 5, 5, 10]);
+  test('seven spreads with 1, 3, 5, 5, 6, 7 and 10 positions', () => {
+    expect(SPREAD_IDS).toEqual(['single', 'three', 'choice', 'cross', 'relationship', 'horseshoe', 'celtic']);
+    expect(TAROT_SPREADS.map((s) => s.positions.length)).toEqual([1, 3, 5, 5, 6, 7, 10]);
+  });
+
+  test('the relationship spread speaks of the other person only as seen from this side', () => {
+    const them = getSpread('relationship')!.positions.find((p) => p.id === 'them')!;
+    expect(them.about.en).toMatch(/from your side/);
+    expect(them.about.zh).toMatch(/从你这一侧/);
+    expect(getSpread('horseshoe')!.positions.map((p) => p.id)).toEqual(['behind', 'present', 'unseen', 'obstacle', 'surroundings', 'approach', 'heading']);
   });
 
   test('position ids are unique within a spread and everything is bilingual', () => {
@@ -279,6 +287,90 @@ describe('seeded draw', () => {
   });
 });
 
+describe('the table and a hand pick', () => {
+  const face = (c: { card: TarotCard; reversed: boolean }) => `${c.card.id}${c.reversed ? ':R' : ''}`;
+
+  test('35 different cards, the same for a seed, each lying one way', () => {
+    expect(TAROT_TABLE).toBe(35);
+    for (let seed = 0; seed < 200; seed++) {
+      const table = tarotTable(seed);
+      expect(table).toHaveLength(35);
+      expect(new Set(table.map((c) => c.card.id)).size, String(seed)).toBe(35);
+      expect(tarotTable(seed)).toEqual(table);
+      const upright = tarotTable(seed, { reversals: false });
+      expect(upright.map((c) => c.card.id)).toEqual(table.map((c) => c.card.id));
+      expect(upright.every((c) => !c.reversed)).toBe(true);
+    }
+    expect(tarotTable(42).slice(0, 5).map(face)).toEqual(['pentacles-queen', 'wands-nine:R', 'major-13-death', 'swords-king:R', 'major-04-emperor']);
+  });
+
+  test('over many shuffles every card reaches the table and about half lie reversed', () => {
+    const seen = new Set<string>();
+    let reversed = 0;
+    const seeds = 300;
+    for (let seed = 0; seed < seeds; seed++) {
+      for (const c of tarotTable(seed)) {
+        seen.add(c.card.id);
+        if (c.reversed) reversed += 1;
+      }
+    }
+    expect(seen.size).toBe(78);
+    expect(reversed / (seeds * 35)).toBeGreaterThan(0.47);
+    expect(reversed / (seeds * 35)).toBeLessThan(0.53);
+  });
+
+  test('a quick draw is the first cards of the table, so draws stored before the table existed are unchanged', () => {
+    for (const id of SPREAD_IDS) {
+      for (const seed of [0, 1, 42, 20261206, 0xffffffff]) {
+        const draw = drawSpread(id, seed);
+        expect(draw.picks).toBeUndefined();
+        expect(draw.cards.map(face)).toEqual(tarotTable(seed).slice(0, draw.cards.length).map(face));
+        const first = draw.cards.map((_, i) => i);
+        expect(drawSpread(id, seed, { picks: first }).cards).toEqual(draw.cards);
+      }
+    }
+  });
+
+  test('a hand pick takes the card lying at each place picked, the way it lies there', () => {
+    const table = tarotTable(42);
+    const draw = drawSpread('three', 42, { picks: [34, 7, 20] });
+    expect(draw.picks).toEqual([34, 7, 20]);
+    expect(draw.cards.map(face)).toEqual([table[34]!, table[7]!, table[20]!].map(face));
+    expect(draw.cards.map(face)).toEqual(['major-10-wheel-of-fortune:R', 'major-15-devil:R', 'pentacles-six']);
+    expect(draw.cards.map((c) => c.position)).toEqual(getSpread('three')!.positions);
+    // the order of the picks is the order of the positions
+    expect(drawSpread('three', 42, { picks: [20, 7, 34] }).cards.map(face)).toEqual([table[20]!, table[7]!, table[34]!].map(face));
+    // without reversed cards: the same cards, upright
+    const upright = drawSpread('three', 42, { picks: [34, 7, 20], reversals: false });
+    expect(upright.cards.map((c) => c.card.id)).toEqual(draw.cards.map((c) => c.card.id));
+    expect(upright.cards.every((c) => !c.reversed)).toBe(true);
+  });
+
+  test('the picks handed in are copied, and no card can be taken twice', () => {
+    const picks = [3, 9, 27];
+    const draw = drawSpread('three', 7, { picks });
+    picks[0] = 30;
+    expect(draw.picks).toEqual([3, 9, 27]);
+    for (let seed = 0; seed < 50; seed++) {
+      const all = Array.from({ length: 10 }, (_, i) => (i * 3 + seed) % 35);
+      const drawn = drawSpread('celtic', seed, { picks: all });
+      expect(new Set(ids(drawn)).size).toBe(10);
+    }
+  });
+
+  test('picks that do not fit the spread are refused', () => {
+    expect(isTarotPicks([0, 1, 2], 3)).toBe(true);
+    expect(isTarotPicks([34, 0, 17], 3)).toBe(true);
+    expect(isTarotPicks([], 0)).toBe(true);
+    for (const bad of [[0, 1], [0, 1, 2, 3], [0, 0, 1], [0, 1, 35], [-1, 1, 2], [0.5, 1, 2], [0, 1, Number.NaN], ['0', 1, 2], null, undefined, '012', { length: 3 }]) {
+      expect(isTarotPicks(bad, 3), JSON.stringify(bad)).toBe(false);
+      if (Array.isArray(bad)) expect(() => drawSpread('three', 1, { picks: bad as number[] }), JSON.stringify(bad)).toThrow(RangeError);
+    }
+    expect(() => drawSpread('single', 1, { picks: [] })).toThrow(RangeError);
+    expect(() => drawSpread('pyramid' as TarotSpread['id'], 1, { picks: [0] })).toThrow(RangeError);
+  });
+});
+
 describe('daily seed and card of the day', () => {
   test('stable for a date, different for the next date and for another salt', () => {
     const seed = dailySeed('2026-12-06');
@@ -311,6 +403,21 @@ describe('daily seed and card of the day', () => {
     expect(upright.reversed).toBe(false);
   });
 
+  test('with a pick, the card of the day is the one taken from that place on the day’s table', () => {
+    const table = tarotTable(dailySeed('2026-12-06', 'someone'));
+    expect(cardOfTheDay('2026-12-06', 'someone', { pick: 0 })).toEqual(cardOfTheDay('2026-12-06', 'someone'));
+    for (const pick of [0, 12, 34]) {
+      const drawn = cardOfTheDay('2026-12-06', 'someone', { pick });
+      expect(drawn.card).toBe(table[pick]!.card);
+      expect(drawn.reversed).toBe(table[pick]!.reversed);
+      expect(drawn.position).toBe(getSpread('single')!.positions[0]);
+      expect(cardOfTheDay('2026-12-06', 'someone', { pick, reversals: false })).toMatchObject({ card: drawn.card, reversed: false });
+    }
+    expect(cardOfTheDay('2026-12-06', 'someone', { pick: 12 }).card.id).toBe('wands-ten');
+    expect(() => cardOfTheDay('2026-12-06', 'someone', { pick: 35 })).toThrow(RangeError);
+    expect(() => cardOfTheDay('2026-12-06', 'someone', { pick: -1 })).toThrow(RangeError);
+  });
+
   test('a year of consecutive days moves through most of the deck', () => {
     const seen = new Set<string>();
     const day = new Date(Date.UTC(2026, 0, 1));
@@ -338,6 +445,23 @@ describe('stored draws', () => {
         expect(restored).toEqual(original);
       }
     }
+  });
+
+  test('a hand-picked draw is restored from its seed and picks, also after a JSON round trip', () => {
+    for (const id of SPREAD_IDS) {
+      const count = getSpread(id)!.positions.length;
+      const picks = Array.from({ length: count }, (_, i) => 34 - i * 3);
+      for (const reversals of [true, false]) {
+        const original = drawSpread(id, 987654321, { reversals, picks });
+        const stored: StoredDraw = { spread: original.spread, seed: original.seed, reversals: original.reversals, picks: original.picks!, at: '2026-12-06T09:30:00.000Z', question: '' };
+        const restored = restoreDraw(JSON.parse(JSON.stringify(stored)) as StoredDraw);
+        expect(restored).toEqual(original);
+        expect(restored.picks).toEqual(picks);
+      }
+      // the same seed without the picks is another draw: the picks are part of what was drawn
+      expect(ids(restoreDraw({ spread: id, seed: 987654321, reversals: true }))).not.toEqual(ids(restoreDraw({ spread: id, seed: 987654321, reversals: true, picks })));
+    }
+    expect(() => restoreDraw({ spread: 'three', seed: 1, reversals: true, picks: [1, 1, 2] })).toThrow(RangeError);
   });
 
   test('the stored seed is the unsigned 32-bit seed the generator used', () => {
