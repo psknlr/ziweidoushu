@@ -141,7 +141,7 @@ already has a record of your own.
 4. Wait. A normal run takes about two minutes. The **first** one can take up to fifteen: Cloudflare creates the
    DNS record and the certificate, and the script waits for the site to answer (up to ten minutes).
 5. A green check mark means the site was deployed and checked. Open the step **Deploy the Worker (zixi.impf.ai)…**
-   and look for these three lines near the end:
+   and look for these three lines in its log:
 
    ```
    sign-in: taochronos-console
