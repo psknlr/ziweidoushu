@@ -161,9 +161,40 @@ sign-in when a question needs the model. ZiXi uses TaoChronos as a sign-in and m
   is kept and marked **Unfinished**, with **Continue** offered. Every request of one question carries the same turn
   id, so it is counted as one question. A reply that still has no answer ends as an error that says why, with the
   thinking kept and **Retry** offered; it is never shown as a finished answer.
-- The nutrition profile, food log, memory and chart data are stored in the browser. They are sent to a model only
-  as part of the conversation the person is having, and are not written to any TaoChronos research database by
-  ZiXi. (What the relay itself retains about a call is TaoChronos's policy; at the time of writing it keeps usage
+- **Conversation history in the account.** A signed-in person can keep their conversations in their account, so
+  that they are there on their other devices and after a browser is cleared. ZiXi asks with the person's first
+  question: **Keep in my account**, or **Opt out: this device only**. Either answer sends the question; nothing is
+  uploaded before the person chooses, and closing the question sends nothing. The same choice is a switch under
+  **You** → **Settings** → **Conversation history**, with **Sync now** and **Delete history from my account**.
+  The device always keeps its own copy and works from it, offline too; the exchange runs a few seconds after a
+  conversation changes, when the page comes back into view, and every few minutes. Of each conversation the copy
+  changed last wins, a conversation the person deletes while signed in is deleted on their other devices, and a
+  conversation that is being written is neither sent nor replaced until it is finished. An exchange first sends
+  what the device holds and only then fetches: a device at its limit (200 conversations, or the browser's room)
+  never drops a conversation the account does not hold to make room for one it does. Opting out holds from the
+  next request, in every tab of the browser; what was deleted while the history was on is still deleted in the
+  account. Conversations put back from a backup file are kept in the account too, even if they had been deleted
+  there (which deletions give way is decided by the account's own order of changes, not by any device's clock).
+  **Delete history from my account** empties the account and turns the exchange off on that device; if no answer
+  comes back, the device says so and stays out of the exchange until the person tries again. A request that is
+  not answered within a minute is given up. The history is kept by ZiXi's own Worker
+  (one SQLite database per person, on Cloudflare), not by TaoChronos; it is not end-to-end encrypted. What is
+  kept there is the conversations: the questions, the answers and thinking, and the chart or plan details attached
+  to a question. Limits: 2,000 conversations and 64 MiB an account, 2 MiB a conversation; a device shows the
+  newest 200. Known limits: two devices writing in the same conversation at the same time keep the later copy
+  whole, not a merge of the two; deleting the TaoChronos account does not delete this history (delete it in ZiXi
+  first); when another account signs in on a device, the conversations already on it are not exchanged with that
+  account unless the person asks for that account's history instead, which removes them from the device and keeps
+  what is written there afterwards in that account (the page says so before it is done); a
+  conversation deleted on a device while signed out, or while someone else is signed in there, is deleted on that
+  device only, and comes back from the account at the next exchange; a device whose clock is more than a day
+  ahead cannot keep its history in the account until the clock is set right (the settings say so); when the
+  browser's storage is full, a choice that cannot be saved holds only while the page is open (the settings say
+  so, and it is saved as soon as there is room), and "Delete history from my account" does nothing until the
+  device can note that it stops syncing.
+- The nutrition profile, food log, memory, saved charts and settings are stored in the browser only: they are not
+  part of the history kept in an account. They are sent to a model only as part of the conversation the person is
+  having, and are not written to any TaoChronos research database by ZiXi. (What the relay itself retains about a call is TaoChronos's policy; at the time of writing it keeps usage
   counts and a short digest of the start of the system prompt, which for ZiXi is the constant constitution text.)
 
 Elsewhere (GitHub Pages, the Android and iOS apps, a self-hosted copy) there is no account service and nobody

@@ -2,7 +2,7 @@
  * ZiXi on Cloudflare — the Worker in front of https://zixi.impf.ai (cloud/zixi/README.md).
  *
  * The site is static: Cloudflare serves the files of the web build itself, and this Worker runs first only for
- * /auth/…, /account and /account/… and for one file name, /index.html (wrangler.toml: run_worker_first).
+ * /auth/…, /account and /account/…, /api/… and for one file name, /index.html (wrangler.toml: run_worker_first).
  *
  * /auth/… and /account/… are the sign-in API of the TaoChronos account console. The console answers only requests
  * of its own origin and keeps its session in host-only cookies, so the page asks this origin and the Worker passes
@@ -15,16 +15,33 @@
  *                     (`__Host-`: they belong to this host alone), Cache-Control: no-store
  *
  * Without the binding (a deploy on an account that has no console) nobody signs in and the site still serves.
- * Nothing is stored here: ZiXi keeps a person's data in the browser.
+ *
+ * /api/me/… is a signed-in person's conversation history (./history.ts): the one thing of a person's that is
+ * stored here, when they keep their history in their account. The Worker asks the console whose session the
+ * request carries, and passes the request to that person's own store (a Durable Object named after their account
+ * id). Everything else of a person's (profile, food log, memory, charts) stays in the browser.
  *
  * /index.html is the entry page under its file name, which the app's service worker asks for to keep as its
  * offline page. Cloudflare's file serving answers that name with a redirect to /, and a redirected answer cannot
  * stand in for a page later; so the Worker answers it with the page itself.
  */
 
+import { type Atomic, HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
+
 /** The Workers types this module needs, declared here instead of depending on @cloudflare/workers-types. */
 export interface Fetcher {
   fetch(request: Request): Promise<Response>;
+}
+
+/** A Durable Object namespace: an object by its name. */
+export interface ObjectNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): Fetcher;
+}
+
+/** A rate limit binding: false from `success` once the key is over its limit. */
+export interface RateLimit {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 export interface Env {
@@ -32,6 +49,10 @@ export interface Env {
   ASSETS: Fetcher;
   /** The TaoChronos console Worker; bound at deploy time only when the account has it (deploy.sh). */
   CONSOLE?: Fetcher;
+  /** A signed-in person's conversation history: one object a person (wrangler.toml: UserHistory). */
+  HISTORY?: ObjectNamespace;
+  /** Requests to /api/me a minute, per address (wrangler.toml: [[ratelimits]]). */
+  HISTORY_LIMIT?: RateLimit;
 }
 
 /** The console's paths a page may use: its sign-in and the person's account — not its own page, not /console/…. */
@@ -91,6 +112,9 @@ async function proxy(request: Request, env: Env, url: URL): Promise<Response> {
     return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
   }
 
+  // a sign-out, or a session that changed: what this instance remembered of it goes
+  if (request.method === 'POST') await forgetSession(request);
+
   const out = new Response(res.body, { status: res.status });
   for (const name of BACK) {
     const value = res.headers.get(name);
@@ -103,10 +127,141 @@ async function proxy(request: Request, env: Env, url: URL): Promise<Response> {
   return out;
 }
 
+// ---------------------------------------------------------------- a signed-in person's conversation history
+
+const SESSION = '__Host-tcs';
+const USER = /^usr_[0-9a-z]{26}$/;
+const MINUTE = 60_000;
+
+/**
+ * The sessions this instance asked the console about, for a minute each (a digest of the cookie → whose it is):
+ * a session that ended stops within that minute, and at once on the instance its sign-out passed through.
+ */
+export const sessions = new Map<string, { user: string; until: number }>();
+
+function cookie(header: string | null, name: string): string {
+  for (const part of (header ?? '').split(';')) {
+    const [key, ...value] = part.trim().split('=');
+    if (key === name) return value.join('=');
+  }
+  return '';
+}
+
+async function digest(text: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function forgetSession(request: Request): Promise<void> {
+  const token = cookie(request.headers.get('Cookie'), SESSION);
+  if (token) sessions.delete(await digest(token));
+}
+
+/**
+ * Whose session a request carries: their account id, or null (no session, or one the console does not know).
+ * Throws when the console cannot be asked: that is the site's failure, not a person signed out.
+ */
+async function signedIn(request: Request, console_: Fetcher, now: number): Promise<string | null> {
+  const token = cookie(request.headers.get('Cookie'), SESSION);
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(token)) return null;
+  const key = await digest(token);
+  const known = sessions.get(key);
+  if (known && known.until > now) return known.user;
+  const res = await console_.fetch(new Request('https://console.internal/auth/me', { headers: { Cookie: `${SESSION}=${token}`, Accept: 'application/json' } }));
+  if (res.status === 401) {
+    sessions.delete(key);
+    return null;
+  }
+  if (res.status !== 200) throw new Error(`accounts ${res.status}`);
+  const me = (await res.json().catch(() => null)) as { user?: unknown } | null;
+  const user = String(me?.user ?? '');
+  if (!USER.test(user)) return null;
+  if (sessions.size > 5000) sessions.clear(); // a bound, not a cache policy: an instance lives minutes
+  sessions.set(key, { user, until: now + MINUTE });
+  return user;
+}
+
+/**
+ * /api/me/…: the request is the page's own (same origin, and it names the person it is for), the session is the
+ * console's, and the store is that person's.
+ */
+async function history(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!url.pathname.startsWith('/api/me/')) return json({ error: 'not_found' }, 404);
+  if (!env.CONSOLE || !env.HISTORY) return json({ error: 'history_off' }, 404);
+  const method = request.method;
+  if (method !== 'GET' && method !== 'PUT' && method !== 'DELETE') return json({ error: 'method' }, 405);
+  // only this site's own page: a browser says where a request comes from, and another site's page cannot add the
+  // X-Zixi-User header without asking first (and this API answers no such asking)
+  const fetchSite = request.headers.get('Sec-Fetch-Site');
+  const origin = request.headers.get('Origin');
+  if ((fetchSite && fetchSite !== 'same-origin') || (origin && origin !== url.origin)) return json({ error: 'origin' }, 403);
+  const named = request.headers.get('X-Zixi-User') ?? '';
+  if (!USER.test(named)) return json({ error: 'user' }, 400);
+  // the address's limit first: a request with a made-up session is counted before the console is asked anything
+  if (env.HISTORY_LIMIT) {
+    let within = true;
+    try {
+      within = (await env.HISTORY_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' })).success;
+    } catch (err) {
+      // the limiter failing is not the person's fault: the request goes on, counted by the zone's own limit only
+      console.error('history limit', err instanceof Error ? err.name : 'Error');
+    }
+    if (!within) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
+  }
+  // refused by its declared length before anything is read
+  if (Number(request.headers.get('Content-Length') || '0') > HISTORY_LIMITS.maxItem + 4096) return json({ error: 'too_large', most: HISTORY_LIMITS.maxItem }, 413);
+
+  let user: string | null;
+  try {
+    user = await signedIn(request, env.CONSOLE, Date.now());
+  } catch (err) {
+    console.error('history', err instanceof Error ? err.name : 'Error');
+    return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
+  }
+  if (!user) return json({ error: 'sign_in' }, 401);
+  // the page says whose history it means: a browser whose session has become another person's (signed in again
+  // in another tab) is refused, and two people's conversations are never mixed
+  if (named !== user) return json({ error: 'user' }, 409);
+
+  const headers = new Headers();
+  const type = request.headers.get('Content-Type');
+  if (type) headers.set('Content-Type', type);
+  const body = method === 'PUT' ? await request.arrayBuffer() : undefined;
+  if (body && body.byteLength > HISTORY_LIMITS.maxItem + 4096) return json({ error: 'too_large', most: HISTORY_LIMITS.maxItem }, 413);
+  let res: Response;
+  try {
+    const store = env.HISTORY.get(env.HISTORY.idFromName(`history:${user}`));
+    res = await store.fetch(new Request(`https://history.internal${url.pathname}${url.search}`, { method, headers, body }));
+  } catch (err) {
+    console.error('history', err instanceof Error ? err.name : 'Error'); // never the request: it carries a conversation
+    return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
+  }
+  return new Response(res.body, { status: res.status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+/**
+ * One person's conversation history: a Durable Object with its own SQLite database, named `history:<account id>`
+ * by the Worker above. It answers the requests the Worker passes to it and nothing else reaches it.
+ * Never renamed: a new class would leave every person's history behind.
+ */
+export class UserHistory {
+  private readonly core: HistoryCore;
+
+  constructor(state: { storage: { sql: Sql; transactionSync: Atomic } }) {
+    // a write of several statements is one transaction: rolled back as a whole if any of it fails
+    this.core = new HistoryCore(state.storage.sql, HISTORY_LIMITS, (change) => state.storage.transactionSync(change));
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    return historyApi(request, new URL(request.url), this.core, Date.now());
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (ACCOUNT_PATH.test(url.pathname)) return proxy(request, env, url);
+    if (url.pathname.startsWith('/api/')) return history(request, env, url);
     // the entry page by its file name: the file at /, with the headers `_headers` gives that page, and no redirect
     if (url.pathname === '/index.html') {
       return env.ASSETS.fetch(new Request(`${url.origin}/${url.search}`, { method: request.method, headers: request.headers }));

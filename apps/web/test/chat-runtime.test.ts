@@ -384,6 +384,50 @@ describe('ChatRuntime', () => {
     expect(runtime.getSnapshot().live['c1']).toBeUndefined();
   });
 
+  test('drop:存储中的副本被别处更新后,放下已完成的实时副本;生成中的不动', async () => {
+    const { runtime, store } = setup();
+    const a = channel();
+    runtime.start(conversationWith(1), [target(a)]);
+    a.text('在这台设备上写完的回答');
+    await tick();
+    // 生成中:账户里的副本不能顶替正在写的这一份
+    runtime.drop('c1');
+    expect(runtime.isRunning('c1')).toBe(true);
+    expect(runtime.get('c1')).toBeDefined();
+    a.end();
+    await tick();
+    expect(runtime.get('c1')?.turns[1]?.content).toBe('在这台设备上写完的回答');
+    // 另一台设备接着写了一轮,同步把更新的副本存了进来
+    const newer: Conversation = { ...store.get('c1')!, updatedAt: '2026-01-01T01:00:00.000Z', turns: [...store.get('c1')!.turns, { role: 'user', content: '在别的设备上追问', at: '2026-01-01T01:00:00.000Z' }] };
+    store.save(newer);
+    let told = 0;
+    const off = runtime.subscribe(() => void told++);
+    runtime.drop('c1');
+    expect(runtime.get('c1')).toBeUndefined();
+    expect(runtime.getSnapshot().live['c1']).toBeUndefined();
+    expect(told).toBe(1);
+    // 没有可放下的:不再通知
+    runtime.drop('c1');
+    expect(told).toBe(1);
+    off();
+    // 存储中的那一份原样保留
+    expect(store.get('c1')).toEqual(newer);
+  });
+
+  test('drop(gone):对话在别处被删除,未读标记一并清除', async () => {
+    const { runtime, store } = setup();
+    const a = channel();
+    runtime.start(conversationWith(1), [target(a)]);
+    a.text('回答');
+    a.end();
+    await tick();
+    expect(runtime.getSnapshot().unseen).toContain('c1');
+    store.remove('c1');
+    runtime.drop('c1', true);
+    expect(runtime.getSnapshot().unseen).not.toContain('c1');
+    expect(runtime.get('c1')).toBeUndefined();
+  });
+
   test('只有思考、没有正文的流不算一条回答:标记为出错(可重试),思考过程保留', async () => {
     const { runtime, store } = setup();
     const a = channel();

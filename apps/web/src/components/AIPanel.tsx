@@ -39,6 +39,8 @@ import {
   formatStamp,
   groupKey,
   historyFor,
+  laterIso,
+  latestCopy,
   newConversation,
   settleStale,
   type ChatTurn,
@@ -52,6 +54,7 @@ import { horoscopeDigest } from '../lib/horoscope-text.js';
 import { Markdown } from '../lib/markdown.js';
 import type { Profile } from '../lib/profiles.js';
 import { usePwa } from '../lib/pwa.js';
+import { askHistoryFirst, useHistorySync } from '../lib/history-sync-instance.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
 import { ZIXI_CONSTITUTION } from '../lib/agents.js';
 import { streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
@@ -389,6 +392,18 @@ export function AIPanel({
   const [showJump, setShowJump] = useState(false);
   const [historyAll, setHistoryAll] = useState(false);
   const [historyTick, setHistoryTick] = useState(0);
+  // 账户中的对话历史同步到本机后(lib/history-sync.ts),列表随之刷新
+  const sync = useHistorySync();
+  // 正在看的那段对话:账户里有了更新的副本就换成它,在别的设备上被删除了就关闭
+  useEffect(() => {
+    if (!conv || busy) return;
+    const stored = chatStore.get(conv.id);
+    if (!stored) {
+      // gone from the device because of the account; one the browser had no room to store stays open
+      if (!chatRuntime.get(conv.id)) setConv(null);
+    } else if (stored.updatedAt !== conv.updatedAt) setConv(stored);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sync.rev]);
   const [skillId, setSkillId] = useState('');
   const [question, setQuestion] = useState('');
   const logRef = useRef<HTMLDivElement>(null);
@@ -490,7 +505,7 @@ export function AIPanel({
     () => chatStore.list(historyAll ? undefined : convKey),
     // 任务开始/结束、对话增删时刷新列表
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [historyAll, convKey, historyTick, snap.running, shown?.id, shown?.turns.length],
+    [historyAll, convKey, historyTick, snap.running, shown?.id, shown?.turns.length, sync.rev],
   );
 
   /** 群盘成员(含主盘)与八字/星座 */
@@ -605,6 +620,8 @@ export function AIPanel({
     if (busy || foreign) return;
     const answerers = resolveAnswerers();
     if (!answerers) return;
+    // 登录用户的第一个问题:先询问对话历史保存在哪里(可选择不上传),回答后再发送
+    if (askHistoryFirst(() => send(override))) return;
     const skillKey = override ? override.skill : skillId;
     const text = override ? override.q : question;
     const skillLabel = skillLabelOf(skillKey) || '通用解读';
@@ -619,7 +636,7 @@ export function AIPanel({
     const sent = context ? `${q}\n\n${context}` : q;
 
     const now = new Date().toISOString();
-    const base = shown ?? newConversation(convKey, convLabel, new Date(), convMembers);
+    const base = shown ? latestCopy(chatStore, shown) : newConversation(convKey, convLabel, new Date(), convMembers);
     const userTurn: ChatTurn = {
       role: 'user', content: q, at: now,
       ...(context ? { context } : {}), ...(skillKey ? { skill: skillKey } : {}), mode, system: sys,
@@ -629,7 +646,7 @@ export function AIPanel({
       ...base,
       title: base.title || conversationTitle(text, isGroup ? `${convLabel} 群盘` : skillLabel),
       turns: [...base.turns, userTurn, ...answerers.map((a): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label }))],
-      updatedAt: now,
+      updatedAt: laterIso(base.updatedAt, Date.parse(now)),
     };
     let targets: RunTarget[];
     try {
@@ -651,7 +668,7 @@ export function AIPanel({
 
   /** 续写被中断/停止的回答,或重试出错的回答(沿用那一问当时的体系、技法与运限上下文) */
   const regenerate = (index: number) => {
-    const cur = shown;
+    const cur = shown && latestCopy(chatStore, shown);
     const turn = cur?.turns[index];
     if (!cur || !turn || turn.role !== 'assistant' || busy || foreign) return;
     let u = index - 1;

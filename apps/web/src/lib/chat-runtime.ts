@@ -9,7 +9,7 @@
  *
  * 不依赖 DOM:时间、可见性、定时器都从 env 注入,便于测试。
  */
-import type { ChatStore, ChatTurn, Conversation } from './chat-store.js';
+import { laterIso, type ChatStore, type ChatTurn, type Conversation } from './chat-store.js';
 import type { StreamDelta } from './reasoning.js';
 
 /** 续写时追加给模型的指令 */
@@ -187,6 +187,19 @@ export class ChatRuntime {
     if (this.unseen.delete(convId)) this.emitNow();
   }
 
+  /**
+   * The stored copy of a conversation was replaced or removed from outside (the account's history, written on
+   * another device): let go of the finished copy kept here, so that what is shown, and what a follow-up builds
+   * on, is the stored one. A conversation that is being written is left alone. `gone`: it no longer exists.
+   */
+  drop(convId: string, gone = false): void {
+    if (this.jobs.has(convId)) return;
+    const had = this.live.delete(convId);
+    this.finishedOrder = this.finishedOrder.filter((id) => id !== convId);
+    const unseen = gone && this.unseen.delete(convId);
+    if (had || unseen) this.emitNow();
+  }
+
   /** 丢弃某对话的实时副本(对话被删除时);生成中的会先停止 */
   release(convId: string): void {
     const job = this.jobs.get(convId);
@@ -221,7 +234,7 @@ export class ChatRuntime {
     }
     const job: Job = {
       convId: conv.id,
-      conv: { ...conv, turns, updatedAt: this.iso() },
+      conv: { ...conv, turns, updatedAt: laterIso(conv.updatedAt, this.env.now()) },
       controllers: new Set(),
       stopped: false,
       remaining: targets.length,
@@ -265,16 +278,12 @@ export class ChatRuntime {
 
   // ------------------------------------------------------------ 内部
 
-  private iso(): string {
-    return new Date(this.env.now()).toISOString();
-  }
-
   private patch(job: Job, index: number, fn: (t: ChatTurn) => ChatTurn): void {
     const cur = job.conv.turns[index];
     if (!cur) return;
     const turns = job.conv.turns.slice();
     turns[index] = fn(cur);
-    job.conv = { ...job.conv, turns, updatedAt: this.iso() };
+    job.conv = { ...job.conv, turns, updatedAt: laterIso(job.conv.updatedAt, this.env.now()) };
     if (this.jobs.get(job.convId) === job) this.live.set(job.convId, job.conv);
   }
 

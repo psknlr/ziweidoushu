@@ -28,13 +28,17 @@ your browser
   │
   ├─ https://zixi.impf.ai ───────────▶ Cloudflare Worker "zixi" (this repository, cloud/zixi)
   │                                     ├─ the app's files: served as they are
-  │                                     └─ /auth/…  ─────▶ Worker "taochronos-console" (TaoChronos: accounts)
+  │                                     ├─ /auth/…  ─────▶ Worker "taochronos-console" (TaoChronos: accounts)
+  │                                     └─ /api/me/… ────▶ a signed-in person's conversation history (kept by "zixi")
   │
   └─ https://chat-api.impf.ai/v1/… ──▶ Cloudflare edge rule ──▶ Worker "relay" (TaoChronos) ──▶ the model
 ```
 
-Nothing of a person's data is stored on the server by ZiXi. The Worker `zixi` keeps no data: profiles, logs, memory
-and conversations stay in the browser.
+The Worker `zixi` keeps one kind of data: the conversation history of a signed-in person who chose to keep it in
+their account (they are asked with their first question, and can opt out then or later under **You** →
+**Settings**). Each person's history is in a database of its own, on the Cloudflare account that runs the Worker.
+Profiles, food logs, memory, saved charts and settings stay in the browser, and so do the conversations of anyone
+who opted out or is not signed in.
 
 ## See what is left, at any time
 
@@ -64,6 +68,8 @@ ZiXi on https://zixi.impf.ai
           -> Part 2, step 2: TaoChronos -> Actions -> security -> Run workflow -> apply
   look    5  the human check (Turnstile) is on, and this script cannot read its list of hostnames
           -> Part 2, step 3: the widget must list impf.ai or zixi.impf.ai. The real test is to start a sign-in on the site
+  look    6  conversation history kept in a person's account
+          -> can be checked only once the site is deployed (step 1)
 ```
 
 ---
@@ -141,13 +147,17 @@ already has a record of your own.
 4. Wait. A normal run takes about two minutes. The **first** one can take up to fifteen: Cloudflare creates the
    DNS record and the certificate, and the script waits for the site to answer (up to ten minutes).
 5. A green check mark means the site was deployed and checked. Open the step **Deploy the Worker (zixi.impf.ai)…**
-   and look for these three lines in its log:
+   and look for these four lines in its log:
 
    ```
    sign-in: taochronos-console
    https://zixi.impf.ai: the page, its headers and its service worker served by Cloudflare
    https://zixi.impf.ai: sign-in through the console, which accepts this origin
+   https://zixi.impf.ai: conversation history is kept for signed-in people (it asks for a sign-in)
    ```
+
+   The deploy also creates what the history needs, by itself: a Durable Object class named `UserHistory` (one
+   SQLite database per person) and a rate limit. There is nothing to set up in the dashboard for either.
 
 6. Open <https://zixi.impf.ai>. The app is there.
 
@@ -238,15 +248,22 @@ site yet (Turnstile error 110200: this hostname is not on the widget's list)"*, 
 
 ## Part 3: Test it
 
-1. Run the check from the top of this page. Steps 1 to 4 should say `done`.
+1. Run the check from the top of this page. Steps 1 to 4 and step 6 should say `done`.
 2. Open <https://zixi.impf.ai> in a private window (so that nothing is remembered from before).
 3. Go to **You**. The card **Account** offers sign-in. Sign in with your TaoChronos account: password, a code sent
    by email, or a passkey. The card then says *"Signed in with your TaoChronos account"* and *"ZiXi answers with
    TaoChronos · Tao-R1"*. There is nothing else to set up: on this site **You** → **Settings** has no "AI channel"
    section, and Tao-R1 is the only model.
-4. Go to **Chat** and ask a question. The answer should appear word by word.
-5. In **You** → **Account**, click **Sign out**. The card offers sign-in again.
-6. On a phone: open the site and add it to the home screen (the browser's *Install app* or *Add to Home Screen*).
+4. Go to **Chat** and ask a question. The first time, ZiXi asks *"Keep your conversation history in your
+   account?"*. Choose **Keep in my account** (the other answer, **Opt out: this device only**, sends the question
+   just the same and uploads nothing). The answer should appear word by word, and a few seconds later the bottom of
+   the conversation list says *"In sync with your account"*.
+5. Open the site in a second private window or another browser, sign in with the same account, and choose **Keep
+   in my account** in the conversation list. The conversation from step 4 appears there.
+6. **You** → **Settings** → **Conversation history** has the same choice as a switch, **Sync now**, and **Delete
+   history from my account**.
+7. In **You** → **Account**, click **Sign out**. The card offers sign-in again.
+8. On a phone: open the site and add it to the home screen (the browser's *Install app* or *Add to Home Screen*).
    It opens like an app and works offline, except for answers from the model.
 
 The same checks by hand, without the script:
@@ -300,7 +317,22 @@ repository secrets, or the workflow file.
 ### What it costs
 
 Cloudflare does not charge for requests to a Worker's static files, and almost every request to ZiXi is one. Only
-sign-in calls (`/auth/…`) and `/index.html` run the Worker and count against the plan's request limit.
+sign-in calls (`/auth/…`), `/index.html` and the history exchanges of signed-in people (`/api/me/…`) run the
+Worker and count against the plan's request limit. A history exchange also runs that person's Durable Object, and
+the history kept takes Durable Object storage; both count against the plan's limits for Durable Objects. One
+account's history is limited to 2,000 conversations and 64 MiB, and one conversation to 2 MiB.
+
+### Where a person's conversation history is
+
+In the Durable Object class `UserHistory` of the Worker `zixi` (Cloudflare dashboard → **Workers & Pages** →
+`zixi` → **Durable Objects**): one object per person, named after their account id, each with its own SQLite
+database. It holds the conversations a person chose to keep (their questions, the answers and thinking, and the
+chart or plan details attached to a question), and for a deleted conversation its id and the time of deletion
+for 180 days, so that the person's other devices delete it too. It is not end-to-end encrypted: whoever
+administers the Cloudflare account can read it. A person deletes it under **You** → **Settings** → **Delete
+history from my account**. Deleting the TaoChronos account does not delete it: ZiXi is not told about that, so
+the history should be deleted in ZiXi first. Removing the Worker, or its Durable Object class, deletes
+everybody's.
 
 ### What stays as it was
 
@@ -344,6 +376,14 @@ On the site:
 | *"The human check could not be loaded."* | A content blocker or the network stops Turnstile | Switch the blocker off for the site and reload |
 | Signed in, and Chat says *"The TaoChronos model service could not be reached."* | The edge rule is not applied, or the relay does not list the site | Part 2, step 2; then the **relay** run of step 1 |
 | A reply shows the model's thinking and then *"The model used up its whole reply on thinking and wrote no answer."* | Tao-R1's thinking counts against the limit on one reply, and it used all of it, on the second ask too | **Retry**; a shorter or more specific question leaves more room for the answer |
+| Signed in, and neither Chat nor **You** → **Settings** mentions conversation history | The site was deployed without the console, or is an older version | Run **Deploy ZiXi**; step 6 of the check script says which |
+| Conversation history says *"The account’s history could not be reached just now."* | The Worker, the console or the person's history store failed to answer | It is tried again by itself; if it stays, Cloudflare → **Workers & Pages** → `zixi` → **Logs** |
+| Conversation history says *"Your account’s history is full"* | 2,000 conversations or 64 MiB are kept | Delete conversations; nothing on the device is lost meanwhile |
+| A conversation is on one device and not on the other | The other device opted out, has not synced yet, or is full (a device shows its newest 200) | **You** → **Settings** → **Conversation history**: the switch, then **Sync now** |
+| Conversation history says *"This device’s clock is more than a day ahead"* | The device's date or time is wrong, so the account refuses the times it gives | Set the device's date and time right; nothing on the device is lost, and the next sync sends what was waiting |
+| **Delete history from my account** says *"The account did not confirm the deletion"* | The request was sent and no answer came back (the connection dropped), so nobody knows whether the account was emptied | Press it again when the connection is back; the device keeps its copy and stays out of syncing meanwhile |
+| Conversation history says *"This browser’s storage is full"* | The browser has no room left for this site, so the choice (or the note that this device stops syncing) could not be saved | Delete a few conversations on that device; the choice is saved by itself as soon as there is room, and **Delete history from my account** can be pressed again (nothing was deleted) |
+| A deleted conversation came back | It was deleted while signed out, or while another account was signed in on that device: such a deletion stays on that device | Sign in as the account whose history it is, then delete it |
 | An old version is shown after a deploy | The installed app keeps its files until you accept the update | Accept the update notice, or close and reopen the app |
 
 If none of these fits, run the check script and read the log of the last **Deploy ZiXi** run: both name the step

@@ -1,7 +1,7 @@
 # ZiXi on Cloudflare — the Worker serving https://zixi.impf.ai: the static site, and its sign-in (README.md).
 # Deployed by .github/workflows/deploy-zixi.yml through deploy.sh, which adds the one binding that depends on the
 # account: CONSOLE, the TaoChronos console Worker (a service binding), when the account has it.  Without it the site
-# still serves, and /auth/* answers 404 accounts_off (nobody signs in).
+# still serves, /auth/* answers 404 accounts_off (nobody signs in) and /api/me/* answers 404 history_off.
 name = "zixi"
 main = "src/worker.ts"
 compatibility_date = "2025-09-01"
@@ -18,15 +18,34 @@ custom_domain = true
 # headers in `_headers` (the deploy copies it into the directory; it is read by wrangler, not published as a file).
 # The Worker runs first only for the console's sign-in, which it passes on, and for /index.html: the entry page under
 # its file name, which Cloudflare would answer with a redirect to / and the app's service worker needs as a page, to
-# keep for offline use (src/worker.ts).  Nothing else of a visit is a Worker request.  A path that is not a file
-# answers 404: the app has one page and routes by query, not by path
+# keep for offline use (src/worker.ts), and for /api/me/…, a signed-in person's conversation history.  Nothing else
+# of a visit is a Worker request.  A path that is not a file answers 404: the app has one page and routes by query,
+# not by path
 [assets]
 directory = "../../apps/web/dist"
 binding = "ASSETS"
-run_worker_first = ["/auth/*", "/account", "/account/*", "/index.html"]
+run_worker_first = ["/auth/*", "/account", "/account/*", "/api/*", "/index.html"]
+
+# a signed-in person's conversation history (src/history.ts): one object a person, each with its own SQLite database.
+# Created by the deploy itself: nothing to set up in the dashboard, and no id to keep here.  Never renamed: a new
+# class would leave every person's history behind
+[[durable_objects.bindings]]
+name = "HISTORY"
+class_name = "UserHistory"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["UserHistory"]
+
+# requests to /api/me a minute, per address: a listing and a conversation at a time, well under this in ordinary use
+# (a new device fetching a long history is the most there is)
+[[ratelimits]]
+name = "HISTORY_LIMIT"
+namespace_id = "7421"
+simple = { limit = 600, period = 60 }
 
 # the Worker's own errors (console.error: an error's name, never a request) go to Workers Logs.  The per-request
-# invocation logs are off: the only requests this Worker sees are sign-in calls
+# invocation logs are off: the only requests this Worker sees are sign-in calls and a person's history exchanges
 [observability]
 enabled = true
 

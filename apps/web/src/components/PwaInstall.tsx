@@ -26,8 +26,8 @@ const T = {
   close: { en: 'Close', zh: '关闭' },
   installTitle: { en: 'Install ZiXi', zh: `安装${APP_NAME}` },
   installLead: {
-    en: 'Once it is on your home screen or desktop, ZiXi runs in its own window and starts faster. Charts, profiles and past conversations work offline too, and your data still stays on this device only.',
-    zh: `装到主屏幕 / 桌面后,${APP_NAME}以独立窗口运行,启动更快;排盘、档案与历史对话离线也能用,数据仍只保存在本机。`,
+    en: 'Once it is on your home screen or desktop, ZiXi runs in its own window and starts faster. Charts, profiles and past conversations work offline too. Installing changes nothing about where your data is kept.',
+    zh: `装到主屏幕 / 桌面后,${APP_NAME}以独立窗口运行,启动更快;排盘、档案与历史对话离线也能用。安装不会改变数据的保存位置。`,
   },
   installHere: { en: 'Install on this device', zh: '安装到本设备' },
   linkCopied: { en: 'Link copied. Paste it into your browser to open this page.', zh: '链接已复制,到浏览器里粘贴打开' },

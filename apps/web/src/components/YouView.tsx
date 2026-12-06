@@ -22,7 +22,7 @@ interface Props {
   onPresetChange: (preset: string) => void;
   channel: Channel;
   onChannelChange: (channel: Channel) => void;
-  onDataRestored: () => void;
+  onDataRestored: (fromBackup: boolean) => void;
   onNavigate: (target: { view: View; nourish?: NourishSection }) => void;
 }
 

@@ -1,6 +1,7 @@
 /**
  * 智能体对话存储(本地):多轮对话按命盘归档,支持历史查看、删除与导出。
- * 存储后端可注入(测试 / 非浏览器环境),默认 localStorage;数据不上传。
+ * 存储后端可注入(测试 / 非浏览器环境),默认 localStorage。
+ * 这里只管本机的这一份;登录账户并开启「对话历史保存在账户中」后,由 history-sync.ts 与账户里的那一份互相同步。
  */
 
 import { APP_NAME, APP_PUBLISHER } from './brand.js';
@@ -59,6 +60,33 @@ export interface KeyValueStorage {
 
 const STORAGE_KEY = 'ziwei.chats.v1';
 export const MAX_CONVERSATIONS = 200;
+
+/**
+ * 存储里发生了什么(供同步用):保存了哪一段,或删除了哪些(latest:其中最晚的一次改动时间,毫秒);
+ * cleared 表示整组清空(null = 全部)
+ */
+export type StoreEvent = { saved: string } | { removed: string[]; latest: number; cleared?: string | null };
+
+const latestOf = (list: Conversation[]): number => list.reduce((most, c) => Math.max(most, Date.parse(c.updatedAt) || 0), 0);
+
+/**
+ * The copy of a conversation to build on: the one the page shows, unless the store holds a later one (it came
+ * from the person's account a moment ago and the page has yet to catch up). A turn added to the older copy
+ * would otherwise replace what another device wrote.
+ */
+export function latestCopy(store: Pick<ChatStore, 'get'>, shown: Conversation): Conversation {
+  const stored = store.get(shown.id);
+  return stored && Date.parse(stored.updatedAt) > Date.parse(shown.updatedAt) ? stored : shown;
+}
+
+/**
+ * 一段对话「此刻被改动」的时间:不早于上一次改动之后。设备时钟偏慢、或这段对话刚从别的设备同步来时,
+ * 也保证本机的新改动比原来的那一份新(同步时较新的一份胜出)。
+ */
+export function laterIso(previous: string | undefined, now: number = Date.now()): string {
+  const before = previous ? Date.parse(previous) : NaN;
+  return new Date(Number.isNaN(before) ? now : Math.max(now, before + 1)).toISOString();
+}
 
 export function createMemoryStorage(): KeyValueStorage {
   const map = new Map<string, string>();
@@ -194,10 +222,28 @@ export function conversationToMarkdown(conv: Conversation, lang: 'en' | 'zh' = '
 }
 
 export class ChatStore {
+  private readonly listeners = new Set<(event: StoreEvent) => void>();
+
   constructor(
     private readonly storage: KeyValueStorage = defaultStorage(),
-    private readonly maxConversations = MAX_CONVERSATIONS,
+    readonly maxConversations = MAX_CONVERSATIONS,
   ) {}
+
+  /** 订阅保存与删除(只有显式的保存 / 删除才通知;因容量淘汰的旧对话不算删除) */
+  subscribe(listener: (event: StoreEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  private emit(event: StoreEvent): void {
+    for (const fn of this.listeners) {
+      try {
+        fn(event);
+      } catch {
+        /* 订阅方的错误不影响存储 */
+      }
+    }
+  }
 
   private readAll(): Conversation[] {
     try {
@@ -242,15 +288,58 @@ export class ChatStore {
     rest.push(conv);
     rest.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     this.writeAll(rest.slice(0, this.maxConversations));
+    this.emit({ saved: conv.id });
+  }
+
+  /**
+   * Keep a copy that came from the person's account, without losing anything for it. Where `save` drops the
+   * oldest conversations to stay within the cap or the browser's room, this drops only older ones that `spare`
+   * says are safe elsewhere (the account holds them): never the copy itself, and never a newer conversation for
+   * an older one. False when there was no room: nothing was changed.
+   */
+  put(conv: Conversation, spare: (c: Conversation) => boolean): boolean {
+    const next = this.readAll().filter((c) => c.id !== conv.id);
+    next.push(conv);
+    next.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    /** drops the oldest conversation that may go; false when there is none */
+    const dropOne = (): boolean => {
+      for (let i = next.length - 1; i >= 0; i--) {
+        const c = next[i]!;
+        if (c.id === conv.id) return false; // everything further up is newer than the copy
+        if (spare(c)) {
+          next.splice(i, 1);
+          return true;
+        }
+      }
+      return false;
+    };
+    while (next.length > this.maxConversations) if (!dropOne()) return false;
+    for (;;) {
+      try {
+        this.storage.setItem(STORAGE_KEY, JSON.stringify(next));
+        break;
+      } catch {
+        if (!dropOne()) return false;
+      }
+    }
+    this.emit({ saved: conv.id });
+    return true;
   }
 
   remove(id: string): void {
-    this.writeKept(this.readAll().filter((c) => c.id !== id));
+    const all = this.readAll();
+    this.writeKept(all.filter((c) => c.id !== id));
+    const gone = all.filter((c) => c.id === id);
+    if (gone.length) this.emit({ removed: [id], latest: latestOf(gone) });
   }
 
   /** 清空(可限定某张盘) */
   clear(chartHash?: string): void {
-    this.writeKept(chartHash ? this.readAll().filter((c) => c.chartHash !== chartHash) : []);
+    const all = this.readAll();
+    const kept = chartHash ? all.filter((c) => c.chartHash !== chartHash) : [];
+    this.writeKept(kept);
+    const gone = all.filter((c) => !kept.includes(c));
+    this.emit({ removed: gone.map((c) => c.id), latest: latestOf(gone), cleared: chartHash ?? null });
   }
 
   /** 删除类操作:只会让数据变小,写入失败(存储不可用)时静默忽略 */

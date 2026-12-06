@@ -102,6 +102,27 @@ else
        "Part 2, step 3"
 fi
 
+# ---------------------------------------------------------------- 6. conversation history in a person's account
+if [ "$site" = 1 ]; then
+  # nobody is signed in here, so the site says 401 "sign_in" once it has found its history store and the console
+  code=$(status "$work/history" -H 'X-Zixi-User: usr_00000000000000000000000000' "$SITE_URL/api/me/sync")
+  if [ "$code" = 401 ] && grep -q '"sign_in"' "$work/history"; then
+    ok "6  the site keeps conversation history for signed-in people (and asks for a sign-in, as it should)"
+  elif [ "$code" = 404 ] && grep -q 'history_off' "$work/history"; then
+    todo "6  the site was deployed without the account console, so it keeps no conversation history" \
+         "run the workflow Deploy ZiXi once more; read its log for the line that starts with 'no sign-in'"
+  elif [ "$code" = 404 ]; then
+    todo "6  the site deployed is a version from before conversation history" \
+         "run the workflow Deploy ZiXi"
+  else
+    todo "6  $SITE_URL/api/me/sync answers $code, not 401" \
+         "the table 'When something goes wrong'"
+  fi
+else
+  note "6  conversation history kept in a person's account" \
+       "can be checked only once the site is deployed (step 1)"
+fi
+
 echo
 if [ "$left" = 0 ]; then
   echo "Nothing is left that this script can see. Last: open $SITE_URL, sign in, and ask a question in Chat (Part 3)."

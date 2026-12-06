@@ -16,6 +16,7 @@ import { loadChannel, saveChannel, type Channel } from './lib/ai-channel.js';
 import { ProfilesPanel } from './components/ProfilesPanel.js';
 import { SynastryPanel } from './components/SynastryPanel.js';
 import { UnlockDialog } from './components/UnlockDialog.js';
+import { HistoryChoiceDialog } from './components/HistorySync.js';
 import { Logo } from './components/Logo.js';
 import { Toaster } from './components/Toaster.js';
 import { IconChat, IconDiscover, IconDownload, IconNourish, IconOffline, IconRetry, IconToday, IconYou } from './components/Icons.js';
@@ -24,6 +25,7 @@ import { createKeepAlive } from './lib/keep-alive.js';
 import { loadPreset, savePreset } from './lib/prefs.js';
 import { APP_NAME } from './lib/brand.js';
 import { getLang, setLang, tr, useLang, type Text } from './lib/i18n.js';
+import { historyRestored } from './lib/history-sync-instance.js';
 import { reloadLocalStores } from './lib/local-store.js';
 import type { ChatDomain, DiscoverSection, NourishSection, SectionRequest, View } from './lib/nav.js';
 import { loadProfiles, type Profile } from './lib/profiles.js';
@@ -630,11 +632,13 @@ export function App() {
               setChannel(c);
               saveChannel(c);
             }}
-            onDataRestored={() => {
+            onDataRestored={(fromBackup) => {
               setProfiles(loadProfiles());
               setChannel(loadChannel());
               changePreset(loadPreset());
               reloadLocalStores();
+              // restored conversations are kept: in the account too, when the person keeps their history there
+              if (fromBackup) historyRestored();
             }}
             onNavigate={navigate}
           />
@@ -652,6 +656,7 @@ export function App() {
         {NAV_ITEMS.map((item) => navButton(item, 22))}
       </nav>
 
+      <HistoryChoiceDialog />
       {limitOpen && (
         <UnlockDialog
           onClose={() => setLimitOpen(false)}
