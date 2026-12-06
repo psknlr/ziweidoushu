@@ -55,7 +55,19 @@ jobs:
         run: npm run -w @ziwei/web build
       - name: Capacitor sync
         working-directory: apps/web
-        run: npx cap sync ios
+        env:
+          # capacitor.config.ts 把它写进 WebView 的 User-Agent(ZiXiApp/<版本> ios):在线版据此显示安装包版本
+          VITE_APP_VERSION: ${{ steps.ver.outputs.name }}
+        run: |
+          set -euo pipefail
+          npx cap sync ios
+          # 安装包打开在线版、连不上时改用包内的本机副本:这三处缺一不可(apps/web/src/lib/app-shell.ts)
+          CFG=ios/App/App/capacitor.config.json
+          grep -q '"zixi.impf.ai"' "$CFG"
+          grep -q '"errorPath": "app-offline.html"' "$CFG"
+          grep -q '"appendUserAgent": "ZiXiApp/${{ steps.ver.outputs.name }} ios"' "$CFG"
+          test -f ios/App/App/public/app-offline.html
+          test -f ios/App/App/public/index.html
       - name: Xcode version
         run: xcodebuild -version
       - name: Archive (unsigned)
@@ -190,8 +202,17 @@ jobs:
           tag_name: ipa-latest
           name: 紫析 IPA(IMPF-AI)
           body: |
-            「紫析」(原名「紫微斗数工作台」)· 医哲未来人工智能研究院(IMPF-AI)出品。版本 ${{ steps.ver.outputs.pkg }}(构建 ${{ steps.ver.outputs.build }},「设置 → 关于」显示 v${{ steps.ver.outputs.name }})。
+            「紫析」(原名「紫微斗数工作台」)· 医哲未来人工智能研究院(IMPF-AI)出品。版本 ${{ steps.ver.outputs.pkg }}(构建 ${{ steps.ver.outputs.build }},「我 → 设置 → 这个 App」显示「安装包版本 ${{ steps.ver.outputs.name }}」)。
             与 Android 版同一套界面与功能:紫微盘 · 八字盘 · 星座盘、智能体多轮对话(切换页面后台继续生成)、档案与群盘、数据备份。
+
+            **自 0.8.0 起,App 打开的是紫析在线版(zixi.impf.ai)**:在 App 里即可登录 TaoChronos 账号(密码或邮箱验证码,
+            含真人验证)、使用 Tao-R1 服务,并把对话历史保存在账号里、在各设备间同步(可选择不保存)。
+            旧版存在手机上的档案、对话、营养数据与设置,首次打开时自动带到在线版(旧版里配置的模型 API Key 不带,留在本机副本里)。
+            在线版打不开时,App 自动改用安装包里的本机副本(不登录,内容只在本机);在那里写下的内容,下次连上在线版时带过去(同一项内容在线版里也改过时,保留在线版的那一份)。
+            通行密钥(Passkey)在 App 内不可用;受通行密钥保护的账号请用恢复码登录。
+
+            **塔罗升级**:可以亲手选牌(洗牌后摊开 35 张牌背,为每个位置各选一张;也可以改回快速抽牌),新增关系牌阵与马蹄牌阵,
+            牌阵按摆法画出,78 张牌的牌义可逐张查阅。
 
             **安装方式**(本次构建已签名包:${{ steps.sign.outputs.signed }})
             - `zixi-IMPF-AI-unsigned.ipa`:未签名包。iOS 不能直接安装,需用 Sideloadly / AltStore 等工具以自己的 Apple ID 重签后安装(免费 Apple ID 签名 7 天有效,到期重签即可,数据保留)。

@@ -2,7 +2,8 @@
  * Tarot engine: the deck, the spreads, a seeded draw and plain-text descriptions.
  *
  * Deterministic and self-contained (no dependencies, no DOM, no network). A draw is fully described
- * by its spread id, seed and reversal setting, so a stored draw can always be dealt again.
+ * by its spread id, seed and reversal setting, plus the cards the person picked from the table when
+ * they picked by hand, so a stored draw can always be dealt again.
  */
 import {
   TAROT_DECK,
@@ -18,7 +19,7 @@ export interface TarotPosition {
 }
 
 export interface TarotSpread {
-  id: 'single' | 'three' | 'choice' | 'cross' | 'celtic';
+  id: 'single' | 'three' | 'choice' | 'cross' | 'relationship' | 'horseshoe' | 'celtic';
   name: TarotText;
   about: TarotText;
   positions: readonly TarotPosition[];
@@ -151,6 +152,103 @@ export const TAROT_SPREADS: readonly TarotSpread[] = [
     ],
   },
   {
+    id: 'relationship',
+    name: { en: 'Relationship', zh: '关系牌阵' },
+    about: {
+      en: 'Six cards on a bond between two people: each side, what connects you and what stands between.',
+      zh: '关于两个人之间的六张牌：双方各自的状态，连结你们的，以及横在中间的。',
+    },
+    positions: [
+      {
+        id: 'you',
+        name: { en: 'You', zh: '你' },
+        about: { en: 'What you bring to this relationship right now.', zh: '眼下你带进这段关系里的东西。' },
+      },
+      {
+        id: 'them',
+        name: { en: 'The other person', zh: '对方' },
+        about: {
+          en: 'How the other person appears in it, as seen from your side.',
+          zh: '对方在这段关系里的样子，这是从你这一侧看到的。',
+        },
+      },
+      {
+        id: 'bond',
+        name: { en: 'What connects you', zh: '你们之间的连结' },
+        about: { en: 'What the two of you share or build on.', zh: '你们共同拥有、或赖以维系的东西。' },
+      },
+      {
+        id: 'between',
+        name: { en: 'What stands between', zh: '横在中间的' },
+        about: { en: 'A tension or distance worth naming.', zh: '值得说出口的一处张力或距离。' },
+      },
+      {
+        id: 'helps',
+        name: { en: 'What helps', zh: '助力' },
+        about: { en: 'An attitude or step that could ease things.', zh: '能让事情缓和一些的态度或一步行动。' },
+      },
+      {
+        id: 'heading',
+        name: { en: 'Where this may be heading', zh: '可能的走向' },
+        about: {
+          en: 'The direction the bond is leaning if nothing changes: a tendency, not a verdict.',
+          zh: '如果一切照旧，这段关系倾向的方向：是趋势，不是定论。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'horseshoe',
+    name: { en: 'Horseshoe', zh: '马蹄牌阵' },
+    about: {
+      en: 'Seven cards in an arc, from what lies behind a matter to where it is leaning.',
+      zh: '排成弧形的七张牌，从一件事的来路看到它倾向的去向。',
+    },
+    positions: [
+      {
+        id: 'behind',
+        name: { en: 'What lies behind', zh: '来路' },
+        about: { en: 'Earlier events that shaped the matter.', zh: '塑造了这件事的过往。' },
+      },
+      {
+        id: 'present',
+        name: { en: 'The present', zh: '现状' },
+        about: { en: 'Where things stand now.', zh: '眼下的状况。' },
+      },
+      {
+        id: 'unseen',
+        name: { en: 'What is not yet seen', zh: '尚未看见的' },
+        about: { en: 'An influence at work beneath the surface.', zh: '在表面之下起作用的一股影响。' },
+      },
+      {
+        id: 'obstacle',
+        name: { en: 'The obstacle', zh: '阻碍' },
+        about: { en: 'What stands in the way or needs care.', zh: '挡在路上、或需要小心对待的东西。' },
+      },
+      {
+        id: 'surroundings',
+        name: { en: 'Those around you', zh: '周围的人' },
+        about: {
+          en: 'How the people and the setting around you bear on the matter.',
+          zh: '身边的人与环境对这件事的影响。',
+        },
+      },
+      {
+        id: 'approach',
+        name: { en: 'An approach to consider', zh: '可以考虑的做法' },
+        about: { en: 'A way of meeting the matter that may be worth trying.', zh: '面对这件事时，值得一试的一种方式。' },
+      },
+      {
+        id: 'heading',
+        name: { en: 'Where this may be heading', zh: '可能的走向' },
+        about: {
+          en: 'The direction things are leaning if nothing changes: a tendency, not a verdict.',
+          zh: '如果一切照旧，事情倾向的方向：是趋势，不是定论。',
+        },
+      },
+    ],
+  },
+  {
     id: 'celtic',
     name: { en: 'Celtic Cross', zh: '凯尔特十字' },
     about: {
@@ -252,6 +350,8 @@ export interface TarotDraw {
   /** the seed as the generator uses it: an unsigned 32-bit integer */
   seed: number;
   reversals: boolean;
+  /** when the cards were picked by hand: for each position, the place on the table of the card taken */
+  picks?: number[];
   cards: DrawnCard[];
 }
 
@@ -266,18 +366,21 @@ export function tarotRng(seed: number): () => number {
   };
 }
 
+/** How many cards lie face down on the table when the person picks by hand. */
+export const TAROT_TABLE = 35;
+
+export interface TableCard {
+  card: TarotCard;
+  reversed: boolean;
+}
+
 /**
- * Fisher–Yates shuffle of the whole deck with the seeded generator, then the first N cards fill the
- * positions in order; with `reversals` each card is reversed with probability 1/2 from the same
- * generator. No card appears twice. The cards do not depend on `reversals`, only their orientation does.
+ * The table for a seed: the whole deck shuffled (Fisher–Yates with the seeded generator), its first
+ * 35 cards laid out in that order, each with the way it lies; with `reversals` a card is reversed with
+ * probability 1/2 from the same generator. No card appears twice. The cards do not depend on
+ * `reversals`, only their orientation does.
  */
-export function drawSpread(
-  spreadId: TarotSpread['id'],
-  seed: number,
-  options: { reversals?: boolean } = {},
-): TarotDraw {
-  const spread = getSpread(spreadId);
-  if (!spread) throw new RangeError(`Unknown tarot spread: ${String(spreadId)}`);
+export function tarotTable(seed: number, options: { reversals?: boolean } = {}): TableCard[] {
   const reversals = options.reversals ?? true;
   const rng = tarotRng(seed);
 
@@ -288,13 +391,43 @@ export function drawSpread(
     deck[i] = deck[j]!;
     deck[j] = held;
   }
+  return deck.slice(0, TAROT_TABLE).map((card) => ({ card, reversed: reversals ? rng() < 0.5 : false }));
+}
 
-  const cards = spread.positions.map((position, index): DrawnCard => ({
-    position,
-    card: deck[index]!,
-    reversed: reversals ? rng() < 0.5 : false,
-  }));
-  return { spread: spread.id, seed: seed >>> 0, reversals, cards };
+/** Picks that fit a spread of `count` positions: that many different places on the table (0 to 34). */
+export function isTarotPicks(value: unknown, count: number): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length === count &&
+    value.every((place) => Number.isInteger(place) && place >= 0 && place < TAROT_TABLE) &&
+    new Set(value).size === count
+  );
+}
+
+/**
+ * Deal a spread from the table of a seed. Without `picks` the first N cards of the table fill the
+ * positions in order (a quick draw). With `picks` (one place on the table per position, no place
+ * twice) each position gets the card the person took from that place, lying the way it lay there.
+ */
+export function drawSpread(
+  spreadId: TarotSpread['id'],
+  seed: number,
+  options: { reversals?: boolean; picks?: readonly number[] } = {},
+): TarotDraw {
+  const spread = getSpread(spreadId);
+  if (!spread) throw new RangeError(`Unknown tarot spread: ${String(spreadId)}`);
+  const { picks } = options;
+  if (picks !== undefined && !isTarotPicks(picks, spread.positions.length)) {
+    throw new RangeError(`Tarot picks do not fit the spread: ${String(spreadId)}`);
+  }
+  const reversals = options.reversals ?? true;
+  const table = tarotTable(seed, { reversals });
+
+  const cards = spread.positions.map((position, index): DrawnCard => {
+    const { card, reversed } = table[picks ? picks[index]! : index]!;
+    return { position, card, reversed };
+  });
+  return { spread: spread.id, seed: seed >>> 0, reversals, ...(picks ? { picks: [...picks] } : {}), cards };
 }
 
 /**
@@ -311,9 +444,20 @@ export function dailySeed(date: string, salt = ''): number {
   return hash >>> 0;
 }
 
-/** The 'single' spread drawn with `dailySeed(date, salt)`. */
-export function cardOfTheDay(date: string, salt?: string, options?: { reversals?: boolean }): DrawnCard {
-  return drawSpread('single', dailySeed(date, salt), options).cards[0]!;
+/**
+ * The 'single' spread drawn with `dailySeed(date, salt)`. With `pick`, the card the person took from
+ * that place on the day's table; without it, the first card of the table.
+ */
+export function cardOfTheDay(
+  date: string,
+  salt?: string,
+  options: { reversals?: boolean; pick?: number } = {},
+): DrawnCard {
+  const { pick, reversals } = options;
+  return drawSpread('single', dailySeed(date, salt), {
+    ...(reversals === undefined ? {} : { reversals }),
+    ...(pick === undefined ? {} : { picks: [pick] }),
+  }).cards[0]!;
 }
 
 /** What a stored draw holds, small enough for localStorage, and how to get the cards back. */
@@ -321,13 +465,18 @@ export interface StoredDraw {
   spread: TarotSpread['id'];
   seed: number;
   reversals: boolean;
+  /** present when the cards were picked by hand: the place on the table taken for each position */
+  picks?: number[];
   /** when the draw was made, as the caller recorded it (an ISO timestamp is expected) */
   at: string;
   question: string;
 }
 
-export function restoreDraw(stored: Pick<StoredDraw, 'spread' | 'seed' | 'reversals'>): TarotDraw {
-  return drawSpread(stored.spread, stored.seed, { reversals: stored.reversals });
+export function restoreDraw(stored: Pick<StoredDraw, 'spread' | 'seed' | 'reversals' | 'picks'>): TarotDraw {
+  return drawSpread(stored.spread, stored.seed, {
+    reversals: stored.reversals,
+    ...(stored.picks ? { picks: stored.picks } : {}),
+  });
 }
 
 /**

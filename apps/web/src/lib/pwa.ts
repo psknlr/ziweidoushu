@@ -1,5 +1,5 @@
 /**
- * PWA 运行时(仅网页;原生 App 里只做一件事:注销 Service Worker)。
+ * PWA 运行时(仅网页;安装包里的本机副本只做一件事:注销 Service Worker。安装包里打开的在线版照常注册 SW,但没有安装入口)。
  *
  * - 安装:接住浏览器的 beforeinstallprompt,由界面上的按钮触发;iOS 没有这个事件,给出「添加到主屏幕」的步骤。
  * - 离线:注册 sw.js;SW 激活即代表整套应用外壳已缓存,可离线打开。
@@ -13,6 +13,7 @@
 import { useSyncExternalStore } from 'react';
 import { BUILD_ID } from './build-info.js';
 import { installIosStartupImage } from './pwa-splash.js';
+import { appKind } from './app-enter.js';
 import { isNativeApp, purgeServiceWorkers } from './sw-lifecycle.js';
 
 export type InstallPlatform = 'ios-safari' | 'ios-browser' | 'android' | 'desktop' | 'in-app';
@@ -304,8 +305,22 @@ export function initPwa({ serviceWorker }: { serviceWorker: boolean }): void {
   window.addEventListener('online', () => set({ online: true }));
   window.addEventListener('offline', () => set({ online: false }));
 
+  const register = () => {
+    if (!serviceWorker) return;
+    if (document.readyState === 'complete') void registerServiceWorker();
+    else window.addEventListener('load', () => void registerServiceWorker(), { once: true });
+  };
+
+  if (appKind() === 'hosted') {
+    // 安装包里打开的在线版:没有「安装」这回事,但照常注册 SW——Android 的 WebView 支持它,离线时还能打开上次的界面;
+    // iOS 的 WebView 没有 SW(registerServiceWorker 自己会跳过),离线时由安装包里的本机副本顶上
+    set({ web: false });
+    register();
+    return;
+  }
+
   if (isNativeApp()) {
-    // 原生 App:资源在安装包里,不需要 SW;顺手清掉旧版本遗留的 SW 与缓存
+    // 安装包里的本机副本:资源在安装包里,不需要 SW;顺手清掉旧版本遗留的 SW 与缓存
     set({ web: false });
     if (serviceWorker) void purgeServiceWorkers().catch(() => false);
     return;
@@ -341,8 +356,5 @@ export function initPwa({ serviceWorker }: { serviceWorker: boolean }): void {
     })
     .catch(() => undefined);
 
-  if (serviceWorker) {
-    if (document.readyState === 'complete') void registerServiceWorker();
-    else window.addEventListener('load', () => void registerServiceWorker(), { once: true });
-  }
+  register();
 }

@@ -405,6 +405,8 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     }
     // a handed-over question starts its own conversation
     setConv(null);
+    // nobody can answer yet (not signed in, or the service is still being asked): it waits in the box instead of being lost
+    if (!('ok' in answerers())) setQuestion(ask.text);
     queueMicrotask(() => sendRef.current(ask.text));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask, active]);

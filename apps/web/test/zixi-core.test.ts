@@ -3,7 +3,7 @@
  * which model channel is used.
  */
 import { describe, expect, test } from 'vitest';
-import { tarotRules } from '@ziwei/core';
+import { TAROT_SPREADS, describeDraw, drawSpread, tarotRules } from '@ziwei/core';
 import { AGENTS, CRISIS_LINES, ZIXI_CONSTITUTION, buildCorePrompt, route } from '../src/lib/agents.js';
 import { effectiveChannel, forgetDirectProviders, loadChannel, loadDirectProviders, providerReady, saveChannel, saveDirectProviders } from '../src/lib/ai-channel.js';
 import { detectLang, tr } from '../src/lib/i18n.js';
@@ -259,6 +259,21 @@ describe('routing a question', () => {
     }
     expect(route('What does the Tower mean in tarot?')).toMatchObject({ domain: 'tarot', spread: false });
     expect(route('塔罗牌里的逆位是什么意思').domain).toBe('tarot');
+  });
+
+  test('every spread the engine can deal, quick or picked by hand, is routed as a Tarot reading in both languages', () => {
+    for (const spread of TAROT_SPREADS) {
+      const picks = spread.positions.map((_, i) => 34 - i * 3);
+      for (let seed = 0; seed < 40; seed++) {
+        for (const draw of [drawSpread(spread.id, seed), drawSpread(spread.id, seed, { picks })]) {
+          const en = `Please read this tarot spread for me (${spread.name.en}).\n\n${describeDraw(draw, 'en')}`;
+          const zh = `请为我解读这组塔罗牌（${spread.name.zh}）。\n\n${describeDraw(draw, 'zh')}`;
+          for (const q of [en, zh]) {
+            expect(route(q), `${spread.id}/${seed}`).toMatchObject({ domain: 'tarot', spread: true, medical: false, mixesChartAndHealth: false, crisis: false, movement: false });
+          }
+        }
+      }
+    }
   });
 
   test('a health question is never answered from a card: without a spread nutrition answers, with one the reading is told to decline', () => {

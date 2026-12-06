@@ -37,10 +37,42 @@ function swAssets(): Plugin {
   };
 }
 
+/**
+ * main.tsx 先判断这一页该不该显示应用(安装包里可能要先转去在线版,见 src/lib/app-enter.ts),再用 import() 载入应用本体。
+ * 这样构建出的 index.html 就不再点名应用的脚本与样式,浏览器要等 main 跑完才去取。这里把它们作为预加载写回页面:
+ * 与 main 同时取回,首屏不多等一个来回。
+ */
+function preloadApp(): Plugin {
+  let base = '/';
+  return {
+    name: 'preload-app',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base;
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const boot = Object.values(ctx.bundle ?? {}).find((c) => c.type === 'chunk' && c.isDynamicEntry && /\/src\/boot\.tsx$/.test(c.facadeModuleId ?? ''));
+        if (!boot || boot.type !== 'chunk') return html;
+        const scripts = [boot.fileName, ...boot.imports].filter((file) => !html.includes(file));
+        const styles = [...((boot as { viteMetadata?: { importedCss?: Set<string> } }).viteMetadata?.importedCss ?? [])].filter((file) => !html.includes(file));
+        return {
+          html,
+          tags: [
+            ...scripts.map((file) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: base + file }, injectTo: 'head' as const })),
+            ...styles.map((file) => ({ tag: 'link', attrs: { rel: 'stylesheet', crossorigin: true, href: base + file }, injectTo: 'head' as const })),
+          ],
+        };
+      },
+    },
+  };
+}
+
 export default defineConfig({
   // GitHub Pages 等子路径部署时由 CI 注入 VITE_BASE(如 /ziweidoushu/)
   base: process.env.VITE_BASE ?? '/',
-  plugins: [react(), swAssets()],
+  plugins: [react(), preloadApp(), swAssets()],
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __BUILD_ID__: JSON.stringify(BUILD_ID),

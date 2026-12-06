@@ -159,6 +159,22 @@ details.z-more[open] > summary::before { content: '▾ '; }
 /* the chat tab: a slim switch row above, then whichever conversation is open */
 .app.chat-mode .view-keep { flex-direction: column; }
 .chat-pane { flex: 1; min-height: 0; min-width: 0; display: flex; }
+/* Chart reading before any chart is open: the pane says what to do first */
+.chat-pane > .empty-state { flex: 1; min-height: 0; }
+@media (max-width: 920px) {
+  .chat-domain { padding: 8px max(12px, var(--safe-right)) 0 max(12px, var(--safe-left)); margin-bottom: 8px; }
+  .chat-pane > .empty-state { margin: 0 12px 12px; }
+}
+
+/* the installed app, showing the copy inside the package: a line under the header, and the way back online */
+.app-copy {
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
+  padding: 8px max(16px, var(--safe-right)) 8px max(16px, var(--safe-left));
+  font-size: 12.5px; line-height: 1.55; color: var(--text-dim);
+  background: rgba(91, 94, 224, 0.12); border-bottom: 1px solid rgba(142, 145, 245, 0.28);
+}
+.app-copy span { flex: 1 1 220px; min-width: 0; }
+.app-copy .btn { min-height: 34px; padding: 4px 14px; font-size: 12.5px; }
 
 /* phones: the six starting points fit above the composer without scrolling */
 @media (max-width: 720px) {

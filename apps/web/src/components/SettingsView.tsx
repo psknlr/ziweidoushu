@@ -23,6 +23,7 @@ import { getLang, tr, useLang, type Lang, type Text } from '../lib/i18n.js';
 import { useHistorySync } from '../lib/history-sync-instance.js';
 import { HistoryPanel } from './HistorySync.js';
 import { DAILY_LIMIT, isUnlocked, localDateKey, remainingToday, revokeUnlock, tryUnlock } from '../lib/usage-limit.js';
+import { appKind, appShell, goOnline, openLocalCopy } from '../lib/app-enter.js';
 import { hardReload, nativePlatform } from '../lib/sw-lifecycle.js';
 import { taoIsService, useTaoAccount } from '../lib/taochronos.js';
 import { PwaPanel } from './PwaInstall.js';
@@ -113,7 +114,29 @@ const T = {
     zh: '本设备还留有自带模型的配置(含 API Key),来自旧版本或导入的备份。本站不使用它们,只用 TaoChronos 的默认服务作答。在你删除之前,它们仍会包含在备份里。',
   },
   forget: { en: 'Remove them from this device', zh: '从本设备删除' },
+  forgetApp: {
+    en: 'Inside the app this removes them from ZiXi online only. A model key set up in the on-device copy stays in that copy until it is removed there.',
+    zh: '在 App 里,这里删除的只是在线版中的这一份;本机副本里配置的模型 Key 仍留在本机副本里,要到那里删除',
+  },
   forgotten: { en: 'Removed.', zh: '已删除。' },
+  // the installed app (lib/app-enter.ts)
+  appTitle: { en: 'This app', zh: '这个 App' },
+  appHosted: {
+    en: 'The app opens ZiXi online (zixi.impf.ai), so your account, the Tao-R1 service and the conversation history kept in your account work here as they do in a browser.',
+    zh: 'App 打开的是紫析在线版(zixi.impf.ai),账号、Tao-R1 服务与账号里的对话历史在这里和浏览器里一样可用',
+  },
+  appCopy: {
+    en: 'The package also carries a copy that needs no connection and no account. It opens by itself when ZiXi online cannot be opened. What you write there is brought over the next time ZiXi online opens, with two exceptions: an item changed on both sides keeps its online version here, and what you deleted online is not brought back. Model keys set up in earlier versions of the app stay in that copy.',
+    zh: '安装包里另带一份不用联网、不用登录的本机副本,在线版打不开时会自动打开。在那里写下的内容,下次连上在线版时会带过来,两种情况除外:同一项内容两边都改过时,这里保留在线版的那一份;在线版里删掉的内容不会被带回来。旧版 App 里配置的模型 Key 留在本机副本里',
+  },
+  appLocal: {
+    en: 'You are using the copy inside the app package: it needs no connection and no account, and keeps everything on this device. Account sign-in, the Tao-R1 service and the conversation history in your account are in ZiXi online. What is here is brought over when it opens, with two exceptions: an item also changed online keeps its online version there, and what was deleted online is not brought back. Nothing here is removed or changed by that.',
+    zh: '现在用的是安装包里的本机副本:不用联网、不用登录,内容只存在这台设备上。账号登录、Tao-R1 服务与账号里的对话历史在紫析在线版里。连上在线版时,这里的内容会带过去,两种情况除外:同一项内容在线版里也改过时,在线版保留自己的那一份;在线版里删掉的内容不会被带回去。这里的内容不会因此被删除或改动',
+  },
+  appVersion: { en: 'Package version', zh: '安装包版本' },
+  openCopy: { en: 'Open the on-device copy', zh: '打开本机副本' },
+  goOnline: { en: 'Go online', zh: '连接在线版' },
+  busyLeave: { en: 'An answer is being written: switch once it finishes.', zh: '解读正在生成,完成后再切换' },
   aboutTitle: { en: 'About', zh: '关于' },
   checkUpdates: { en: 'Check for updates: ', zh: '检查更新:' },
   apk: { en: 'Android package (APK)', zh: 'Android 安装包(APK)' },
@@ -148,7 +171,10 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
   const t = (text: Text) => tr(lang, text);
   const history = useHistorySync();
   const historyOn = history.available && history.choice === 'on' && !history.otherAccount;
-  const platform = nativePlatform();
+  // inside the installed app the platform is the package's, whether the page is the site's or the package's own
+  const kind = appKind();
+  const shell = appShell();
+  const platform = shell?.platform ?? nativePlatform();
   const tao = useTaoAccount();
   // a copy served with TaoChronos's account service answers with its default service: no models to set up here
   const taoService = taoIsService(tao.state);
@@ -424,6 +450,7 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
         {taoService && currentSummary.providersConfigured && (
           <>
             <p className="hint">{t(T.leftover)}</p>
+            {kind === 'hosted' && <p className="hint">{t(T.forgetApp)}</p>}
             <div className="btn-row">
               <button
                 type="button"
@@ -443,6 +470,23 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
       </div>
 
       <PwaPanel busy={busy} />
+
+      {kind !== 'web' && (
+        <div className="panel">
+          <h2>{t(T.appTitle)}</h2>
+          <p className="settings-text">{t(kind === 'hosted' ? T.appHosted : T.appLocal)}</p>
+          {kind === 'hosted' && <p className="settings-text">{t(T.appCopy)}</p>}
+          <div className="btn-row">
+            <button type="button" className="btn ghost" disabled={busy} title={busy ? t(T.busyLeave) : undefined} onClick={kind === 'hosted' ? openLocalCopy : goOnline}>
+              {t(kind === 'hosted' ? T.openCopy : T.goOnline)}
+            </button>
+          </div>
+          <p className="hint">
+            {t(T.appVersion)} {shell?.version ?? APP_VERSION}
+            {shell ? ` · ${shell.platform === 'ios' ? 'iOS' : 'Android'}` : ''}
+          </p>
+        </div>
+      )}
 
       <div className="panel">
         <h2>{t(T.aboutTitle)}</h2>

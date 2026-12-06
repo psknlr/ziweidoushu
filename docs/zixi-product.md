@@ -87,9 +87,13 @@ the rain does not get in the way").
   breastfeeding, for conditions that need a care team, for high blood pressure and for anyone on a diabetes
   medicine, and it shows no calorie figures where the engine withholds them. Under 18 there is no outline. It
   is not a training programme.
-- **Tarot.** A 78-card deck with original bilingual texts, five spreads, and seeded draws made on the device, so a
-  saved spread comes back exactly. Card faces are drawn from number and suit; no deck artwork is used. A reading
-  by ZiXi follows fixed rules: reflection, not prediction, and no health, legal or financial claims.
+- **Tarot.** A 78-card deck with original bilingual texts, seven spreads, and draws made on the device. Since 0.8
+  the cards can be picked by hand: after the shuffle 35 cards are laid face down and the person takes one for
+  each position (a quick draw, which deals the top cards at once, remains a choice). A draw is stored as its seed
+  and the places picked, so a saved spread comes back exactly. A spread is shown as it lies on the table, and the
+  whole deck can be looked through card by card. Card faces are drawn from number and suit; no deck artwork is
+  used. A reading by ZiXi follows fixed rules: reflection, not prediction, and no health, legal or financial
+  claims.
 
 **Live weather and the outside world.** Live weather uses Open-Meteo. It is off until the person switches it
 on; then the place name they typed and that place's coordinates, rounded to two decimals, are sent, with no
@@ -103,7 +107,7 @@ Five tabs, conversation first:
 
 | Tab | Contents |
 |---|---|
-| **Chat** | "How can I help you today?" with six starting points. A general ZiXi conversation, and (once a chart is cast) chart reading |
+| **Chat** | "How can I help you today?" with six starting points. Two workspaces, always shown side by side as **ZiXi \| Chart reading**: the general ZiXi conversation, and chart reading (before a chart is cast, that side says one is needed and leads to the birth details) |
 | **Today** | The daily briefing: today's meals, one thing from yesterday's own log or a cited guideline message, the cultural calendar (if switched on), a reflection prompt, due reminders |
 | **Nourish** | Plan, Personal (0.6), Log, Hawker (Singapore), Food wellness, Profile |
 | **Discover** | Birth details and saved profiles; the chart boards; Tarot (0.6) |
@@ -197,10 +201,33 @@ sign-in when a question needs the model. ZiXi uses TaoChronos as a sign-in and m
   having, and are not written to any TaoChronos research database by ZiXi. (What the relay itself retains about a call is TaoChronos's policy; at the time of writing it keeps usage
   counts and a short digest of the start of the system prompt, which for ZiXi is the constant constitution text.)
 
-Elsewhere (GitHub Pages, the Android and iOS apps, a self-hosted copy) there is no account service and nobody
-can sign in, so those copies keep the "AI channel" section under You → Settings, where the person configures
-their own model endpoint. The site's Content-Security-Policy lets its pages connect to the site itself and to
-the relay only.
+**The Android and iOS apps (from 0.8.0).** The session is a cookie of zixi.impf.ai, and the account service, the
+relay and the edge rules answer only pages of that address, so the copy of the app inside a package (served at the
+web view's own address) could never sign anyone in. The apps therefore open the site itself, inside their web
+view: sign-in with the human check, Tao-R1 and the conversation history in the account work there exactly as in a
+browser, and nothing on the server side changed for it. What an earlier version of the app kept on the device
+(profiles, conversations, nutrition data, settings) is handed to the site when it is opened, in the part of the
+address after the `#`, which is never sent to a server; the site takes it only inside the app (the web view names
+itself in its User-Agent), only from the first page of a session or with the key the package showed on such a
+page. Nothing on the site is removed by it. An entry there is replaced only while it still stands exactly as it
+was brought over and the package's copy has changed since, so what is written in the package's copy arrives and
+what was changed on the site is never overwritten (changed on both sides, the site keeps its own and the package
+keeps its own; they are not merged). What was deleted on the site does not come back. Model API keys are not
+handed over. When the site cannot be opened, the app shows the copy inside the package (as the app was: this device only, no
+account, the person's own model endpoint), says so under the header, and offers the way back online; what is
+written there goes to the site the next time it opens. Known limits: passkeys cannot be used inside the apps
+(password or email code; an account protected by a passkey needs a recovery code there); on iOS the web view has
+no service worker, so offline a person sees the package's copy, not the site's data; on Android a page answered
+with an error status (an outage, or Cloudflare blocking or challenging the page itself) also shows the package's
+copy, and on iOS, where such a page would simply be shown, the app first asks whether the site answers; one entry
+larger than about 1.3 MB stays in the package's copy; and the native shells' part of this (the error page, the navigation rule, the
+User-Agent) was checked against Capacitor's source and exercised in Chromium with two addresses, not on a device.
+The rules are in `apps/web/src/lib/app-shell.ts`, the steps in `docs/android.md`.
+
+Elsewhere (GitHub Pages, the copy inside an app's package, a self-hosted copy) there is no account service and
+nobody can sign in, so those copies keep the "AI channel" section under You → Settings, where the person
+configures their own model endpoint. The site's Content-Security-Policy lets its pages connect to the site itself
+and to the relay only.
 
 ## Subscription tiers: documented, not built
 

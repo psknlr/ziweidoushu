@@ -5,6 +5,7 @@
  * service. Where there is no account service (GitHub Pages, the installed apps) the card says so and steps aside.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { appKind, goOnline } from '../lib/app-enter.js';
 import { tr, useLang, type Text } from '../lib/i18n.js';
 import {
   TAO_LABEL,
@@ -38,6 +39,7 @@ const T = {
     zh: 'TaoChronos 账户及其模型在 zixi.impf.ai 可用。在这里,紫析使用你自己配置的模型(见下方「设置」)。无论哪种方式,数据都只保存在本设备。',
   },
   openSite: { en: 'Open zixi.impf.ai', zh: '打开 zixi.impf.ai' },
+  goOnline: { en: 'Go online', zh: '连接在线版' },
   downTitle: { en: 'The account service is not connected to this site yet', zh: '账户服务还没有接到本站' },
   downBody: {
     en: `ZiXi answers with ${TAO_LABEL} here, and that needs a TaoChronos account. Until the site's owner connects the account service, nobody can sign in, and chat and chart readings cannot answer. Everything else works, and your data stays on this device.`,
@@ -66,6 +68,7 @@ const T = {
   resent: { en: 'Sent again: use the newest email.', zh: '已重新发送,请使用最新的一封。' },
   back: { en: 'Back', zh: '返回' },
   recoveryLead: { en: 'This account is protected by a passkey. Sign in with the passkey, or enter one of your recovery codes.', zh: '这个账户由通行密钥保护。请用通行密钥登录,或输入一个恢复码。' },
+  recoveryLeadApp: { en: 'This account is protected by a passkey, and passkeys cannot be used inside the app. Enter one of your recovery codes to sign in here.', zh: '这个账户由通行密钥保护,而 App 内无法使用通行密钥。请输入一个恢复码在这里登录。' },
   recovery: { en: 'Recovery code', zh: '恢复码' },
   enroll: {
     en: 'This account still needs a password or passkey. Finish setting it up at chat.impf.ai, then sign in here.',
@@ -290,9 +293,16 @@ export function TaoAccountPanel() {
           <b>{t(T.noneTitle)}.</b> {t(T.noneBody)}
         </p>
         <div className="z-row">
-          <a className="btn ghost" href="https://zixi.impf.ai/" target="_blank" rel="noreferrer noopener">
-            {t(T.openSite)}
-          </a>
+          {appKind() === 'local' ? (
+            // the copy inside the installed app: the site opens in the app, and what was written here goes with it
+            <button type="button" className="btn ghost" onClick={goOnline}>
+              {t(T.goOnline)}
+            </button>
+          ) : (
+            <a className="btn ghost" href="https://zixi.impf.ai/" target="_blank" rel="noreferrer noopener">
+              {t(T.openSite)}
+            </a>
+          )}
         </div>
       </>
     );
@@ -354,7 +364,7 @@ export function TaoAccountPanel() {
   } else if (step === 'second') {
     body = (
       <form className="signin-form" onSubmit={submitRecovery}>
-        <p className="z-sub">{t(T.recoveryLead)}</p>
+        <p className="z-sub">{t(appKind() === 'web' ? T.recoveryLead : T.recoveryLeadApp)}</p>
         {passkeysWork() && (
           <div className="z-row">
             <button type="button" className="btn ghost" disabled={busy} onClick={passkey}>

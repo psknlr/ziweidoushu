@@ -1,18 +1,13 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { App } from './App.js';
-import { ErrorBoundary } from './components/ErrorBoundary.js';
-import { initPwa } from './lib/pwa.js';
-import './styles.css';
-import './zixi.css';
+/**
+ * The page's first lines. Nothing of the app is loaded before `enter` has answered: inside the installed app it
+ * may first take what the package hands over, or send the page on to the site (lib/app-enter.ts), and the app's
+ * own modules read the device's storage as soon as they are loaded.
+ */
+import { bootFailed, enter } from './lib/app-enter.js';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);
-
-// 网页 / PWA:安装入口、离线缓存与更新(Service Worker 只在生产构建里注册);原生 App 内注销 SW 并清除旧缓存
-initPwa({ serviceWorker: import.meta.env.PROD });
+void enter()
+  .catch(() => true)
+  .then((show) => {
+    // the app is a file of its own: when it does not arrive, the page says so instead of staying empty
+    if (show) import('./boot.js').catch(bootFailed);
+  });
