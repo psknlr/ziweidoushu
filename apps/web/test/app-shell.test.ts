@@ -4,6 +4,7 @@ import {
   HANDOFF_STATE,
   IMPORTED,
   MOST_BYTES,
+  RETRY_MS,
   SESSION,
   TRIES,
   appHome,
@@ -292,22 +293,37 @@ describe('the package opens the site', () => {
     expect(done.pieces).toBe(0);
     expect(done.state).toEqual({ key: KEY_A, done: digest });
   });
-  it('after no answer at all it stops sending the same data, and a failed try does not count', async () => {
+  it('without any answer it offers the same data start after start, then once a day, and never counts it as taken', async () => {
     const local = new Store({ 'ziwei.lang.v1': 'zh' });
+    let now = Date.UTC(2026, 11, 6);
     const go = async () => {
-      const going = await depart(local, {}, { remote: SITE, random: () => KEY_A });
+      const going = await depart(local, {}, { remote: SITE, random: () => KEY_A, now });
       writeState(local, going.state);
       return going;
     };
     for (let i = 0; i < TRIES; i++) expect((await go()).pieces).toBe(1);
+    // a start later the same day carries nothing, and nothing is counted as taken
+    now += 60_000;
+    const quiet = await go();
+    expect(quiet.pieces).toBe(0);
+    expect(quiet.state.done).toBeUndefined();
+    expect(readState(local).sent).toEqual({ d: collect(local).digest, tries: TRIES, at: now - 60_000 });
+    // the next day it is offered again, once
+    now += RETRY_MS;
+    expect((await go()).pieces).toBe(1);
+    expect((await go()).pieces).toBe(0);
+    // a try that did not reach the site does not count: the next start offers it again
     notSent(local);
     expect((await go()).pieces).toBe(1);
-    const last = await go();
-    expect(last.pieces).toBe(0);
-    expect(last.state.done).toBe(collect(local).digest);
-    // and new data is sent again
+    // a clock set back does not silence it for longer than a day
+    now -= 10 * RETRY_MS;
+    expect((await go()).pieces).toBe(1);
+    // new data is offered at once
     local.setItem('ziwei.preset.v1', '"x"');
     expect((await go()).pieces).toBe(1);
+    // and the site's word ends it
+    const done = await depart(local, { ack: collect(local).digest }, { remote: SITE, now });
+    expect(done.state).toEqual({ key: KEY_A, done: collect(local).digest });
   });
   it('reads what the site asked for', () => {
     expect(askedOf('?ack=0123456789abcdef')).toEqual({ ack: '0123456789abcdef' });
@@ -426,17 +442,40 @@ describe('from the package to the site and back', () => {
       search = `?next=${hop + 1}&digest=${collect(local).digest}`;
     }
   });
-  it('a web view that cannot be sent back still gets its first piece, and the package stops asking', async () => {
+  it('a web view that cannot be sent back still gets its first piece, and the package does not ask at every start', async () => {
     const local = new Store({ 'ziwei.lang.v1': 'zh' });
     const storage = new Store();
-    for (let start = 0; start < TRIES + 1; start++) {
+    const carried: number[] = [];
+    for (let start = 0; start < TRIES + 2; start++) {
       // each app start is a new session; the site's answer never reaches the package
-      const going = await depart(local, {}, { remote: SITE, random: () => KEY_A });
+      const going = await depart(local, {}, { remote: SITE, random: () => KEY_A, now: 1_000_000 + start });
       writeState(local, going.state);
+      carried.push(going.pieces);
       await site(storage).load(going.url);
     }
+    expect(carried).toEqual([1, 1, 0, 0]);
     expect(storage.getItem('ziwei.lang.v1')).toBe('zh');
-    expect(readState(local).done).toBe(collect(local).digest);
+    expect(readState(local).done).toBeUndefined();
     expect(storage.getItem(IMPORTED)).toContain(KEY_A);
+  });
+  it('a site from before this exchange answers nothing; once it is updated the data arrives', async () => {
+    const local = new Store({ 'ziwei.chats.v1': list({ id: 'c1' }) });
+    let now = Date.UTC(2026, 11, 6);
+    // the old site ignores what the address carries
+    for (let start = 0; start < 3; start++) writeState(local, (await depart(local, {}, { remote: SITE, random: () => KEY_A, now: now + start })).state);
+    expect(readState(local).done).toBeUndefined();
+    // a day later the site is the new one
+    now += RETRY_MS + 5;
+    const there = site(new Store());
+    let search = '';
+    for (let hop = 0; hop < 5; hop++) {
+      const going = await depart(local, askedOf(search), { remote: SITE, now });
+      writeState(local, going.state);
+      const arrival = await there.load(going.url);
+      if (!arrival.go) break;
+      search = new URL(arrival.go).search;
+    }
+    expect(JSON.parse(there.storage.getItem('ziwei.chats.v1')!)).toEqual([{ id: 'c1' }]);
+    expect(readState(local).done).toBe(collect(local).digest);
   });
 });

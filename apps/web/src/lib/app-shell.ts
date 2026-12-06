@@ -51,8 +51,9 @@ export const PIECE_BYTES = 400_000;
 /** one entry larger than a piece travels alone, up to this (an address may be about two million characters); a
  *  larger one stays with the copy inside the package */
 export const MOST_BYTES = 1_300_000;
-/** how often the same data is sent without any answer before it counts as taken */
+/** how often the same data is sent start after start without any answer; after that, once in this long */
 export const TRIES = 2;
+export const RETRY_MS = 24 * 60 * 60 * 1000;
 
 type Env = Record<string, string | undefined> | undefined;
 const env = (): Env => (import.meta as unknown as { env?: Env }).env;
@@ -393,15 +394,18 @@ export interface HandoffState {
   key: string;
   /** the mark of what the site has said it took */
   done?: string;
-  /** what was last sent, and how many times, without hearing back */
-  sent?: { d: string; tries: number };
+  /** what was last sent, how many times without hearing back, and when last */
+  sent?: { d: string; tries: number; at: number };
 }
 
 export function readState(storage: Pick<KeyValueStorage, 'getItem'>): HandoffState {
   try {
     const raw = JSON.parse(storage.getItem(HANDOFF_STATE) ?? '{}') as unknown;
     if (!isObject(raw)) return { key: '' };
-    const sent = isObject(raw.sent) && typeof raw.sent.d === 'string' && typeof raw.sent.tries === 'number' ? { d: raw.sent.d, tries: raw.sent.tries } : undefined;
+    const sent =
+      isObject(raw.sent) && typeof raw.sent.d === 'string' && typeof raw.sent.tries === 'number'
+        ? { d: raw.sent.d, tries: raw.sent.tries, at: typeof raw.sent.at === 'number' ? raw.sent.at : 0 }
+        : undefined;
     return { key: typeof raw.key === 'string' && KEY.test(raw.key) ? raw.key : '', ...(typeof raw.done === 'string' ? { done: raw.done } : {}), ...(sent ? { sent } : {}) };
   } catch {
     return { key: '' };
@@ -456,17 +460,18 @@ export interface Departure {
 export async function depart(
   storage: KeyValueStorage,
   asked: Asked = {},
-  opts: { remote?: string; random?: () => string } = {},
+  opts: { remote?: string; random?: () => string; now?: number } = {},
 ): Promise<Departure> {
   const remote = opts.remote ?? appRemote();
+  const now = opts.now ?? Date.now();
   const read = readState(storage);
   const key = read.key || (opts.random ?? randomKey)();
   const { digest, items } = collect(storage);
   const packed = items.length ? pack(items) : { pieces: [], left: 0 };
   const total = packed.pieces.length;
-  const hello = async (done: string | undefined): Promise<Departure> => ({
+  const hello = async (done: string | undefined, sent?: HandoffState['sent']): Promise<Departure> => ({
     url: `${remote}#${HANDOFF}${await encodePiece({ v: 1, k: key, d: '', i: 0, n: 1, items: [] })}`,
-    state: { key, ...(done ? { done } : {}) },
+    state: { key, ...(done ? { done } : {}), ...(sent ? { sent } : {}) },
     left: packed.left,
     pieces: 0,
   });
@@ -476,11 +481,12 @@ export async function depart(
   // nothing of it can travel: there is nothing to wait for
   if (!total) return hello(digest);
   const continuing = asked.next !== undefined && asked.digest === digest && asked.next > 0 && asked.next < total;
-  // sent before, and no word came back: this web view cannot be sent back to the package. The site was opened
-  // each time, so it has what one address carries
-  if (!continuing && read.sent?.d === digest && read.sent.tries >= TRIES) return hello(digest);
+  // sent before, start after start, and no word came back (a site from before this exchange, or a web view that
+  // cannot be sent back to the package): it is never counted as taken, and is offered again once a day
+  const before = read.sent?.d === digest ? read.sent : undefined;
+  if (!continuing && before && before.tries >= TRIES && now >= before.at && now - before.at < RETRY_MS) return hello(done, before);
   const i = continuing ? asked.next! : 0;
-  const sent = continuing ? (read.sent ?? { d: digest, tries: 1 }) : { d: digest, tries: read.sent?.d === digest ? read.sent.tries + 1 : 1 };
+  const sent = continuing ? (before ?? { d: digest, tries: 1, at: now }) : { d: digest, tries: (before?.tries ?? 0) + 1, at: now };
   return {
     url: `${remote}#${HANDOFF}${await encodePiece({ v: 1, k: key, d: digest, i, n: total, items: packed.pieces[i]! })}`,
     state: { key, ...(done ? { done } : {}), sent },
@@ -489,10 +495,10 @@ export async function depart(
   };
 }
 
-/** The site was not reached: that try does not count. */
+/** The site was not reached: that try does not count, and the next start offers the data again. */
 export function notSent(storage: KeyValueStorage): void {
   const state = readState(storage);
-  if (state.sent && state.sent.tries > 0) writeState(storage, { ...state, sent: { ...state.sent, tries: state.sent.tries - 1 } });
+  if (state.sent && state.sent.tries > 0) writeState(storage, { ...state, sent: { ...state.sent, tries: state.sent.tries - 1, at: 0 } });
 }
 
 // ------------------------------------------------------------------ the site's side: a page is loaded

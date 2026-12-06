@@ -2,7 +2,10 @@
 
 「紫析」(原名「紫微斗数工作台」)通过 **Capacitor 7** 封装为原生 iOS 工程(`apps/web/ios/`),与 Android 版共用同一套界面与功能:
 紫微盘 · 八字盘 · 星座盘、智能体多轮对话(切换页面后台继续生成)、档案与群盘、数据备份。
-排盘、档案、合盘全部离线运行于 WKWebView;AI 解读走「直连模式」(自己的 API Key,仅存本机)或远程网关。
+自 0.8.0 起,App 启动后在 WKWebView 里打开**紫析在线版**(`https://zixi.impf.ai`):账号登录(含真人验证)、
+Tao-R1 服务与保存在账号里的对话历史在 App 里可用;连不上时改用安装包里的**本机副本**(排盘、档案、合盘离线运行,
+不登录;AI 解读走「直连模式」,自己的 API Key 仅存本机)。原理、数据怎么从旧版带到在线版、以及限制,
+见 [Android 构建指南](android.md) 的「在线版与本机副本」一节,两个平台相同;iOS 的不同之处见下文「在线版与本机副本:iOS 的不同」。
 
 | 项目 | 值 |
 |---|---|
@@ -126,7 +129,22 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
 
 - 同一 Bundle ID、同一签名团队的新包**覆盖安装**即可升级,数据保留。
 - 删除 App、或改用另一个 Apple ID / 团队签名安装,数据不会带过去 —— 先在「设置 → 数据备份」导出 JSON,装好后再导入。
-- 「设置 → 关于」显示当前版本号(`包版本.构建序号`),并提供 iOS 安装包的更新入口。
+- 「我 → 设置 → 这个 App」显示安装包版本(`包版本.构建序号 · iOS`);「关于」里是在线版界面的版本,并提供 iOS 安装包的更新入口。
+- 升级到 0.8.0 后首次打开(需要联网),旧版存在本机的档案、对话、营养数据与设置自动带到在线版;模型 API Key 不带,留在本机副本里。
+
+## 在线版与本机副本:iOS 的不同
+
+- 安装包的地址是 `capacitor://localhost`;在线版据 User-Agent 里的 `ZiXiApp/<版本> ios`(`ios.appendUserAgent`)知道自己在 App 里。
+- **WKWebView 里没有 Service Worker**(需要 App-Bound Domains,本工程未启用),所以断网时在线版打不开,
+  App 会显示本机副本:那里只有存在这台设备上、由安装包地址保存的内容,**没有**在线版里的对话与账号。
+  联网后点「连接在线版」回去;在本机副本里新写的内容随之带过去。
+- 通行密钥(Passkey)在 App 内不可用(需要 Associated Domains 与正式签名);用密码或邮箱验证码登录,
+  受通行密钥保护的账号在第二步输入恢复码。
+- 以上外壳行为按 Capacitor 7.6.8 的源码核对,**没有在真机或模拟器上验证**(构建环境没有 iOS 设备)。重点确认两件事:
+  在线版处理完交接后要跳回 `capacitor://localhost/…` 告知安装包「已收齐」——如果 WKWebView 不允许从 https 页面
+  跳到这个地址,在线版会在 2.5 秒后照常显示;安装包收不到回应,就不把数据当作已带过去——连续两次之后改为每天至多再试一次
+(这种情况下每次只带得过去第一段,约 400 KB,其余留在本机副本);
+  以及「这个 App → 打开本机副本」是否能跳转。
 
 ## 后台生成与 iOS 的限制
 
@@ -147,7 +165,8 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
 
 | 通道 | 配置 | 说明 |
 |---|---|---|
-| 直连模式(默认) | 「设置 → AI 通道」填 Base URL / 模型名 / API Key | Key 仅存本机。请求从 WKWebView 发出(来源 `capacitor://localhost`),**模型接口需允许跨域(CORS)**;默认的 MiniMax 国内版接口已允许 |
+| 在线版(常态) | 登录 TaoChronos 账号 | 由 Tao-R1 回答,没有 Key 要填 |
+| 直连模式(本机副本) | 本机副本「设置 → AI 通道」填 Base URL / 模型名 / API Key | Key 仅存本机,不会带到在线版。请求从 WKWebView 发出(来源 `capacitor://localhost`),**模型接口需允许跨域(CORS)**;默认的 MiniMax 国内版接口已允许 |
 | 远程网关 | 构建时注入 `VITE_GATEWAY_URL=https://你的网关` | Key 在服务端;接口不允许跨域的模型走这条路 |
 
 ## 工程说明
@@ -155,7 +174,8 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
 - `apps/web/ios/App/App.xcodeproj`:Xcode 工程,共享 Scheme `App`;`CapApp-SPM/Package.swift` 声明 Capacitor 的 Swift 包依赖。
 - `App/App/Info.plist`:深色界面(`UIUserInterfaceStyle = Dark`,状态栏文字为浅色)、中文本地化、
   `ITSAppUsesNonExemptEncryption = false`(只用系统 HTTPS,免出口合规问卷)。
-- `capacitor.config.ts`:`ios.contentInset = 'never'`,页面用 `env(safe-area-inset-*)` 自行避让刘海、灵动岛与底部横条。
+- `capacitor.config.ts`:`ios.contentInset = 'never'`,页面用 `env(safe-area-inset-*)` 自行避让刘海、灵动岛与底部横条;
+  `server.allowNavigation`、`server.errorPath` 与 `ios.appendUserAgent` 让 App 打开在线版并在打不开时回到本机副本(CI 在 `cap sync` 后核对)。
 - `App/App/public/` 与 `capacitor.config.json` 由 `npx cap sync ios` 生成,不入库。
 - 图标 `Assets.xcassets/AppIcon.appiconset`(1024×1024 单图,紫玉璧)与启动图 `Splash.imageset`(紫玉璧 + 「紫析」字标)可直接替换同名文件。
 
@@ -164,6 +184,7 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
 - **「无法安装」「完整性无法验证」**:装的是未签名包,或签名已过期 / 设备不在描述文件内。按方式一重签,或检查描述文件的设备列表。
 - **打开闪退或提示「不受信任的开发者」**:到「设置 → 通用 → VPN 与设备管理」信任开发者;iOS 16+ 需开启开发者模式。
 - **7 天后打不开**:免费 Apple ID 签名到期,用同一 Apple ID 重签即可。
-- **改了 Web 代码 App 没变化**:重新 `npm run build && npx cap sync ios` 后再构建。
-- **直连调用失败**:确认 API Key 与 Base URL;若模型接口不允许跨域,改用网关通道。
+- **改了 Web 代码 App 没变化**:App 的常态是在线版,界面以 `zixi.impf.ai` 上部署的为准;本机副本的改动才需要重新 `npm run build && npx cap sync ios` 后再构建。
+- **每次打开都停在「正在连接紫析在线服务」**:网络打不开 `zixi.impf.ai`;等 4 秒点「改用本机副本」。
+- **直连调用失败**(本机副本):确认 API Key 与 Base URL;若模型接口不允许跨域,改用网关通道。
 - **输入框聚焦时页面被放大**:本版已将触屏输入字号统一为 16px,不再触发 iOS 的自动放大;若仍出现,请在「设置 → 关于」清除页面缓存并重新载入。

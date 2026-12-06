@@ -47,7 +47,19 @@ jobs:
         run: npm run -w @ziwei/web build
       - name: Capacitor sync
         working-directory: apps/web
-        run: npx cap sync android
+        env:
+          # capacitor.config.ts 把它写进 WebView 的 User-Agent(ZiXiApp/<版本> android):在线版据此显示安装包版本
+          VITE_APP_VERSION: ${{ steps.ver.outputs.name }}
+        run: |
+          set -euo pipefail
+          npx cap sync android
+          # 安装包打开在线版、连不上时改用包内的本机副本:这三处缺一不可(apps/web/src/lib/app-shell.ts)
+          CFG=android/app/src/main/assets/capacitor.config.json
+          grep -q '"zixi.impf.ai"' "$CFG"
+          grep -q '"errorPath": "app-offline.html"' "$CFG"
+          grep -q '"appendUserAgent": "ZiXiApp/${{ steps.ver.outputs.name }} android"' "$CFG"
+          test -f android/app/src/main/assets/public/app-offline.html
+          test -f android/app/src/main/assets/public/index.html
       - name: Prepare signing key (Secrets take precedence over the bundled distribution key)
         id: key
         env:
@@ -110,10 +122,14 @@ jobs:
             医哲未来人工智能研究院(IMPF-AI)出品。版本 ${{ steps.ver.outputs.name }}(versionCode ${{ steps.ver.outputs.code }})。
             三盘合一:紫微盘 · 八字盘 · 星座盘(西洋占星:星盘轮、行星落座落宫、相位、元素平衡、小限与过境流年);
             智能体五种命理体系(紫微 / 八字 / 星座 / 紫微+八字 / 三系统互参),档案可任意点选组合做群盘多轮解读。
-            排盘/全国城市真太阳时/六级运限下钻/本地档案与群盘全离线;
-            AI 解读在 App 内「设置」置入自己的 API Key(直连模式)。
 
-            **确认版本**:安装后桌面图标为紫玉璧、名称为「紫析」;打开「设置 → 关于」,应显示 v${{ steps.ver.outputs.name }}。
+            **自 0.8.0 起,App 打开的是紫析在线版(zixi.impf.ai)**:在 App 里即可登录 TaoChronos 账号(密码或邮箱验证码,
+            含真人验证)、使用 Tao-R1 服务,并把对话历史保存在账号里、在各设备间同步(可选择不保存)。
+            旧版存在手机上的档案、对话、营养数据与设置,首次打开时自动带到在线版(旧版里配置的模型 API Key 不带,留在本机副本里)。
+            连不上在线版时,App 自动改用安装包里的本机副本:排盘、档案、群盘等照常离线可用,不登录;
+            在那里写下的内容,下次连上在线版时带过去。通行密钥(Passkey)在 App 内不可用;受通行密钥保护的账号请用恢复码登录。
+
+            **确认版本**:安装后桌面图标为紫玉璧、名称为「紫析」;打开「我 → 设置 → 这个 App」,应显示「安装包版本 ${{ steps.ver.outputs.name }}」。
             0.1.0.12 及更早的版本会缓存旧界面:从这些版本升级时,首次打开可能闪现旧界面并自动刷新一次;
             若仍看到旧界面,请在「设置 → 关于」点「清除页面缓存并重新载入」(档案、对话与设置不受影响)。
 
