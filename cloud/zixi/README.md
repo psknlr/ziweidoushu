@@ -74,8 +74,10 @@ blocks the site itself.
    `https://zixi.impf.ai`, and its Platform workflow has deployed that (it runs when the change reaches `main`).
    Otherwise every `POST /auth/…` here answers 403 `{"error":"origin"}`.
 3. **Turnstile lists this hostname**: Cloudflare dashboard → Turnstile → the console's widget → Settings → Hostname
-   management → Add hostname → `zixi.impf.ai`. A dashboard step; no workflow does it. Otherwise every step with a
-   human check (starting a sign-in or a registration, a password sign-in) answers 403 `{"error":"turnstile"}`.
+   management → Add hostname → `zixi.impf.ai` (or `impf.ai`, which covers every subdomain). A dashboard step; no
+   workflow does it. Until then the widget on the sign-in form says *"Unable to connect to website"*, the browser
+   console shows `[Cloudflare Turnstile] Error: 110200` (hostname not on the widget's list), the form says in words
+   that the human check is not set up for this site, and nobody can sign in.
 4. **The relay accepts this origin**: `ALLOWED_ORIGINS` in TaoChronos's `relay/wrangler.toml` lists it, deployed by
    its Relay workflow (it runs when the change reaches `main`).
 5. **The edge rule accepts this origin**: `origins` in TaoChronos's `security/rules.yaml` lists it **and the rules
@@ -118,11 +120,13 @@ worker and the manifest are revalidated on every visit (`no-cache`); files under
 their names and are cached for a year.
 
 The Content-Security-Policy allows the build's own script and stylesheet, images from this origin, `data:` and
-`blob:`, connections to this origin, any `https:` endpoint (the relay, and a model endpoint a user configures) and
-`http://localhost` / `http://127.0.0.1` (a model served on the same machine), the service worker and the manifest,
-and Cloudflare Turnstile (`https://challenges.cloudflare.com`, as script and frame). It allows no inline or
-evaluated script, no injected `<style>`, no plugin, no `<base>`, no form posted elsewhere, no framing of the site.
-A model endpoint on another plain-`http` address (a LAN host) is not reachable from the deployed site.
+`blob:`, connections to this origin and to the TaoChronos relay (`https://chat-api.impf.ai`) and to no other host,
+the service worker and the manifest, and Cloudflare Turnstile (`https://challenges.cloudflare.com`, as script and
+frame). It allows no inline or evaluated script, no injected `<style>`, no plugin, no `<base>`, no form posted
+elsewhere, no framing of the site. The site answers with TaoChronos's default service only (it has no settings
+for a model of one's own), so nothing a page script holds can be sent anywhere else. Cloudflare's Web Analytics
+beacon, where the zone injects it, is refused by this policy as well: that shows as one "Refused to load the
+script" line in the console and changes nothing for the visitor.
 
 It was checked in Chromium against a real build, served both by a small static server applying these rules and by
 `wrangler dev` (the Workers runtime, which parses this file): the page renders, clicking through every view

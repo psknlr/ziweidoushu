@@ -158,7 +158,7 @@ export function YouView({ busy, preset, onPresetChange, channel, onChannelChange
         <span>{t(T.sub)}</span>
       </header>
 
-      <TaoAccountPanel channel={channel} onChannelChange={onChannelChange} />
+      <TaoAccountPanel />
 
       <section className="panel">
         <h2>{t(T.langTitle)}</h2>

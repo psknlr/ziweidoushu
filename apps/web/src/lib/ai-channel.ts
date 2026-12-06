@@ -1,6 +1,9 @@
 /**
  * AI 通道:网关模式(Key 在服务端)与直连模式(用户自带 Key)。
  *
+ * 只用于没有 TaoChronos 账户服务的副本(GitHub Pages、安装版 App、自托管)。与账户服务一同提供的站点
+ * (zixi.impf.ai)没有这些设置:那里只用 TaoChronos 的默认服务 Tao-R1(lib/taochronos.ts,effectiveChannel)。
+ *
  * 直连模式说明:
  * - Key 仅存于本设备 localStorage,请求由浏览器直发 OpenAI 兼容端点;
  *   公网页面上自担 Key 泄露与端点 CORS 限制的风险(App/自部署场景推荐)。
@@ -18,7 +21,7 @@ export interface DirectProvider {
   apiKey: string;
 }
 
-/** tao:TaoChronos 账户的默认模型(仅在提供账户服务的站点可用,见 lib/taochronos.ts) */
+/** tao:TaoChronos 的默认服务 Tao-R1。不是可选项:由站点决定(effectiveChannel),不保存在设置里 */
 export type Channel = 'gateway' | 'directA' | 'directB' | 'compare' | 'tao';
 
 const PROVIDERS_KEY = 'ziwei.direct-providers.v1';
@@ -56,29 +59,29 @@ export function saveDirectProviders(providers: [DirectProvider, DirectProvider])
   localStorage.setItem(PROVIDERS_KEY, JSON.stringify(providers));
 }
 
+/** 删除本机保存的自带模型配置(含 API Key)与通道选择:用于不使用它们的站点清掉旧版本或备份留下的内容 */
+export function forgetDirectProviders(): void {
+  localStorage.removeItem(PROVIDERS_KEY);
+  localStorage.removeItem(CHANNEL_KEY);
+}
+
 export function providerReady(p: DirectProvider): boolean {
   return !!(p.baseUrl && p.model && p.apiKey);
 }
 
-/** 默认通道:直连 · 模型A(MiniMax) */
+/** 自带模型的默认通道:直连 · 模型A(MiniMax)。旧版本存下的 tao 不再是可选项,按默认处理 */
 export function loadChannel(): Channel {
   const v = localStorage.getItem(CHANNEL_KEY);
-  return v === 'gateway' || v === 'directB' || v === 'compare' || v === 'tao' ? v : 'directA';
-}
-
-/** 用户是否明确选过通道(没选过时,有 TaoChronos 账户的站点默认走 tao) */
-export function channelChosen(): boolean {
-  return localStorage.getItem(CHANNEL_KEY) !== null;
+  return v === 'gateway' || v === 'directB' || v === 'compare' ? v : 'directA';
 }
 
 /**
- * 实际使用的通道:选了 tao 而本站没有账户服务时退回直连;
- * 从未选过通道、本站有 TaoChronos 账户服务、自己又没配好模型时,默认用 tao(未登录则提示登录)。
+ * 实际使用的通道。与 TaoChronos 账户服务一同提供的站点(taoService,见 taoIsService)只用它的默认服务 Tao-R1,
+ * 本机存过什么通道都不算;其他副本用自己选的通道。
  */
-export function effectiveChannel(stored: Channel, chosen: boolean, tao: 'unknown' | 'none' | 'out' | 'in', ownModelReady: boolean): Channel {
-  if (stored === 'tao') return tao === 'none' ? 'directA' : 'tao';
-  if (!chosen && (tao === 'in' || tao === 'out') && !ownModelReady) return 'tao';
-  return stored;
+export function effectiveChannel(stored: Channel, taoService: boolean): Channel {
+  if (taoService) return 'tao';
+  return stored === 'tao' ? 'directA' : stored;
 }
 
 export function saveChannel(channel: Channel): void {

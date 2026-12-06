@@ -11,7 +11,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ALLERGEN_LABELS, buildNourishPrompt, scanTextForAllergens, type AllergenId } from '@ziwei/nutrition';
 import { AGENTS, buildCorePrompt, CRISIS_LINES, route, type AgentId, type Route } from '../lib/agents.js';
-import { effectiveChannel, channelChosen, loadDirectProviders, providerReady, streamDirect, type Channel, type ChatMessage } from '../lib/ai-channel.js';
+import { effectiveChannel, loadDirectProviders, providerReady, streamDirect, type Channel, type ChatMessage } from '../lib/ai-channel.js';
 import { CONTINUE_PROMPT, type RunTarget } from '../lib/chat-runtime.js';
 import { conversationTitle, conversationToMarkdown, formatClock, formatStamp, historyFor, newConversation, settleStale, type ChatTurn, type Conversation } from '../lib/chat-store.js';
 import { copyText } from '../lib/clipboard.js';
@@ -23,7 +23,7 @@ import type { NourishSection, View } from '../lib/nav.js';
 import { planFor, plansStore, logStore, profileStore, targetsFor, totalsOn } from '../lib/nourish-store.js';
 import { usePwa } from '../lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
-import { streamTao, TAO_LABEL, useTaoAccount } from '../lib/taochronos.js';
+import { streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
 import { localDate } from '../lib/tasks.js';
 import { toast } from '../lib/toast.js';
 import { memoryStore } from '../lib/zixi-stores.js';
@@ -79,6 +79,17 @@ const T = {
   chartHint: { en: 'Chart readings use your chart’s facts in', zh: '命盘解读会用到排盘事实,请到' },
   chartHintLink: { en: 'Chart reading', zh: '命盘解读' },
   needModelTitle: { en: 'Choose how ZiXi answers', zh: '先选一种作答方式' },
+  taoSignInTitle: { en: 'Sign in to start', zh: '登录后即可开始' },
+  taoSignIn: {
+    en: `ZiXi answers with ${TAO_LABEL}. Sign in with your TaoChronos account: there is nothing else to set up.`,
+    zh: `紫析使用 ${TAO_LABEL} 作答。用 TaoChronos 账户登录即可,无需其他设置。`,
+  },
+  taoWait: { en: 'Connecting to the account service. Try again in a moment.', zh: '正在连接账户服务,请稍后再试。' },
+  taoDownTitle: { en: 'Not connected yet', zh: '尚未接通' },
+  taoDown: {
+    en: 'The TaoChronos account service is not connected to this site yet, so ZiXi cannot answer here for now. Everything else works, and your data stays on this device.',
+    zh: 'TaoChronos 账户服务还没有接到本站,紫析暂时无法在这里作答。其他功能照常可用,数据只保存在本设备。',
+  },
 } satisfies Record<string, Text>;
 
 interface Chip {
@@ -273,32 +284,37 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
 
   // ---- who answers
   const providers = loadDirectProviders();
-  const resolved = effectiveChannel(channel, channelChosen(), tao.state, providerReady(providers[0]));
+  // a copy served with TaoChronos's account service answers with its default service, and has no other model
+  const resolved = effectiveChannel(channel, taoIsService(tao.state));
   const taoAnswerer: Answerer = { label: TAO_LABEL, stream: (messages, signal) => streamTao(messages, signal, lang) };
   const directAnswerer = (i: 0 | 1): Answerer => ({ label: providers[i].label, stream: (messages, signal) => streamDirect(providers[i], messages, signal) });
 
-  /** Who answers on the current channel, or why nobody can. */
-  const answerers = (): { ok: Answerer[] } | { problem: Text; action: 'account' | 'settings' } => {
+  /** Who answers here, or why nobody can yet and where that is put right (`wait`: the account service is still being asked). */
+  const answerers = (): { ok: Answerer[] } | { problem: Text; title: Text; action: 'account' | 'settings' | 'wait' | 'none' } => {
     if (resolved === 'tao') {
       if (tao.state === 'in') return { ok: [taoAnswerer] };
-      return { problem: { en: 'Sign in to your TaoChronos account to use its model, or set up a model of your own in Settings.', zh: '请先登录 TaoChronos 账户以使用其模型,或在设置里配置自己的模型。' }, action: 'account' };
+      if (tao.state === 'unknown') return { problem: T.taoWait, title: T.taoWait, action: 'wait' };
+      if (tao.state === 'none') return { problem: T.taoDown, title: T.taoDownTitle, action: 'none' };
+      return { problem: T.taoSignIn, title: T.taoSignInTitle, action: 'account' };
     }
     if (resolved === 'compare') {
       if (providerReady(providers[0]) && providerReady(providers[1])) return { ok: [directAnswerer(0), directAnswerer(1)] };
-      return { problem: { en: 'Comparing two models needs both set up in Settings.', zh: '双模型对比需要在设置里把两个模型都配置好。' }, action: 'settings' };
+      return { problem: { en: 'Comparing two models needs both set up in Settings.', zh: '双模型对比需要在设置里把两个模型都配置好。' }, title: T.needModelTitle, action: 'settings' };
     }
-    // the gateway serves chart readings only: outside them use the person's own model, or TaoChronos when signed in
+    // the gateway serves chart readings only: outside them the person's own model answers
     const index: 0 | 1 = resolved === 'directB' ? 1 : 0;
     if (providerReady(providers[index])) return { ok: [directAnswerer(index)] };
-    if (tao.state === 'in') return { ok: [taoAnswerer] };
-    return tao.state === 'none' || tao.state === 'unknown'
-      ? { problem: { en: `Add an API key for ${providers[index].label} under You → Settings to start chatting.`, zh: `请先到「我 → 设置」为 ${providers[index].label} 填写 API Key,即可开始对话。` }, action: 'settings' }
-      : { problem: { en: 'Sign in to your TaoChronos account, or add a model of your own under You → Settings.', zh: '请登录 TaoChronos 账户,或到「我 → 设置」配置自己的模型。' }, action: 'account' };
+    return {
+      problem: { en: `Add an API key for ${providers[index].label} under You → Settings to start chatting.`, zh: `请先到「我 → 设置」为 ${providers[index].label} 填写 API Key,即可开始对话。` },
+      title: T.needModelTitle,
+      action: 'settings',
+    };
   };
 
   const channelText = (() => {
     const a = answerers();
-    return 'ok' in a ? a.ok.map((x) => x.label).join(' + ') : lang === 'zh' ? '未配置模型' : 'no model set up';
+    if ('ok' in a) return a.ok.map((x) => x.label).join(' + ');
+    return resolved === 'tao' ? TAO_LABEL : lang === 'zh' ? '未配置模型' : 'no model set up';
   })();
 
   // ---- the prompt for one question
@@ -325,7 +341,8 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     if (!text || busy) return;
     const who = answerers();
     if (!('ok' in who)) {
-      toast(t(who.problem), { tone: 'error', action: { label: lang === 'zh' ? '去设置' : 'Open', run: () => onNavigate({ view: 'you' }) } });
+      const open = who.action === 'account' ? (lang === 'zh' ? '去登录' : 'Sign in') : who.action === 'settings' ? (lang === 'zh' ? '去设置' : 'Open') : null;
+      toast(t(who.problem), { tone: 'error', ...(open ? { action: { label: open, run: () => onNavigate({ view: 'you' }) } } : {}) });
       return;
     }
     const { prompt, route: r } = systemPromptFor(text);
@@ -373,7 +390,11 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     const userTurn = cur.turns[u];
     if (!userTurn) return;
     const who = answerers();
-    const answerer = 'ok' in who ? (who.ok.find((a) => a.label === turn.label) ?? (who.ok.length === 1 ? who.ok[0] : undefined)) : undefined;
+    if (!('ok' in who)) {
+      toast(t(who.problem), { tone: 'error' });
+      return;
+    }
+    const answerer = who.ok.find((a) => a.label === turn.label) ?? (who.ok.length === 1 ? who.ok[0] : undefined);
     if (!answerer) {
       toast(lang === 'zh' ? `找不到「${turn.label ?? '原模型'}」的可用配置,请检查设置后重新提问` : `"${turn.label ?? 'That model'}" is not available any more. Check Settings and ask again.`, { tone: 'error' });
       return;
@@ -381,7 +402,9 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     const { prompt } = systemPromptFor(userTurn.content);
     stickRef.current = true;
     setShowJump(false);
-    chatRuntime.start(cur, [{ turnIndex: index, run: runnerFor(answerer, prompt, historyFor({ ...cur, turns: cur.turns.slice(0, u) }, turn.label ?? ''), userTurn.content) }]);
+    // an answer first given by a model that is no longer the one here is retried by the one that is, under its own name
+    const base = turn.label === answerer.label ? cur : { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, label: answerer.label } : x)) };
+    chatRuntime.start(base, [{ turnIndex: index, run: runnerFor(answerer, prompt, historyFor({ ...cur, turns: cur.turns.slice(0, u) }, turn.label ?? ''), userTurn.content) }]);
   };
 
   const stop = () => {
@@ -647,13 +670,15 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
                 <Logo size={60} />
                 <h3>{t(T.title)}</h3>
                 <p className="hero-sub">{t(T.sub)}</p>
-                {!('ok' in who) && (
+                {!('ok' in who) && who.action !== 'wait' && (
                   <div className="hero-setup" role="note">
-                    <b>{t(T.needModelTitle)}</b>
+                    <b>{t(who.title)}</b>
                     <span>{t(who.problem)}</span>
-                    <button type="button" className="btn ghost" onClick={() => onNavigate({ view: 'you' })}>
-                      {who.action === 'account' ? (lang === 'zh' ? '登录 TaoChronos' : 'Sign in to TaoChronos') : lang === 'zh' ? '打开设置' : 'Open settings'}
-                    </button>
+                    {who.action !== 'none' && (
+                      <button type="button" className="btn ghost" onClick={() => onNavigate({ view: 'you' })}>
+                        {who.action === 'account' ? (lang === 'zh' ? '登录 TaoChronos' : 'Sign in to TaoChronos') : lang === 'zh' ? '打开设置' : 'Open settings'}
+                      </button>
+                    )}
                   </div>
                 )}
                 <div className="starters six">

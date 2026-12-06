@@ -224,7 +224,9 @@ Turnstile 是登录时显示的人机验证。一个组件只在它列表里的�
    - 如果只有更长的名字(`console.impf.ai`、`chat.impf.ai`),点 **Add Hostnames**,输入
      `zixi.impf.ai`(不带 `https://`,不带路径),点 **Add**。
 
-改动立即生效。完成之前,在 zixi.impf.ai 上每次登录都会以 *“人机验证没有通过”* 告终。
+改动立即生效。完成之前,zixi.impf.ai 上谁也无法登录:登录表单里的人机验证框显示
+*“Unable to connect to website”*(无法连接网站),表单提示 *“本站的人机验证还没有配置好(Turnstile 错误
+110200:组件的主机名列表里没有本站)”*,浏览器控制台显示 `[Cloudflare Turnstile] Error: 110200`。
 
 ---
 
@@ -233,7 +235,8 @@ Turnstile 是登录时显示的人机验证。一个组件只在它列表里的�
 1. 运行本文开头的检查脚本。第 1 到第 4 项应显示 `done`。
 2. 用无痕窗口打开 <https://zixi.impf.ai>(这样不会带着以前的状态)。
 3. 进入「**我**」。「**账户**」卡片提供登录。用你的 TaoChronos 账户登录:密码、邮箱验证码或通行密钥均可。
-   登录后卡片显示 *“已用 TaoChronos 账户登录”*。
+   登录后卡片显示 *“已用 TaoChronos 账户登录”* 和 *“紫析使用 TaoChronos · Tao-R1 作答”*。
+   不需要再设置什么:在这个网站上,「我」→「设置」里没有「AI 通道」一栏,Tao-R1 是唯一的模型。
 4. 进入「**对话**」,提一个问题。回答应逐字出现。
 5. 在「我」→「账户」点 **退出登录**。卡片重新提供登录。
 6. 在手机上:打开网站,添加到主屏幕(浏览器的“安装应用”或“添加到主屏幕”)。它会像 App 一样打开,
@@ -298,7 +301,8 @@ Cloudflare 对 Worker 静态文件的请求不收费,而紫析的请求几乎全
   这不是构建的问题。工作流会自动重试,最多三次。三次都失败时,打开那次运行,点 **Re-run failed jobs**。
   过了几小时仍然失败:仓库 → **Settings** → **Pages** → **Build and deployment** → 把 **Source** 改成
   *Deploy from a branch*,再改回 *GitHub Actions*,然后重新运行。还不行的话,把失败运行的地址发给 GitHub Support。
-- **Android 与 iOS 应用**照常构建。它们使用用户在「我 → 设置」里配置的模型接口。
+- **Android 与 iOS 应用**照常构建。它们无法登录 TaoChronos,所以使用用户在「我 → 设置」里配置的模型接口。
+  只有 zixi.impf.ai 用 Tao-R1 作答,那里没有这些设置。
 
 ---
 
@@ -321,7 +325,11 @@ Cloudflare 对 Worker 静态文件的请求不收费,而紫析的请求几乎全
 | 浏览器找不到 zixi.impf.ai | 还没部署,或 DNS 记录才建了几分钟 | 第一部分;然后等几分钟 |
 | 「我 → 账户」显示 *“这一份紫析没有账户功能”* 或 *“这个网站没有账户。”* | 部署时没有绑定账户控制台 | 重新运行 **Deploy ZiXi**,看以 `no sign-in` 开头的警告 |
 | *“本站点尚未获准使用 TaoChronos 账户。”* | 账户控制台的名单里没有本站 | 第二部分第 1 步:**platform** 的运行记录 |
-| 每次登录都提示 *“人机验证没有通过”* | Turnstile 组件的列表里没有这个主机名 | 第二部分第 3 步 |
+| 人机验证框显示 *“Unable to connect to website”*,表单提示 *“本站的人机验证还没有配置好(Turnstile 错误 110200……)”* | Turnstile 组件的列表里没有这个主机名 | 第二部分第 3 步 |
+| *“本站的人机验证配置有误(Turnstile 错误 110100 / 110110 / 4000xx)”* | 账户控制台的 site key 不对,或组件已被删除 | TaoChronos:账户控制台的 `TURNSTILE_SITE_KEY`,以及 Cloudflare 控制台里的组件 |
+| 人机验证已经打勾,仍提示 *“人机验证没有通过”* | 账户控制台拒绝了这个令牌:被用了两次,或组件的密钥与 site key 不配套 | 刷新后只登录一次;仍然如此时,检查 TaoChronos 的 Turnstile 密钥 |
+| 对话页显示 *“登录后即可开始”* | 还没有登录:本站只用 Tao-R1 作答,需要账户 | 到「我」登录 |
+| 控制台出现 *“Refused to load the script … cloudflareinsights.com/beacon.min.js”* | Cloudflare 的 Web Analytics 注入了一段本站策略不允许的脚本 | 不用处理,访客不受影响。想去掉这一行,可在 Cloudflare 控制台对这个主机名关闭 Web Analytics |
 | *“人机验证加载失败”* | 内容拦截器或网络挡住了 Turnstile | 对本站关闭拦截器后刷新 |
 | 已登录,但对话提示 *“无法连接 TaoChronos 模型服务”* | 边缘规则还没应用,或中转的名单里没有本站 | 第二部分第 2 步;再看第 1 步里 **relay** 的运行记录 |
 | 部署之后仍显示旧版本 | 已安装的应用在你确认更新之前保留旧文件 | 点更新提示,或关闭后重新打开应用 |

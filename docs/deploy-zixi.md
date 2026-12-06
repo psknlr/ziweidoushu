@@ -229,8 +229,10 @@ Turnstile is the human check shown at sign-in. A widget works only on the hostna
    - If it contains only longer names (`console.impf.ai`, `chat.impf.ai`), click **Add Hostnames**, enter
      `zixi.impf.ai` (no `https://`, no path), and click **Add**.
 
-The change works at once. Until it is done, every sign-in attempt on zixi.impf.ai ends with *"The human check did
-not pass."*
+The change works at once. Until it is done, nobody can sign in on zixi.impf.ai: the box of the human check on
+the sign-in form says *"Unable to connect to website"*, the form says *"The human check is not set up for this
+site yet (Turnstile error 110200: this hostname is not on the widget's list)"*, and the browser console shows
+`[Cloudflare Turnstile] Error: 110200`.
 
 ---
 
@@ -239,7 +241,9 @@ not pass."*
 1. Run the check from the top of this page. Steps 1 to 4 should say `done`.
 2. Open <https://zixi.impf.ai> in a private window (so that nothing is remembered from before).
 3. Go to **You**. The card **Account** offers sign-in. Sign in with your TaoChronos account: password, a code sent
-   by email, or a passkey. The card then says *"Signed in with your TaoChronos account"*.
+   by email, or a passkey. The card then says *"Signed in with your TaoChronos account"* and *"ZiXi answers with
+   TaoChronos · Tao-R1"*. There is nothing else to set up: on this site **You** → **Settings** has no "AI channel"
+   section, and Tao-R1 is the only model.
 4. Go to **Chat** and ask a question. The answer should appear word by word.
 5. In **You** → **Account**, click **Sign out**. The card offers sign-in again.
 6. On a phone: open the site and add it to the home screen (the browser's *Install app* or *Add to Home Screen*).
@@ -307,8 +311,9 @@ sign-in calls (`/auth/…`) and `/index.html` run the Worker and count against t
   fail, open the run and click **Re-run failed jobs**. If it still fails hours later: repository → **Settings** →
   **Pages** → **Build and deployment** → set **Source** to *Deploy from a branch*, then back to *GitHub Actions*,
   and re-run. If that does not help either, send the address of the failed run to GitHub Support.
-- **The Android and iOS apps** are built as before. They use a model endpoint the person sets up under You →
-  Settings.
+- **The Android and iOS apps** are built as before. They cannot sign in to TaoChronos, so they use a model
+  endpoint the person sets up under You → Settings. Only zixi.impf.ai answers with Tao-R1, and it has no such
+  settings.
 
 ---
 
@@ -331,7 +336,11 @@ On the site:
 | The browser cannot find zixi.impf.ai | Not deployed yet, or the DNS record is minutes old | Part 1; then wait a few minutes |
 | You → Account says *"No accounts on this copy of ZiXi"* or *"This site has no accounts."* | The site was deployed without the console | Run **Deploy ZiXi** again and read the warning that starts with `no sign-in` |
 | *"This site is not yet allowed to use TaoChronos accounts."* | The console does not list the site | Part 2, step 1: the **platform** run |
-| *"The human check did not pass."* on every attempt | The Turnstile widget does not list the hostname | Part 2, step 3 |
+| The human check says *"Unable to connect to website"*, and the form *"The human check is not set up for this site yet (Turnstile error 110200 …)"* | The Turnstile widget does not list the hostname | Part 2, step 3 |
+| *"The human check is not set up correctly for this site (Turnstile error 110100 / 110110 / 4000xx)"* | The console's site key is wrong or was deleted | TaoChronos: the console's `TURNSTILE_SITE_KEY` and the widget in the Cloudflare dashboard |
+| *"The human check did not pass."* after the check showed a tick | The token was refused by the console: used twice, or the widget's secret does not belong to this site key | Reload and sign in once; if it persists, TaoChronos's Turnstile secret |
+| Chat says *"Sign in to start"* | Nobody is signed in: the site answers with Tao-R1 only, and that needs an account | Sign in under **You** |
+| The console shows *"Refused to load the script … cloudflareinsights.com/beacon.min.js"* | Cloudflare's Web Analytics adds a script the site's policy does not allow | Nothing: visitors are not affected. To be rid of the line, switch Web Analytics off for this hostname in the Cloudflare dashboard |
 | *"The human check could not be loaded."* | A content blocker or the network stops Turnstile | Switch the blocker off for the site and reload |
 | Signed in, and Chat says *"The TaoChronos model service could not be reached."* | The edge rule is not applied, or the relay does not list the site | Part 2, step 2; then the **relay** run of step 1 |
 | An old version is shown after a deploy | The installed app keeps its files until you accept the update | Accept the update notice, or close and reopen the app |

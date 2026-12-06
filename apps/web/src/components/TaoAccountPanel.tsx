@@ -1,10 +1,10 @@
 /**
  * The TaoChronos account card under You: who is signed in, signing in (password, email code, passkey, recovery
- * code) and signing out. Accounts are TaoChronos's own; ZiXi neither creates nor stores them, and where this
- * site has no account service (GitHub Pages, the installed apps) the card says so and steps aside.
+ * code) and signing out. Accounts are TaoChronos's own; ZiXi neither creates nor stores them. On a copy served
+ * with the account service, signing in is all there is to set up: ZiXi answers with TaoChronos's default
+ * service. Where there is no account service (GitHub Pages, the installed apps) the card says so and steps aside.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Channel } from '../lib/ai-channel.js';
 import { tr, useLang, type Text } from '../lib/i18n.js';
 import {
   TAO_LABEL,
@@ -16,10 +16,12 @@ import {
   taoPasswordSignIn,
   taoResendCode,
   taoSaid,
+  taoHere,
   taoSecondStep,
   taoSignOut,
   taoStartCode,
   taoVerifyCode,
+  turnstileSaid,
   turnstileWidget,
   useTaoAccount,
   type TaoAnswer,
@@ -36,16 +38,19 @@ const T = {
     zh: 'TaoChronos 账户及其模型在 zixi.impf.ai 可用。在这里,紫析使用你自己配置的模型(见下方「设置」)。无论哪种方式,数据都只保存在本设备。',
   },
   openSite: { en: 'Open zixi.impf.ai', zh: '打开 zixi.impf.ai' },
+  downTitle: { en: 'The account service is not connected to this site yet', zh: '账户服务还没有接到本站' },
+  downBody: {
+    en: `ZiXi answers with ${TAO_LABEL} here, and that needs a TaoChronos account. Until the site's owner connects the account service, nobody can sign in, and chat and chart readings cannot answer. Everything else works, and your data stays on this device.`,
+    zh: `紫析在这里使用 ${TAO_LABEL} 作答,需要 TaoChronos 账户。站点管理员接通账户服务之前,这里无法登录,对话与命盘解读也无法作答。其他功能照常可用,数据只保存在本设备。`,
+  },
   signedIn: { en: 'Signed in with your TaoChronos account', zh: '已用 TaoChronos 账户登录' },
-  usingTao: { en: `ZiXi answers with ${TAO_LABEL}.`, zh: `紫析正在使用 ${TAO_LABEL} 作答。` },
-  useTao: { en: 'Use the TaoChronos model', zh: '使用 TaoChronos 模型' },
-  notUsingTao: { en: 'You are signed in, and ZiXi is currently set to another model.', zh: '你已登录,但紫析目前设置为使用其他模型。' },
+  usingTao: { en: `ZiXi answers with ${TAO_LABEL}. There is nothing to set up.`, zh: `紫析使用 ${TAO_LABEL} 作答,无需任何设置。` },
   manage: { en: 'Manage account', zh: '管理账户' },
   signOut: { en: 'Sign out', zh: '退出登录' },
   signedOut: { en: 'Signed out.', zh: '已退出登录。' },
   lead: {
-    en: 'Sign in with your TaoChronos account (the same one as chat.impf.ai) to use its model in ZiXi. No API key needed.',
-    zh: '用 TaoChronos 账户登录(与 chat.impf.ai 相同),即可在紫析中使用它的模型,无需 API Key。',
+    en: `ZiXi answers with ${TAO_LABEL}. Sign in with your TaoChronos account (the same one as chat.impf.ai): there is no key to enter and nothing else to set up.`,
+    zh: `紫析使用 ${TAO_LABEL} 作答。用 TaoChronos 账户登录即可(与 chat.impf.ai 相同),无需 API Key,也无需其他设置。`,
   },
   email: { en: 'Email', zh: '邮箱' },
   password: { en: 'Password', zh: '密码' },
@@ -79,12 +84,7 @@ const T = {
 
 type Step = 'form' | 'code' | 'second' | 'enroll';
 
-interface Props {
-  channel: Channel;
-  onChannelChange: (channel: Channel) => void;
-}
-
-export function TaoAccountPanel({ channel, onChannelChange }: Props) {
+export function TaoAccountPanel() {
   const lang = useLang();
   const t = (text: Text) => tr(lang, text);
   const tao = useTaoAccount();
@@ -104,6 +104,8 @@ export function TaoAccountPanel({ channel, onChannelChange }: Props) {
 
   const boxRef = useRef<HTMLDivElement>(null);
   const widgetRef = useRef<TurnstileWidget | null>(null);
+  /** what was last said about a failed human check, to take it back when the check passes */
+  const checkSaidRef = useRef('');
   const needsCheck = tao.state === 'out' && step === 'form';
   const siteKey = tao.config?.turnstile ?? null;
 
@@ -118,7 +120,23 @@ export function TaoAccountPanel({ channel, onChannelChange }: Props) {
     let gone = false;
     box.replaceChildren();
     widgetRef.current = null;
-    void turnstileWidget(box, method === 'password' ? 'password' : 'signin', lang).then((widget) => {
+    checkSaidRef.current = '';
+    // what the widget cannot do (a hostname its list does not have, a wrong clock…) is said in words under the form,
+    // and taken back when a later try passes
+    const ears = {
+      failed: (code: string) => {
+        if (gone) return;
+        checkSaidRef.current = turnstileSaid(code, lang);
+        setMessage({ text: checkSaidRef.current, tone: 'bad' });
+      },
+      passed: () => {
+        if (gone) return;
+        const said = checkSaidRef.current;
+        checkSaidRef.current = '';
+        if (said) setMessage((now) => (now?.text === said ? null : now));
+      },
+    };
+    void turnstileWidget(box, method === 'password' ? 'password' : 'signin', lang, ears).then((widget) => {
       if (gone) return;
       widgetRef.current = widget;
       if (!widget.available) setMessage({ text: tr(lang, T.checkBroken), tone: 'bad' });
@@ -165,9 +183,11 @@ export function TaoAccountPanel({ channel, onChannelChange }: Props) {
 
   const token = (): string | null => {
     if (!siteKey) return '';
-    const value = widgetRef.current?.token() ?? '';
+    const widget = widgetRef.current;
+    const value = widget?.token() ?? '';
     if (!value) {
-      setMessage({ text: t(widgetRef.current && !widgetRef.current.available ? T.checkBroken : T.needCheck), tone: 'bad' });
+      const code = widget?.problem() ?? '';
+      setMessage({ text: widget && !widget.available ? t(T.checkBroken) : code ? turnstileSaid(code === 'unknown' ? '' : code, lang) : t(T.needCheck), tone: 'bad' });
       return null;
     }
     return value;
@@ -257,6 +277,12 @@ export function TaoAccountPanel({ channel, onChannelChange }: Props) {
   let body;
   if (tao.state === 'unknown') {
     body = <p className="z-note">{t(T.checking)}</p>;
+  } else if (tao.state === 'none' && taoHere()) {
+    body = (
+      <p className="z-note bad" role="alert">
+        <b>{t(T.downTitle)}.</b> {t(T.downBody)}
+      </p>
+    );
   } else if (tao.state === 'none') {
     body = (
       <>
@@ -271,7 +297,6 @@ export function TaoAccountPanel({ channel, onChannelChange }: Props) {
       </>
     );
   } else if (tao.state === 'in' && tao.me) {
-    const onTao = channel === 'tao';
     body = (
       <>
         <div className="account-who">
@@ -283,13 +308,8 @@ export function TaoAccountPanel({ channel, onChannelChange }: Props) {
             <span>{t(T.signedIn)}</span>
           </div>
         </div>
-        <p className="z-sub">{onTao ? t(T.usingTao) : t(T.notUsingTao)}</p>
+        <p className="z-sub">{t(T.usingTao)}</p>
         <div className="z-row">
-          {!onTao && (
-            <button type="button" className="btn primary" onClick={() => onChannelChange('tao')}>
-              {t(T.useTao)}
-            </button>
-          )}
           <a className="btn ghost" href={TAO_SITE} target="_blank" rel="noreferrer noopener">
             {t(T.manage)}
           </a>

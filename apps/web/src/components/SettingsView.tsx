@@ -1,10 +1,13 @@
 /**
- * 设置:模型 API Key、AI 通道、流派、防沉迷权限、关于。
+ * 设置:流派、防沉迷权限、数据备份、关于;没有 TaoChronos 账户服务的副本(GitHub Pages、安装版 App、自托管)
+ * 另有「AI 通道」:自带模型的 API Key 与通道选择。与账户服务一同提供的站点(zixi.impf.ai)没有这一栏,
+ * 那里只用 TaoChronos 的默认服务 Tao-R1,登录即可。
  */
 import { useRef, useState } from 'react';
 import { PRESETS } from '@ziwei/core';
 import {
   DEFAULT_PROVIDERS,
+  forgetDirectProviders,
   loadDirectProviders,
   providerReady,
   saveDirectProviders,
@@ -19,7 +22,7 @@ import { saveTextFile } from '../lib/export-file.js';
 import { getLang, tr, useLang, type Lang, type Text } from '../lib/i18n.js';
 import { DAILY_LIMIT, isUnlocked, localDateKey, remainingToday, revokeUnlock, tryUnlock } from '../lib/usage-limit.js';
 import { hardReload, nativePlatform } from '../lib/sw-lifecycle.js';
-import { TAO_LABEL, useTaoAccount } from '../lib/taochronos.js';
+import { taoIsService, useTaoAccount } from '../lib/taochronos.js';
 import { PwaPanel } from './PwaInstall.js';
 
 const RELEASES = 'https://github.com/psknlr/ziweidoushu/releases/tag';
@@ -56,9 +59,6 @@ const T = {
   restored: { en: 'Everything was restored from the backup', zh: '✓ 已整体恢复' },
   channelTitle: { en: 'AI channel', zh: 'AI 通道' },
   defaultChannel: { en: 'Default channel', zh: '默认通道' },
-  taoNone: { en: ' (not available on this site; model A is used instead)', zh: '(本站不可用,改用模型A)' },
-  taoIn: { en: ' (signed in)', zh: '(已登录)' },
-  taoOut: { en: ' (sign in to your account first)', zh: '(需先登录账户)' },
   direct: { en: 'Direct', zh: '直连' },
   defaultMark: { en: ' (default)', zh: '(默认)' },
   compare: { en: 'Compare two models', zh: '双模型对比' },
@@ -102,6 +102,16 @@ const T = {
     en: 'A backup contains: local profiles, conversation history, model settings (including API keys, so keep the file safe), your channel and chart school choices, and research access.',
     zh: '备份包含:本地档案、对话历史、模型配置(含 API Key,请妥善保管文件)、通道与流派选择、研究权限。',
   },
+  backupContentsTao: {
+    en: 'A backup contains: local profiles, conversation history, your chart school choice, and research access.',
+    zh: '备份包含:本地档案、对话历史、流派选择、研究权限。',
+  },
+  leftover: {
+    en: 'This device still holds settings for a model of your own, API key included, from an earlier version or a backup. This site does not use them: it answers with TaoChronos’s default service. They stay in your backups until you remove them.',
+    zh: '本设备还留有自带模型的配置(含 API Key),来自旧版本或导入的备份。本站不使用它们,只用 TaoChronos 的默认服务作答。在你删除之前,它们仍会包含在备份里。',
+  },
+  forget: { en: 'Remove them from this device', zh: '从本设备删除' },
+  forgotten: { en: 'Removed.', zh: '已删除。' },
   aboutTitle: { en: 'About', zh: '关于' },
   checkUpdates: { en: 'Check for updates: ', zh: '检查更新:' },
   apk: { en: 'Android package (APK)', zh: 'Android 安装包(APK)' },
@@ -135,6 +145,8 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
   const t = (text: Text) => tr(lang, text);
   const platform = nativePlatform();
   const tao = useTaoAccount();
+  // a copy served with TaoChronos's account service answers with its default service: no models to set up here
+  const taoService = taoIsService(tao.state);
   const [providers, setProviders] = useState<[DirectProvider, DirectProvider]>(() => loadDirectProviders());
   const [key, setKey] = useState('');
   const [unlockMsg, setUnlockMsg] = useState<Text | null>(null);
@@ -229,84 +241,80 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
 
   return (
     <div className="view-stack">
-      <div className="panel">
-        <h2>{t(T.channelTitle)}</h2>
-        <label className="settings-label">
-          {t(T.defaultChannel)}
-          <select value={channel} onChange={(e) => onChannelChange(e.target.value as Channel)}>
-            {(tao.state !== 'none' || channel === 'tao') && (
-              <option value="tao">
-                {TAO_LABEL}
-                {tao.state === 'none' ? t(T.taoNone) : tao.state === 'in' ? t(T.taoIn) : t(T.taoOut)}
-              </option>
-            )}
-            <option value="directA">{t(T.direct)} · {providers[0].label}{t(T.defaultMark)}</option>
-            <option value="directB">{t(T.direct)} · {providers[1].label}</option>
-            <option value="compare">{t(T.compare)}</option>
-            <option value="gateway">{t(T.gateway)}</option>
-          </select>
-        </label>
-        {([0, 1] as const).map((i) => (
-          <fieldset key={i} className="settings-fieldset">
-            <legend>
-              {t(T.model)}{i === 0 ? 'A' : 'B'} · {providers[i].label}
-              <em className={providerReady(providers[i]) ? 'state ok' : 'state'}>
-                {providerReady(providers[i]) ? t(T.configured) : i === 0 ? t(T.needKey) : t(T.notConfigured)}
-              </em>
-            </legend>
-            <div className="provider-grid">
-              <label className="opt">
-                <span>{t(T.name)}</span>
-                <input
-                  placeholder={t(T.namePlaceholder)}
-                  value={providers[i].label}
-                  maxLength={24}
-                  onChange={(e) => updateProvider(i, { label: e.target.value })}
-                />
-              </label>
-              <label className="opt">
-                <span>{t(T.modelName)}</span>
-                <input
-                  autoCapitalize="off" autoCorrect="off" spellCheck={false}
-                  placeholder={t(T.modelPlaceholder)}
-                  value={providers[i].model}
-                  onChange={(e) => updateProvider(i, { model: e.target.value })}
-                />
-              </label>
-              <label className="opt wide">
-                <span>{t(T.baseUrl)}</span>
-                <input
-                  inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-                  placeholder={t(T.baseUrlPlaceholder)}
-                  value={providers[i].baseUrl}
-                  onChange={(e) => updateProvider(i, { baseUrl: e.target.value })}
-                />
-              </label>
-              <label className="opt wide">
-                <span>{t(T.apiKey)}</span>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  placeholder="sk-…"
-                  value={providers[i].apiKey}
-                  onChange={(e) => updateProvider(i, { apiKey: e.target.value })}
-                />
-              </label>
-            </div>
-            {i === 0 && (
-              <button
-                type="button"
-                className="chip-btn"
-                onClick={() => updateProvider(0, { ...DEFAULT_PROVIDERS[0], apiKey: providers[0].apiKey })}
-              >
-                {t(T.restoreDefault)}
-              </button>
-            )}
-          </fieldset>
-        ))}
-        <p className="hint">{t(T.channelHint)}</p>
-        <p className="hint">{t(T.backgroundHint)}</p>
-      </div>
+      {!taoService && (
+        <div className="panel">
+          <h2>{t(T.channelTitle)}</h2>
+          <label className="settings-label">
+            {t(T.defaultChannel)}
+            <select value={channel} onChange={(e) => onChannelChange(e.target.value as Channel)}>
+              <option value="directA">{t(T.direct)} · {providers[0].label}{t(T.defaultMark)}</option>
+              <option value="directB">{t(T.direct)} · {providers[1].label}</option>
+              <option value="compare">{t(T.compare)}</option>
+              <option value="gateway">{t(T.gateway)}</option>
+            </select>
+          </label>
+          {([0, 1] as const).map((i) => (
+            <fieldset key={i} className="settings-fieldset">
+              <legend>
+                {t(T.model)}{i === 0 ? 'A' : 'B'} · {providers[i].label}
+                <em className={providerReady(providers[i]) ? 'state ok' : 'state'}>
+                  {providerReady(providers[i]) ? t(T.configured) : i === 0 ? t(T.needKey) : t(T.notConfigured)}
+                </em>
+              </legend>
+              <div className="provider-grid">
+                <label className="opt">
+                  <span>{t(T.name)}</span>
+                  <input
+                    placeholder={t(T.namePlaceholder)}
+                    value={providers[i].label}
+                    maxLength={24}
+                    onChange={(e) => updateProvider(i, { label: e.target.value })}
+                  />
+                </label>
+                <label className="opt">
+                  <span>{t(T.modelName)}</span>
+                  <input
+                    autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                    placeholder={t(T.modelPlaceholder)}
+                    value={providers[i].model}
+                    onChange={(e) => updateProvider(i, { model: e.target.value })}
+                  />
+                </label>
+                <label className="opt wide">
+                  <span>{t(T.baseUrl)}</span>
+                  <input
+                    inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                    placeholder={t(T.baseUrlPlaceholder)}
+                    value={providers[i].baseUrl}
+                    onChange={(e) => updateProvider(i, { baseUrl: e.target.value })}
+                  />
+                </label>
+                <label className="opt wide">
+                  <span>{t(T.apiKey)}</span>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    placeholder="sk-…"
+                    value={providers[i].apiKey}
+                    onChange={(e) => updateProvider(i, { apiKey: e.target.value })}
+                  />
+                </label>
+              </div>
+              {i === 0 && (
+                <button
+                  type="button"
+                  className="chip-btn"
+                  onClick={() => updateProvider(0, { ...DEFAULT_PROVIDERS[0], apiKey: providers[0].apiKey })}
+                >
+                  {t(T.restoreDefault)}
+                </button>
+              )}
+            </fieldset>
+          ))}
+          <p className="hint">{t(T.channelHint)}</p>
+          <p className="hint">{t(T.backgroundHint)}</p>
+        </div>
+      )}
 
       <div className="panel">
         <h2>{t(T.schoolTitle)}</h2>
@@ -405,7 +413,26 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
           </label>
         </div>
         {backupMsg && <p className="hint">{t(backupMsg)}</p>}
-        <p className="hint">{t(T.backupContents)}</p>
+        <p className="hint">{t(taoService && !currentSummary.providersConfigured ? T.backupContentsTao : T.backupContents)}</p>
+        {taoService && currentSummary.providersConfigured && (
+          <>
+            <p className="hint">{t(T.leftover)}</p>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  forgetDirectProviders();
+                  setProviders(loadDirectProviders());
+                  onDataRestored();
+                  setBackupMsg(T.forgotten);
+                }}
+              >
+                {t(T.forget)}
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       <PwaPanel busy={busy} />

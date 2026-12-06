@@ -4,8 +4,9 @@
  * Accounts are TaoChronos's own (the same people, passwords, codes and passkeys as chat.impf.ai and
  * console.impf.ai). On zixi.impf.ai the site's Worker passes /auth/... on to the account service, so the page
  * only ever talks to its own origin: the session is an HttpOnly cookie no script can read, and the page knows
- * only what /auth/me answers. Anywhere else (GitHub Pages, the installed apps, a self-hosted copy) /auth/me is
- * not there, nobody signs in, and ZiXi works as before with a model of the person's own.
+ * only what /auth/me answers. There, TaoChronos's default service (Tao-R1) is the one model ZiXi answers with:
+ * nothing to set up, no key to enter. Anywhere else (GitHub Pages, the installed apps, a self-hosted copy)
+ * /auth/me is not there, nobody signs in, and ZiXi works with a model of the person's own.
  *
  * Models go through TaoChronos's relay (chat-api.impf.ai), which keeps no session: each call carries a short
  * pass the account service signed for this person. ZiXi sends the relay nothing but the chat request itself; it
@@ -117,6 +118,17 @@ export function taoAccountsHere(hostname: string, protocol: string, flag: string
   return flag === '1' || hostname === TAO_HOST;
 }
 
+/** Whether this page is such a copy: decided by its address and its build, before anything is asked of the network. */
+export const taoHere = (): boolean =>
+  typeof location !== 'undefined' && taoAccountsHere(location.hostname, location.protocol, (import.meta.env as Record<string, string | undefined> | undefined)?.VITE_TAO_ACCOUNTS);
+
+/**
+ * Whether TaoChronos's default service is the model here. It is on every copy served with the account service,
+ * signed in or not, and whether or not the service answers right now: such a copy has no model settings to
+ * fall back on. Elsewhere nobody can sign in, and the person's own model answers.
+ */
+export const taoIsService = (state: TaoState, here: boolean = taoHere()): boolean => here || state === 'in' || state === 'out';
+
 /**
  * Who is signed in here, if anyone, and whether this site has accounts at all. An answer that is not the
  * account service's (no such path, a host's own 404 page) means no accounts here. A service that does not
@@ -124,7 +136,7 @@ export function taoAccountsHere(hostname: string, protocol: string, flag: string
  */
 export function probeTao(retryDelayMs = 1000, here?: boolean): Promise<TaoState> {
   probing ??= (async () => {
-    const served = here ?? (typeof location !== 'undefined' && taoAccountsHere(location.hostname, location.protocol, (import.meta.env as Record<string, string | undefined> | undefined)?.VITE_TAO_ACCOUNTS));
+    const served = here ?? taoHere();
     if (!served) {
       set({ state: 'none', me: null, trouble: false });
       return 'none' as const;
@@ -254,25 +266,80 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
 export interface TurnstileWidget {
   token(): string;
   reset(): void;
+  /** the error code the widget last reported, '' when it has none or has passed since */
+  problem(): string;
   /** false when the account service asks for a check that could not be loaded */
   available: boolean;
 }
 
+/** What the page wants to hear from a widget: an error code when the check cannot be shown or passed, and a pass. */
+export interface TurnstileEars {
+  failed?(code: string): void;
+  passed?(): void;
+}
+
+/**
+ * What a Turnstile error code means for the person in front of the page. Codes: Cloudflare's "Client-side
+ * errors" reference. The first group is the site's own set-up and no visitor can get past it, so it says so
+ * instead of asking them to try again.
+ */
+export function turnstileSaid(code: string, lang: 'en' | 'zh'): string {
+  const say = (en: string, zh: string) => (lang === 'zh' ? zh : en);
+  const c = String(code).trim();
+  if (c === '110200') {
+    return say(
+      `The human check is not set up for this site yet (Turnstile error ${c}: this hostname is not on the widget's list). Nobody can sign in here until the site's owner adds it.`,
+      `本站的人机验证还没有配置好(Turnstile 错误 ${c}:组件的主机名列表里没有本站)。站点管理员把本站加进去之前,这里无法登录。`,
+    );
+  }
+  if (/^(1101|4000)/.test(c)) {
+    return say(`The human check is not set up correctly for this site (Turnstile error ${c}). Please tell the site's owner.`, `本站的人机验证配置有误(Turnstile 错误 ${c}),请联系站点管理员。`);
+  }
+  if (c === '200100') {
+    return say(`The human check needs the right time: this device's clock looks wrong (Turnstile error ${c}).`, `人机验证需要正确的时间:本设备的时钟似乎不准(Turnstile 错误 ${c})。`);
+  }
+  if (c === '200500') {
+    return say(`The human check could not be loaded (Turnstile error ${c}). Check your connection or content blocker and reload.`, `人机验证加载失败(Turnstile 错误 ${c}),请检查网络或内容拦截后刷新。`);
+  }
+  return say(
+    `The human check could not be completed${c ? ` (Turnstile error ${c})` : ''}. Reload the page; if it keeps failing, try another browser or network.`,
+    `人机验证没有完成${c ? `(Turnstile 错误 ${c})` : ''}。请刷新页面;仍然失败时,换一个浏览器或网络再试。`,
+  );
+}
+
 /** A Turnstile widget in `box` for one step (`password`, `signin`). Without Turnstile on the site, a token of nothing. */
-export async function turnstileWidget(box: HTMLElement, action: string, lang: 'en' | 'zh'): Promise<TurnstileWidget> {
-  if (!account.config?.turnstile) return { token: () => '', reset: () => {}, available: true };
+export async function turnstileWidget(box: HTMLElement, action: string, lang: 'en' | 'zh', ears: TurnstileEars = {}): Promise<TurnstileWidget> {
+  if (!account.config?.turnstile) return { token: () => '', reset: () => {}, problem: () => '', available: true };
   const ts = await loadTurnstile();
-  if (!ts) return { token: () => '', reset: () => {}, available: false };
-  const id = ts.render(box, { sitekey: account.config.turnstile, action, language: lang === 'zh' ? 'zh-cn' : 'en', theme: 'dark' });
+  if (!ts) return { token: () => '', reset: () => {}, problem: () => '', available: false };
+  let problem = '';
+  const id = ts.render(box, {
+    sitekey: account.config.turnstile,
+    action,
+    language: lang === 'zh' ? 'zh-cn' : 'en',
+    theme: 'dark',
+    callback: () => {
+      problem = '';
+      ears.passed?.();
+    },
+    // handled here (the page says what it means), so Turnstile does not report it as an unhandled error as well
+    'error-callback': (code: unknown) => {
+      problem = String(code ?? '') || 'unknown';
+      ears.failed?.(String(code ?? ''));
+      return true;
+    },
+  });
   return {
     token: () => ts.getResponse(id) ?? '',
     reset: () => {
+      problem = '';
       try {
         ts.reset(id);
       } catch {
         // gone with its box
       }
     },
+    problem: () => problem,
     available: true,
   };
 }
@@ -352,7 +419,7 @@ export async function* streamTao(messages: TaoMessage[], signal?: AbortSignal, l
     if (response.status === 429) {
       const retry = Number(response.headers.get('Retry-After')) || 0;
       throw new TaoError(
-        say(`TaoChronos's usage limit was reached${retry ? `; try again in about ${Math.max(1, Math.ceil(retry / 60))} min` : ''}. You can also use a model of your own in Settings.`, `已达到 TaoChronos 的用量上限${retry ? `,约 ${Math.max(1, Math.ceil(retry / 60))} 分钟后可再试` : ''}。也可以在设置里改用自己的模型。`),
+        say(`TaoChronos's usage limit was reached${retry ? `; try again in about ${Math.max(1, Math.ceil(retry / 60))} min` : ''}.`, `已达到 TaoChronos 的用量上限${retry ? `,约 ${Math.max(1, Math.ceil(retry / 60))} 分钟后可再试` : ''}。`),
         'rate_limit',
       );
     }

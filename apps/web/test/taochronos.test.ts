@@ -18,10 +18,13 @@ import {
   streamTao,
   taoAccountsHere,
   taoApi,
+  taoIsService,
   taoPasswordSignIn,
   taoSaid,
   taoSignOut,
   taoStartCode,
+  turnstileSaid,
+  turnstileWidget,
 } from '../src/lib/taochronos.js';
 
 interface Call {
@@ -82,6 +85,42 @@ describe('where accounts exist', () => {
     expect(await probeTao(0, false)).toBe('none');
     expect(calls).toEqual([]);
     expect(getTaoAccount()).toMatchObject({ state: 'none', me: null, trouble: false });
+  });
+});
+
+describe('where the default service is the model', () => {
+  test('on a copy served with the account service, signed in or not and even when the service does not answer', () => {
+    for (const state of ['unknown', 'none', 'out', 'in'] as const) expect(taoIsService(state, true)).toBe(true);
+  });
+
+  test('not on a copy without it, where nobody can sign in', () => {
+    expect(taoIsService('unknown', false)).toBe(false);
+    expect(taoIsService('none', false)).toBe(false);
+  });
+});
+
+describe('the human check', () => {
+  test('a hostname missing from the widget is named as the site\'s set-up, not the visitor\'s mistake', () => {
+    expect(turnstileSaid('110200', 'en')).toMatch(/not set up for this site yet \(Turnstile error 110200: this hostname is not on the widget's list\)\. Nobody can sign in here until the site's owner adds it\./);
+    expect(turnstileSaid('110200', 'zh')).toMatch(/Turnstile 错误 110200:组件的主机名列表里没有本站/);
+  });
+
+  test('other set-up errors, a wrong clock, a blocked load and a failed challenge each get their own words', () => {
+    expect(turnstileSaid('110100', 'en')).toMatch(/not set up correctly for this site \(Turnstile error 110100\)/);
+    expect(turnstileSaid('400020', 'en')).toMatch(/not set up correctly/);
+    expect(turnstileSaid('200100', 'en')).toMatch(/clock looks wrong/);
+    expect(turnstileSaid('200500', 'en')).toMatch(/could not be loaded/);
+    expect(turnstileSaid('300030', 'en')).toMatch(/could not be completed \(Turnstile error 300030\)\. Reload the page/);
+    expect(turnstileSaid('', 'en')).toBe('The human check could not be completed. Reload the page; if it keeps failing, try another browser or network.');
+    expect(turnstileSaid('600010', 'zh')).toContain('人机验证没有完成(Turnstile 错误 600010)');
+  });
+
+  test('where the account service asks for no check, the widget is a token of nothing with no problem', async () => {
+    const widget = await turnstileWidget({} as HTMLElement, 'password', 'en');
+    expect(widget.available).toBe(true);
+    expect(widget.token()).toBe('');
+    expect(widget.problem()).toBe('');
+    widget.reset();
   });
 });
 
@@ -278,7 +317,7 @@ describe('one streamed answer', () => {
     const error = await collect(streamTao([{ role: 'user', content: 'hi' }], undefined, 'en')).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(TaoError);
     expect((error as TaoError).kind).toBe('rate_limit');
-    expect((error as TaoError).message).toMatch(/usage limit was reached; try again in about 2 min/);
+    expect((error as TaoError).message).toBe("TaoChronos's usage limit was reached; try again in about 2 min.");
   });
 
   test('an ended sign-in, a refusal and an outage are told apart', async () => {

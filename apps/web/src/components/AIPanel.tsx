@@ -10,7 +10,8 @@
  *
  * 生成任务由对话运行时(lib/chat-runtime)持有,不属于本组件:切换页面、换盘、
  * 打开别的对话都不会打断它;本组件常驻(切页只隐藏),回来即见最新进度。
- * 通道与 Key 在「设置」页配置;Prompt 由本地知识库装配,与网关同源同规则。
+ * 与 TaoChronos 账户服务一同提供的站点(zixi.impf.ai)只用它的默认服务 Tao-R1,登录即可,没有可配置的通道;
+ * 其他副本的通道与 Key 在「设置」页配置。Prompt 由本地知识库装配,与网关同源同规则。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -24,7 +25,6 @@ import {
 import {
   loadDirectProviders,
   providerReady,
-  channelChosen,
   effectiveChannel,
   streamDirect,
   streamGateway,
@@ -54,7 +54,7 @@ import type { Profile } from '../lib/profiles.js';
 import { usePwa } from '../lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
 import { ZIXI_CONSTITUTION } from '../lib/agents.js';
-import { streamTao, TAO_LABEL, useTaoAccount } from '../lib/taochronos.js';
+import { streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
 import { toast } from '../lib/toast.js';
 import { localDateKey } from '../lib/usage-limit.js';
 import {
@@ -309,9 +309,18 @@ export function AIPanel({
 }: Props) {
   // 页面隐藏时只跟随任务状态,不随每个字重渲染;回到本页即切回实时快照
   const snap = useRuntimeSnapshot(active);
-  // 实际通道:本站有 TaoChronos 账户而自己没配模型时默认走 tao;选了 tao 而本站没有账户服务时退回直连
+  // 实际通道:与 TaoChronos 账户服务一同提供的站点只用它的默认服务;其他副本用设置里选的通道
   const tao = useTaoAccount();
-  const channel = effectiveChannel(storedChannel, channelChosen(), tao.state, providerReady(loadDirectProviders()[0]));
+  const channel = effectiveChannel(storedChannel, taoIsService(tao.state));
+  /** 默认服务此刻不能作答的原因(可以作答时为 null) */
+  const taoBlocked = (): string | null =>
+    tao.state === 'in'
+      ? null
+      : tao.state === 'unknown'
+        ? '正在连接账户服务,请稍后再试'
+        : tao.state === 'none'
+          ? 'TaoChronos 账户服务还没有接到本站,暂时无法解读'
+          : `请先到「我」页登录 TaoChronos 账户(紫析使用 ${TAO_LABEL} 作答,无需其他设置)`;
   const [system, setSystem] = useState<SystemMode>('ziwei');
   const chartHash = chart.meta.chartHash;
 
@@ -572,8 +581,9 @@ export function AIPanel({
   /** 当前通道下的回答方;直连模型未配置好时提示并返回 null */
   const resolveAnswerers = (): { label: string; make: (ask: Ask) => RunTarget['run'] }[] | null => {
     if (channel === 'tao') {
-      if (tao.state !== 'in') {
-        toast('请先到「我」页登录 TaoChronos 账户,或在设置里配置自己的模型', { tone: 'error' });
+      const blocked = taoBlocked();
+      if (blocked) {
+        toast(blocked, { tone: 'error' });
         return null;
       }
       return [{ label: TAO_LABEL, make: taoRunner }];
@@ -649,6 +659,15 @@ export function AIPanel({
     const userTurn = cur.turns[u];
     if (!userTurn) return;
     const label = turn.label ?? '';
+    // 默认服务的站点:旧对话里由别的模型作答的那一条,也交给默认服务重试,并改记在它名下
+    const viaTao = channel === 'tao';
+    if (viaTao) {
+      const blocked = taoBlocked();
+      if (blocked) {
+        toast(blocked, { tone: 'error' });
+        return;
+      }
+    }
     const ask: Ask = {
       sys: isSystemMode(userTurn.system) ? userTurn.system : 'ziwei',
       skillKey: userTurn.skill && ALL_SKILLS[userTurn.skill] ? userTurn.skill : '',
@@ -657,8 +676,8 @@ export function AIPanel({
     };
     let run: RunTarget['run'];
     try {
-      if (label === GATEWAY_LABEL) run = gatewayRunner(ask);
-      else if (label === TAO_LABEL) run = taoRunner(ask);
+      if (viaTao) run = taoRunner(ask);
+      else if (label === GATEWAY_LABEL) run = gatewayRunner(ask);
       else {
         const providers = loadDirectProviders();
         const i = providers.findIndex((p) => p.label === label);
@@ -674,7 +693,8 @@ export function AIPanel({
     }
     stickRef.current = true;
     setShowJump(false);
-    chatRuntime.start(cur, [{ turnIndex: index, run }]);
+    const base = viaTao && label !== TAO_LABEL ? { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, label: TAO_LABEL } : x)) } : cur;
+    chatRuntime.start(base, [{ turnIndex: index, run }]);
   };
 
   const stop = () => {
@@ -1229,7 +1249,7 @@ export function AIPanel({
               </div>
             </div>
             <p className="chat-disclaimer">
-              <span title="在「设置」页切换通道">通道 · {channelText}</span> · 解读仅供参考,不构成医疗/投资/重大决策建议
+              <span title={channel === 'tao' ? 'TaoChronos 的默认服务,登录账户即可使用' : '在「设置」页切换通道'}>通道 · {channelText}</span> · 解读仅供参考,不构成医疗/投资/重大决策建议
             </p>
           </div>
         </div>
