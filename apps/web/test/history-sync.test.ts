@@ -2114,6 +2114,59 @@ describe('when the notes cannot be written (the browser’s storage is at its li
   });
 });
 
+describe('notes put together after a tab could not write', () => {
+  test('“keep these” that another tab has answered since is not opened again', async () => {
+    const server = site();
+    const storage = createMemoryStorage();
+    const f = flakyNotes();
+    const one = device(server, { storage, notes: f.storage });
+    const two = device(server, { storage, notes: f.inner });
+    const b = device(server); // another device
+    for (const d of [one, two, b]) {
+      d.sync.setAccount(ANN, true);
+      d.sync.choose('on');
+    }
+    const c = chat('in the backup', T0 - 9000);
+    one.store.save(c);
+    await one.sync.sync();
+    await b.sync.sync();
+    server.world.now = T0 + 1000;
+    one.store.remove(c.id);
+    await one.sync.sync();
+    await b.sync.sync();
+    expect(kept(server)).toEqual([]);
+
+    // the backup is put back in tab two; tab one sees the asking in the notes
+    server.world.now = T0 + 60_000;
+    two.store.save(c);
+    two.sync.restored();
+    expect(one.sync.ready()).toBe(true);
+    // tab one then notes something of its own, which does not fit
+    f.state.failAll = true;
+    const gone = chat('written and deleted at once', T0 + 59_000);
+    one.store.save(gone);
+    one.store.remove(gone.id);
+    // tab two answers the asking: the conversation is back in the account
+    await two.sync.sync();
+    expect(keptTitles(server)).toEqual(['in the backup']);
+    expect(notesOf(two).merge).toBeUndefined();
+
+    // room again: tab one's notes and the storage's are put together
+    f.state.failAll = false;
+    one.sync.reload();
+    expect(notesOf(one).merge).toBeUndefined();
+    expect(notesOf(one).deleted).toEqual({ [gone.id]: expect.any(Number) });
+    // so a deletion made elsewhere after that stands on this device
+    await b.sync.sync();
+    server.world.now = T0 + 120_000;
+    b.store.remove(c.id);
+    await b.sync.sync();
+    await one.sync.sync();
+    expect(titles(one.store)).toEqual([]);
+    expect(keptTitles(server)).toEqual([]);
+  });
+});
+
 describe('taking a device over for another account', () => {
   test('from then on the device’s conversations are kept in that account, and the first account’s are untouched', async () => {
     const server = site();

@@ -180,10 +180,16 @@ class Stop extends Error {
 
 const emptyLedger = (l: Ledger | null | undefined): boolean => !l || (l.sweeps.length === 0 && Object.keys(l.deleted).length === 0);
 
-/** The choice some notes hold, and whose device they say this is. */
-const said = (kept: Kept): { choice?: SyncChoice; linked?: string } => ({
+/** What this tab last saw the notes say: the choice, whose device this is, and the asking that was open. */
+interface Said {
+  choice?: SyncChoice;
+  linked?: string;
+  asked?: number;
+}
+const said = (kept: Kept): Said => ({
   ...(kept.choice ? { choice: kept.choice } : {}),
   ...(kept.linked ? { linked: kept.linked } : {}),
+  ...(kept.merge ? { asked: kept.merge.asked } : {}),
 });
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -239,8 +245,8 @@ export class HistorySync {
   private unsaved = false;
   /** the notes as the browser's storage held them when this tab last read or wrote them */
   private seen: string | null = null;
-  /** ...and the choice they held then, and whose device it was */
-  private stored: { choice?: SyncChoice; linked?: string } = {};
+  /** ...and what they said then of the choice, of whose device this is, and of an asking that was open */
+  private stored: Said = {};
   private user: string | null = null;
   private service = false;
   /** the site answered that it keeps no history (an older deployment, or one without the store) */
@@ -1024,8 +1030,11 @@ export class HistorySync {
       ledger = join(ledger, owed[whose.linked]!);
       delete owed[whose.linked];
     }
-    // an asking this tab could not write is still an asking: the later of the two stands
-    const asking = same && other.merge && (!whose.merge || other.merge.asked > whose.merge.asked) ? other.merge : whose.merge;
+    // an asking this tab made and could not write is still an asking, and the later of the two stands. One this
+    // tab only saw in the notes is the notes' to say: another tab may have answered it since, and it is not opened again
+    const made = chose ? mine.merge : same && mine.merge && mine.merge.asked !== this.stored.asked ? mine.merge : undefined;
+    const theirs = !chose || same ? notes.merge : undefined;
+    const asking = made && theirs ? (made.asked > theirs.asked ? made : theirs) : (made ?? theirs);
     const { choice: _choice, linked: _linked, merge: _merge, owed: _owed, ...rest } = notes;
     this.kept = {
       ...rest,
