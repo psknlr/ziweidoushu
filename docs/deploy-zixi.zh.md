@@ -293,8 +293,11 @@ Cloudflare 对 Worker 静态文件的请求不收费,而紫析的请求几乎全
 ### 保持不变的部分
 
 - **GitHub Pages**(<https://psknlr.github.io/ziweidoushu/>)由它自己的工作流 **Deploy Pages** 在每次推送到
-  `main` 时部署。那一份没有账户功能,也不会要求登录。如果它的运行失败并提示
-  *“Deployment failed, try again later”*,打开那次运行,点 **Re-run failed jobs**。
+  `main` 时部署。那一份没有账户功能,也不会要求登录。
+  GitHub 的 Pages 服务有时会在创建部署几秒后直接拒绝,提示 *“Deployment failed, try again later”*。
+  这不是构建的问题。工作流会自动重试,最多三次。三次都失败时,打开那次运行,点 **Re-run failed jobs**。
+  过了几小时仍然失败:仓库 → **Settings** → **Pages** → **Build and deployment** → 把 **Source** 改成
+  *Deploy from a branch*,再改回 *GitHub Actions*,然后重新运行。还不行的话,把失败运行的地址发给 GitHub Support。
 - **Android 与 iOS 应用**照常构建。它们使用用户在「我 → 设置」里配置的模型接口。
 
 ---

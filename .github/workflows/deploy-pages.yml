@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url || steps.deployment3.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
@@ -40,5 +40,21 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/dist
+      # GitHub Pages 有时会在创建部署后几秒内直接报 "Deployment failed, try again later"(服务端原因,产物本身没有问题;
+      # 2026-12-05、12-06 两次推送都遇到)。同一份产物隔一会儿再试,最多三次;三次都失败,作业才算失败。
       - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: 第一次失败:等 45 秒再试
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+      - id: deployment2
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: 第二次失败:等 120 秒再试
+        if: steps.deployment2.outcome == 'failure'
+        run: sleep 120
+      - id: deployment3
+        if: steps.deployment2.outcome == 'failure'
         uses: actions/deploy-pages@v4

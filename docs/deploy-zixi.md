@@ -301,8 +301,12 @@ sign-in calls (`/auth/…`) and `/index.html` run the Worker and count against t
 ### What stays as it was
 
 - **GitHub Pages** (<https://psknlr.github.io/ziweidoushu/>) is deployed by its own workflow, **Deploy Pages**,
-  on every push to `main`. That copy has no accounts and does not ask for one. If its run fails with
-  *"Deployment failed, try again later"*, open the run and click **Re-run failed jobs**.
+  on every push to `main`. That copy has no accounts and does not ask for one.
+  GitHub's Pages service sometimes refuses a deployment a few seconds after creating it, with *"Deployment
+  failed, try again later"*. The build is not at fault. The workflow tries three times by itself. If all three
+  fail, open the run and click **Re-run failed jobs**. If it still fails hours later: repository → **Settings** →
+  **Pages** → **Build and deployment** → set **Source** to *Deploy from a branch*, then back to *GitHub Actions*,
+  and re-run. If that does not help either, send the address of the failed run to GitHub Support.
 - **The Android and iOS apps** are built as before. They use a model endpoint the person sets up under You →
   Settings.
 
