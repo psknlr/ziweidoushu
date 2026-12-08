@@ -532,7 +532,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     return (
       <div key={i} className={`msg assistant${turn.error ? ' error' : ''}${streaming ? ' streaming' : ''}`}>
         <div className="msg-head">
-          <i className="msg-mark" aria-hidden="true" />
+          <Logo size={18} className="msg-mark" decorative />
           <span className="msg-who">{turn.label || 'ZiXi'}</span>
           {streaming && <span className="msg-live">{t(T.generating)}</span>}
           {turn.stopped && <span className="msg-flag">{t(T.stopped)}</span>}
