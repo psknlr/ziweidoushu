@@ -861,7 +861,7 @@ export function AIPanel({
     return (
       <div key={i} className={`msg assistant${t.error ? ' error' : ''}${streaming ? ' streaming' : ''}`}>
         <div className="msg-head">
-          <i className="msg-mark" aria-hidden="true" />
+          <Logo size={18} className="msg-mark" decorative />
           <span className="msg-who">{t.label || '智能体'}</span>
           {streaming && <span className="msg-live">生成中</span>}
           {t.stopped && <span className="msg-flag">已停止</span>}
