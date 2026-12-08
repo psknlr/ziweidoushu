@@ -110,7 +110,7 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 `ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`,CI 会自动改用私有密钥;
 注意换密钥后已装机的用户需卸载重装一次(可先用「设置 → 数据备份」导出再恢复)。
 
-**改名与升级**:应用自 0.4.0 起更名为「紫析」并换用紫玉璧图标,包名 `com.ziwei.workbench` 与签名密钥都没有变,
+**改名与升级**:应用自 0.4.0 起更名为「紫析」并换用紫玉璧图标(0.8.1 起换成新标志),包名 `com.ziwei.workbench` 与签名密钥都没有变,
 旧版「紫微斗数工作台」直接覆盖安装即可,档案、对话与设置全部保留(桌面图标与名称随之更新)。
 
 **从旧版升级**:2026-09-17 之前的 CI 产物每次构建用随机 debug 密钥签名,首次升级到稳定签名版本
@@ -127,13 +127,13 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 - 网页版(PWA)的离线缓存与更新流程与 App 无关,见 [PWA 说明](pwa.md);
 - 兜底:「设置 → 关于 → 清除页面缓存并重新载入」。
 
-确认版本:「我 → 设置 → 这个 App」显示「安装包版本 0.8.0.<构建号> · Android」,桌面名称为「紫析」
+确认版本:「我 → 设置 → 这个 App」显示「安装包版本 0.8.1.<构建号> · Android」,桌面名称为「紫析」
 (「关于」里的版本号是在线版界面的版本,两者各自更新)。
 
 ## 图标与启动页
 
 - 桌面图标:`res/mipmap-*/ic_launcher*.png`(旧版系统的方形 / 圆形图标)与自适应图标
-  (`mipmap-anydpi-v26/ic_launcher.xml`:前景 `ic_launcher_foreground.png` 紫玉璧,底色 `@color/ic_launcher_background`)。
+  (`mipmap-anydpi-v26/ic_launcher.xml`:前景 `ic_launcher_foreground.png` 为标志(0.8.1 起换成紫色玉环、银环与粉色四芒星),底色 `@color/ic_launcher_background`)。
 - 启动页:`values/styles.xml` 的 `AppTheme.NoActionBarLaunch`(androidx core-splashscreen),夜色底
   (`@color/splash_background`)+ 居中的 `drawable-*/splash_icon.png`;Android 12+ 由系统启动页呈现,
   更早的版本由兼容库按同一组属性绘制。替换图片时保持画布比例(288dp 画布,图形落在中央 192dp 圆内)。
