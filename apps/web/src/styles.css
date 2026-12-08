@@ -109,7 +109,7 @@ button { touch-action: manipulation; font-family: inherit; }
 }
 .app-header-inner { display: flex; align-items: center; gap: 12px; min-height: 60px; padding-top: 8px; padding-bottom: 8px; }
 .brand { display: flex; align-items: center; gap: 11px; margin-right: auto; min-width: 0; }
-.brand svg { flex: 0 0 auto; }
+.brand .logo { flex: 0 0 auto; display: block; }
 .brand-text { min-width: 0; }
 .brand-text h1 {
   font-family: var(--font-display);
@@ -164,7 +164,7 @@ button { touch-action: manipulation; font-family: inherit; }
   .app-header-inner { min-height: 52px; padding-top: 6px; padding-bottom: 6px; }
   .view-area { padding-top: 12px; padding-bottom: 14px; }
   .view-stack { gap: 12px; }
-  .brand svg { width: 32px; height: 32px; }
+  .brand .logo { width: 32px; height: 32px; }
   .brand-text h1 { font-size: 20px; letter-spacing: 6px; }
   .brand-sub { font-size: 9.5px; letter-spacing: 1px; }
   .nav-top { display: none; }
@@ -723,7 +723,7 @@ input[type='checkbox']:focus-visible { outline: 2px solid var(--gold-bright); ou
 
 /* 空状态:问候 + 起手式 */
 .chat-hero { margin: auto 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 12px 0 8px; }
-.chat-hero > svg { filter: drop-shadow(0 8px 26px rgba(150, 120, 255, 0.5)); }
+.chat-hero > .logo { display: block; filter: drop-shadow(0 8px 26px rgba(190, 110, 255, 0.45)); }
 .chat-hero h3 { font-family: var(--font-display); font-size: 25px; font-weight: 700; letter-spacing: 2px; line-height: 1.35; margin: 18px 0 8px; color: var(--text); }
 .hero-sub { font-size: 13px; color: var(--text-dim); line-height: 1.75; margin: 0 0 22px; max-width: 520px; }
 .starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 600px; }
@@ -1400,7 +1400,7 @@ select.members-add { padding-right: 30px; }
   /* 空状态:去掉大图标,起手式排成一行四个,不被输入框挡住 */
   .chat-thread { padding-top: 12px; padding-bottom: 16px; gap: 20px; }
   .chat-hero { margin: 0; padding: 0; }
-  .chat-hero > svg { display: none; }
+  .chat-hero > .logo { display: none; }
   .chat-hero h3 { font-size: 18px; margin: 0 0 4px; }
   .hero-sub { margin-bottom: 10px; }
   .starters { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: none; gap: 8px; }

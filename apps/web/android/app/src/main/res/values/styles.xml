@@ -17,7 +17,7 @@
     </style>
 
     <!--
-      启动页(androidx core-splashscreen):夜色底 + 居中的紫玉璧。
+      启动页(androidx core-splashscreen):夜色底 + 居中的标志(紫色玉环、银环与粉色四芒星)。
       Android 12+ 由系统启动页呈现,更早的版本由兼容库用同一组属性绘制,各版本外观一致。
       splash_icon 画布 288dp,图形落在中央 192dp 圆内(系统会按圆形裁切)。
     -->

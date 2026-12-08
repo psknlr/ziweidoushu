@@ -178,7 +178,7 @@ details.z-more[open] > summary::before { content: '▾ '; }
 
 /* phones: the six starting points fit above the composer without scrolling */
 @media (max-width: 720px) {
-  .chat-hero > svg { width: 46px; height: 46px; }
+  .chat-hero > .logo { width: 46px; height: 46px; }
   .chat-hero h3 { font-size: 21px; margin: 12px 0 6px; }
   .chat-hero .hero-sub { margin-bottom: 14px; }
   .starters.six { gap: 8px; }

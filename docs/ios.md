@@ -184,7 +184,7 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
 - `capacitor.config.ts`:`ios.contentInset = 'never'`,页面用 `env(safe-area-inset-*)` 自行避让刘海、灵动岛与底部横条;
   `server.allowNavigation`、`server.errorPath` 与 `ios.appendUserAgent` 让 App 打开在线版并在打不开时回到本机副本(CI 在 `cap sync` 后核对)。
 - `App/App/public/` 与 `capacitor.config.json` 由 `npx cap sync ios` 生成,不入库。
-- 图标 `Assets.xcassets/AppIcon.appiconset`(1024×1024 单图,紫玉璧)与启动图 `Splash.imageset`(紫玉璧 + 「紫析」字标)可直接替换同名文件。
+- 图标 `Assets.xcassets/AppIcon.appiconset`(1024×1024 单图,0.8.1 起为紫色玉环与粉色四芒星的新标志)与启动图 `Splash.imageset`(标志 + 「紫析」字标)可直接替换同名文件。
 
 ## 常见问题
 
