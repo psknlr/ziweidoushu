@@ -525,7 +525,7 @@ describe('what the Worker requires before a request reaches a store', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       expect((await ask(env, 'GET', '/api/me/sync', { session: annSession })).status).toBe(200);
-      expect(logged).toHaveBeenCalledWith('history limit', 'Error');
+      expect(logged).toHaveBeenCalledWith('api limit', 'Error');
     } finally {
       logged.mockRestore();
     }

@@ -27,13 +27,15 @@ import { usePwa } from '../lib/pwa.js';
 import { askHistoryFirst, useHistorySync } from '../lib/history-sync-instance.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
 import { HistoryPrompt } from './HistorySync.js';
-import { streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
+import { newTurnId, streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
+import { useQuota } from '../lib/zixi-quota.js';
 import { dailyCard, tarotStore } from '../lib/tarot-store.js';
 import { localDate } from '../lib/tasks.js';
 import { toast } from '../lib/toast.js';
 import { memoryStore } from '../lib/zixi-stores.js';
 import { IconArrowDown, IconArrowUp, IconClose, IconCompose, IconContinue, IconCopy, IconDownload, IconMore, IconRetry, IconSidebar, IconStop, IconTrash } from './Icons.js';
 import { Logo } from './Logo.js';
+import { QuotaNote } from './QuotaNote.js';
 
 /** every ZiXi conversation is filed under this key in the chat store (chart readings use the chart's hash) */
 export const CORE_KEY = 'zixi:core';
@@ -48,7 +50,7 @@ export interface CoreChatProps {
   /** open this stored conversation (from a "finished in the background" notice) */
   openRequest: { id: string; nonce: number } | null;
   chartLoaded: boolean;
-  onNavigate: (target: { view: View; nourish?: NourishSection; chartReading?: boolean }) => void;
+  onNavigate: (target: { view: View; nourish?: NourishSection; chartReading?: boolean; anchor?: 'invite' }) => void;
 }
 
 /** The chat runtime's own status lines, in English (it writes them in Chinese). */
@@ -193,7 +195,8 @@ const DOMAIN_TAG: Record<Route['domain'], Text> = { nourish: { en: 'Nourish', zh
 
 interface Answerer {
   label: string;
-  stream: (messages: ChatMessage[], signal: AbortSignal) => AsyncGenerator<{ text?: string; reasoning?: string }>;
+  /** `ask`: the question's id at the model service (only TaoChronos's default service uses it) */
+  stream: (messages: ChatMessage[], signal: AbortSignal, ask: string) => AsyncGenerator<{ text?: string; reasoning?: string; notice?: string }>;
 }
 
 export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNavigate }: CoreChatProps) {
@@ -312,7 +315,12 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
   const providers = loadDirectProviders();
   // a copy served with TaoChronos's account service answers with its default service, and has no other model
   const resolved = effectiveChannel(channel, taoIsService(tao.state));
-  const taoAnswerer: Answerer = { label: TAO_LABEL, stream: (messages, signal) => streamTao(messages, signal, lang) };
+  // today's questions: the line under the box, or above it when they are used up (components/QuotaNote.tsx)
+  const quota = useQuota();
+  const quotaSpentNow = tao.state === 'in' && quota !== null && quota.limit !== null && (quota.left ?? 0) <= 0;
+  const openInvite = () => onNavigate({ view: 'you', anchor: 'invite' });
+  const openAccount = () => onNavigate({ view: 'you' });
+  const taoAnswerer: Answerer = { label: TAO_LABEL, stream: (messages, signal, ask) => streamTao(messages, signal, lang, ask) };
   const directAnswerer = (i: 0 | 1): Answerer => ({ label: providers[i].label, stream: (messages, signal) => streamDirect(providers[i], messages, signal, lang) });
 
   /** Who answers here, or why nobody can yet and where that is put right (`wait`: the account service is still being asked). */
@@ -359,9 +367,10 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     return { prompt: buildCorePrompt({ lang, route: r, today, nourishPrompt, memory: memoryPrompt(memory, kind, lang), chartLoaded }), route: r };
   };
 
-  const runnerFor = (answerer: Answerer, prompt: string, hist: ChatMessage[], sent: string): RunTarget['run'] => {
+  /** `ask`: the question's id at the model service, the same for every request of it (it is counted once) */
+  const runnerFor = (answerer: Answerer, prompt: string, hist: ChatMessage[], sent: string, ask: string): RunTarget['run'] => {
     const messages: ChatMessage[] = [{ role: 'system', content: prompt }, ...hist, { role: 'user', content: sent }];
-    return (signal, partial) => answerer.stream(partial ? [...messages, { role: 'assistant', content: partial }, { role: 'user', content: CONTINUE_PROMPT }] : messages, signal);
+    return (signal, partial) => answerer.stream(partial ? [...messages, { role: 'assistant', content: partial }, { role: 'user', content: CONTINUE_PROMPT }] : messages, signal, ask);
   };
 
   const send = (override?: string) => {
@@ -380,13 +389,14 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     const base = shown ? latestCopy(chatStore, shown) : newConversation(CORE_KEY, 'ZiXi', new Date());
     const userTurn: ChatTurn = { role: 'user', content: text, at: now, system: 'zixi', skill: r.domain, ...(r.crisis ? { mode: 'crisis' } : {}) };
     const startIndex = base.turns.length + 1;
+    const asks = who.ok.map(() => newTurnId());
     const next: Conversation = {
       ...base,
       title: base.title || conversationTitle(text, 'ZiXi'),
-      turns: [...base.turns, userTurn, ...who.ok.map((a): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label }))],
+      turns: [...base.turns, userTurn, ...who.ok.map((a, i): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label, ask: asks[i] }))],
       updatedAt: laterIso(base.updatedAt, Date.parse(now)),
     };
-    const targets: RunTarget[] = who.ok.map((a, i) => ({ turnIndex: startIndex + i, run: runnerFor(a, prompt, historyFor(base, a.label), text) }));
+    const targets: RunTarget[] = who.ok.map((a, i) => ({ turnIndex: startIndex + i, run: runnerFor(a, prompt, historyFor(base, a.label), text, asks[i]!) }));
     if (!chatRuntime.start(next, targets)) return;
     stickRef.current = true;
     setShowJump(false);
@@ -434,9 +444,11 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     const { prompt } = systemPromptFor(userTurn.content);
     stickRef.current = true;
     setShowJump(false);
+    // Continue and Retry ask the same question again: under its id, so that it is not counted again today
+    const ask = turn.ask ?? newTurnId();
     // an answer first given by a model that is no longer the one here is retried by the one that is, under its own name
-    const base = turn.label === answerer.label ? cur : { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, label: answerer.label } : x)) };
-    chatRuntime.start(base, [{ turnIndex: index, run: runnerFor(answerer, prompt, historyFor({ ...cur, turns: cur.turns.slice(0, u) }, turn.label ?? ''), userTurn.content) }]);
+    const base = { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, label: answerer.label, ask } : x)) };
+    chatRuntime.start(base, [{ turnIndex: index, run: runnerFor(answerer, prompt, historyFor({ ...cur, turns: cur.turns.slice(0, u) }, turn.label ?? ''), userTurn.content, ask) }]);
   };
 
   const stop = () => {
@@ -770,6 +782,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
               </div>
             )}
             {!online && <p className="composer-note">{t(T.offline)}</p>}
+            {resolved === 'tao' && quotaSpentNow && <QuotaNote onInvite={openInvite} onSignIn={openAccount} />}
             <div className="composer-box">
               <textarea
                 ref={inputRef}
@@ -807,6 +820,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
                 )}
               </div>
             </div>
+            {resolved === 'tao' && !quotaSpentNow && <QuotaNote onInvite={openInvite} onSignIn={openAccount} />}
             <p className="chat-disclaimer">{t(T.disclaimer)}</p>
           </div>
         </div>

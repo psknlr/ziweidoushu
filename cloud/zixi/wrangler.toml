@@ -1,7 +1,8 @@
 # ZiXi on Cloudflare — the Worker serving https://zixi.impf.ai: the static site, and its sign-in (README.md).
-# Deployed by .github/workflows/deploy-zixi.yml through deploy.sh, which adds the one binding that depends on the
-# account: CONSOLE, the TaoChronos console Worker (a service binding), when the account has it.  Without it the site
-# still serves, /auth/* answers 404 accounts_off (nobody signs in) and /api/me/* answers 404 history_off.
+# Deployed by .github/workflows/deploy-zixi.yml through deploy.sh, which adds the two bindings that depend on the
+# account: CONSOLE, the TaoChronos console Worker, and RELAY, TaoChronos's model relay (service bindings), when the
+# account has them.  Without CONSOLE the site still serves, /auth/* answers 404 accounts_off (nobody signs in) and
+# /api/* answers 404.  Without RELAY a question goes to the relay at RELAY_URL over the internet.
 name = "zixi"
 main = "src/worker.ts"
 compatibility_date = "2025-09-01"
@@ -18,9 +19,9 @@ custom_domain = true
 # headers in `_headers` (the deploy copies it into the directory; it is read by wrangler, not published as a file).
 # The Worker runs first only for the console's sign-in, which it passes on, and for /index.html: the entry page under
 # its file name, which Cloudflare would answer with a redirect to / and the app's service worker needs as a page, to
-# keep for offline use (src/worker.ts), and for /api/me/…, a signed-in person's conversation history.  Nothing else
-# of a visit is a Worker request.  A path that is not a file answers 404: the app has one page and routes by query,
-# not by path
+# keep for offline use (src/worker.ts), and for /api/…: a signed-in person's conversation history (/api/me/…), their
+# questions to ZiXi's model (/api/chat) and their invitations (/api/promo).  Nothing else of a visit is a Worker
+# request.  A path that is not a file answers 404: the app has one page and routes by query, not by path
 [assets]
 directory = "../../apps/web/dist"
 binding = "ASSETS"
@@ -33,19 +34,42 @@ run_worker_first = ["/auth/*", "/account", "/account/*", "/api/*", "/index.html"
 name = "HISTORY"
 class_name = "UserHistory"
 
+# questions a day and invitations (src/promo.ts): one object for everyone, named "promo", with its own SQLite database
+# (invitation codes, who accepted whose invitation and when, today's question ids).  Created by the deploy too.
+# Never renamed: a new class would leave every invitation behind
+[[durable_objects.bindings]]
+name = "PROMO"
+class_name = "ZixiPromo"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["UserHistory"]
 
-# requests to /api/me a minute, per address: a listing and a conversation at a time, well under this in ordinary use
-# (a new device fetching a long history is the most there is)
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["ZixiPromo"]
+
+# the numbers of src/promo.ts.  PROMO_BASE: a signed-in person's questions a day to ZiXi's model (Tao-R1);
+# PROMO_PER_REFERRAL: more a day, for the rest of the month, for each new person who joined through their invitation
+# that month; PROMO_NEW_DAYS: an account older than this (by the console's record) cannot accept an invitation.  Days
+# and months are Beijing time.  A TaoChronos super VIP has no daily number here.  RELAY_URL: the relay, when RELAY is
+# not bound
+[vars]
+PROMO_BASE = "3"
+PROMO_PER_REFERRAL = "2"
+PROMO_NEW_DAYS = "7"
+RELAY_URL = "https://chat-api.impf.ai"
+
+# requests to /api a minute, per address: a listing and a conversation at a time, well under this in ordinary use
+# (a new device fetching a long history is the most there is); a question takes one to four
 [[ratelimits]]
 name = "HISTORY_LIMIT"
 namespace_id = "7421"
 simple = { limit = 600, period = 60 }
 
 # the Worker's own errors (console.error: an error's name, never a request) go to Workers Logs.  The per-request
-# invocation logs are off: the only requests this Worker sees are sign-in calls and a person's history exchanges
+# invocation logs are off: the only requests this Worker sees are sign-in calls, a person's history exchanges, their
+# questions and their invitations
 [observability]
 enabled = true
 

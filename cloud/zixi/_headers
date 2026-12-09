@@ -1,6 +1,6 @@
 # The response headers of the files Cloudflare serves for https://zixi.impf.ai (Workers static assets read this file
 # from the assets directory; the deploy copies it into apps/web/dist, and it is not published as a file).  They do
-# not apply to what the Worker itself answers (/auth/*, /account/*: src/worker.ts sets its own).
+# not apply to what the Worker itself answers (/auth/*, /account/*, /api/*: src/worker.ts sets its own).
 #
 # Content-Security-Policy, from what the app loads (checked in Chromium against a real build: README.md):
 #   script-src   the build's own module script (index.html has no inline script, and nothing uses eval), and
@@ -10,9 +10,10 @@
 #                without it — it is there so that a component writing a style attribute does not break in
 #                production only
 #   img-src      the icons, data: (the SVG arrow in the stylesheet, the generated splash screens) and blob:
-#   connect-src  this origin, the TaoChronos relay, and the two Open-Meteo hosts the personal plan's live weather
-#                uses (place search and current conditions; reached only after a person switches live weather on,
-#                and then only with the place they chose). No page script here can send anything to any other host
+#   connect-src  this origin (questions to the model go to /api/chat, which passes them on to the TaoChronos relay),
+#                and the two Open-Meteo hosts the personal plan's live weather uses (place search and current
+#                conditions; reached only after a person switches live weather on, and then only with the place they
+#                chose). No page script here can send anything to any other host
 #   worker-src, manifest-src   sw.js and manifest.webmanifest
 #   frame-src    Turnstile's widget
 /*
@@ -21,7 +22,7 @@
   Strict-Transport-Security: max-age=15552000
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), browsing-topics=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://chat-api.impf.ai https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
 
 # the entry page, the service worker and the manifest are asked again on every visit (an unchanged file answers 304):
 # a new deploy is seen at once

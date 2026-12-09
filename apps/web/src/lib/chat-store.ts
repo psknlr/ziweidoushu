@@ -30,6 +30,11 @@ export interface ChatTurn {
   stopped?: boolean;
   /** 附加状态说明(中断原因等),仅界面展示,不送模型 */
   notice?: string;
+  /**
+   * 这一问在模型服务那里的编号(回答一条):每个请求都带上它,「继续生成」与「重试」沿用,站点当天只计一次提问
+   * (lib/zixi-quota.ts)。只有 TaoChronos 默认服务用它
+   */
+  ask?: string;
 }
 
 export interface ConversationMember {

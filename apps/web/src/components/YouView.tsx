@@ -14,6 +14,7 @@ import { profileStore } from '../lib/nourish-store.js';
 import { cancelTask, newTask, setStatus, type TaskAction, type TaskCadence } from '../lib/tasks.js';
 import { memoryStore, tasksStore } from '../lib/zixi-stores.js';
 import { SettingsView } from './SettingsView.js';
+import { InviteCard } from './InviteCard.js';
 import { TaoAccountPanel } from './TaoAccountPanel.js';
 
 interface Props {
@@ -159,6 +160,7 @@ export function YouView({ busy, preset, onPresetChange, channel, onChannelChange
       </header>
 
       <TaoAccountPanel />
+      <InviteCard />
 
       <section className="panel">
         <h2>{t(T.langTitle)}</h2>

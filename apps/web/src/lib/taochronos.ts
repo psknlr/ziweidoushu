@@ -8,17 +8,20 @@
  * nothing to set up, no key to enter. Anywhere else (GitHub Pages, the installed apps, a self-hosted copy)
  * /auth/me is not there, nobody signs in, and ZiXi works with a model of the person's own.
  *
- * Models go through TaoChronos's relay (chat-api.impf.ai), which keeps no session: each call carries a short
- * pass the account service signed for this person. ZiXi sends the relay nothing but the chat request itself; it
- * never calls the relay's logging or feedback endpoints, so no ZiXi conversation is submitted to TaoChronos's
- * research records.
+ * A question goes to this site's own Worker (POST /api/chat), which counts it against the person's questions for
+ * the day (cloud/zixi/src/promo.ts; lib/zixi-quota.ts) and passes it on to TaoChronos's relay (chat-api.impf.ai)
+ * with the relay's pass for this person, which only the Worker holds. ZiXi sends nothing but the chat request
+ * itself; it never calls the relay's logging or feedback endpoints, so no ZiXi conversation is submitted to
+ * TaoChronos's research records.
  */
 import { useSyncExternalStore } from 'react';
 import { appKind } from './app-enter.js';
 import { CUT_REASONS, StreamReader, noAnswerMessage, type StreamDelta } from './reasoning.js';
+import { dropInvite, heldInvite, noteQuota, noteQuotaHeaders, quotaSpent, resetQuota } from './zixi-quota.js';
 
 export const TAO_SITE = 'https://chat.impf.ai';
-export const TAO_RELAY = 'https://chat-api.impf.ai/v1';
+/** Where a question is asked: this site's Worker, which counts it and passes it on to the relay. */
+export const TAO_CHAT = '/api/chat';
 export const TAO_MODEL = 'Tao-R1';
 export const TAO_LABEL = 'TaoChronos · Tao-R1';
 /**
@@ -89,9 +92,8 @@ export function setTaoFetch(fn: Fetch | null): void {
 /** Tests start from a clean slate. */
 export function resetTao(): void {
   account = { state: 'unknown', me: null, config: null, trouble: false };
-  pass = null;
-  asking = null;
   probing = null;
+  resetQuota();
 }
 
 /** A request to this origin's account API: its JSON, with `ok` and `status`; a network failure is status 0. */
@@ -153,11 +155,13 @@ export function probeTao(retryDelayMs = 1000, here?: boolean): Promise<TaoState>
     for (let i = 0; i < 3; i++) {
       const r = await taoApi('GET', '/auth/me');
       if (r.ok && /^usr_/.test(String(r.user ?? ''))) {
+        // another person than before: what was shown of the other's day goes
+        if (account.me && account.me.user !== r.user) resetQuota();
         set({ state: 'in', me: r as unknown as TaoMe, trouble: false });
         return 'in' as const;
       }
       if (r.status === 401 && (r.error === 'session' || r.sign_in)) {
-        pass = null;
+        resetQuota();
         set({ state: 'out', me: null, trouble: false });
         return 'out' as const;
       }
@@ -194,7 +198,7 @@ export const taoSecondStep = (grant: string, recovery: string) => taoApi('POST',
 
 export async function taoSignOut(): Promise<TaoAnswer> {
   const r = await taoApi('POST', '/auth/signout', {});
-  pass = null;
+  resetQuota();
   set({ state: 'out', me: null });
   return r;
 }
@@ -359,37 +363,66 @@ export async function turnstileWidget(box: HTMLElement, action: string, lang: 'e
   };
 }
 
-// ---- the relay's pass
-let pass: { pass: string; until: number } | null = null;
-let asking: Promise<string | null> | null = null;
+// ---- this person's questions a day and invitations (lib/zixi-quota.ts; the site's rules: cloud/zixi/src/promo.ts)
 
-/** This person's pass for the relay, asked of the account service through this origin and renewed two minutes before it ends. */
-export function relayPass(): Promise<string | null> {
-  if (account.state !== 'in') return Promise.resolve(null);
-  if (pass && pass.until - Date.now() > 120_000) return Promise.resolve(pass.pass);
-  asking ??= (async () => {
-    const asked = Date.now();
-    const r = await taoApi('POST', '/auth/pass', {});
-    if (r.ok && typeof r.pass === 'string') {
-      const life = Math.min(Number(r.seconds) || 600, 3600) * 1000;
-      pass = { pass: r.pass, until: asked + life - 10_000 };
-      return pass.pass;
-    }
-    if (r.status === 401) {
-      pass = null;
-      set({ state: 'out', me: null });
-    }
-    return pass && pass.until > Date.now() ? pass.pass : null;
-  })().finally(() => {
-    asking = null;
+/** A request to this site's own API for the person signed in: it names them (X-Zixi-User), as the site requires. */
+async function zixiApi(method: 'GET' | 'POST', path: string, body?: unknown): Promise<TaoAnswer> {
+  const user = account.me?.user;
+  if (account.state !== 'in' || !user) return { ok: false, status: 401, error: 'sign_in' };
+  try {
+    const res = await doFetch(path, {
+      method,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json', 'X-Zixi-User': user, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (res.status === 401) void probeTao();
+    return { ...(data && typeof data === 'object' && !Array.isArray(data) ? data : {}), ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false, status: 0, error: 'unavailable' };
+  }
+}
+
+/** Ask the site for this person's day: questions counted and left, invitations this month, their invitation code. */
+export async function refreshQuota(): Promise<boolean> {
+  const r = await zixiApi('GET', '/api/promo');
+  if (r.ok) noteQuota(r);
+  return r.ok;
+}
+
+let claiming: Promise<string | null> | null = null;
+/**
+ * The invitation this browser holds (it arrived as ?invite=…), told to the site now that the person is signed in.
+ * The site decides whether it counts (a new account, once in its life, not its own). Returns what the site said
+ * (`ok`, or why not), or null when there was nothing to tell or the site could not be asked (then it is asked
+ * again another time).
+ */
+export function claimInvite(): Promise<string | null> {
+  // one at a time: a second look while the first is on its way shares its answer
+  claiming ??= claimOnce().finally(() => {
+    claiming = null;
   });
-  return asking;
+  return claiming;
+}
+
+async function claimOnce(): Promise<string | null> {
+  const held = heldInvite();
+  if (!held || account.state !== 'in') return null;
+  const r = await zixiApi('POST', '/api/promo/claim', { code: held.code });
+  // not this time: no answer, signed out, the session someone else's, too many requests, the site's failure
+  if (r.status === 0 || r.status === 401 || r.status === 409 || r.status === 429 || r.status >= 500) return null;
+  dropInvite();
+  // 200 { ok: true, month } or { ok: false, error }: the answer's `ok` is the HTTP status's, so its error says which
+  if (r.status !== 200) return String(r.error ?? 'unknown_code');
+  return typeof r.error === 'string' && r.error ? r.error : 'ok';
 }
 
 export class TaoError extends Error {
   constructor(
     message: string,
-    readonly kind: 'sign_in' | 'rate_limit' | 'refused' | 'unavailable' | 'empty' | 'cut',
+    readonly kind: 'sign_in' | 'rate_limit' | 'quota' | 'refused' | 'unavailable' | 'empty' | 'cut',
   ) {
     super(message);
     this.name = 'TaoError';
@@ -401,7 +434,8 @@ export interface TaoMessage {
   content: string;
 }
 
-const newTurnId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+/** A new question's id: every request of the question carries it (X-Tao-Turn), so the question is counted once. */
+export const newTurnId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 /** What the model is told when its answer stopped at the output limit and is to be written on. */
 const WRITE_ON = {
@@ -417,19 +451,21 @@ interface TaoRound {
 }
 
 /**
- * One request to the relay, streamed. The request is the plain chat call the relay expects from a page: the pass,
- * a name for the turn, the messages. `thinking: false` asks for the least thinking the model does (the relay's own
- * switch for it), and none of it is sent back.
+ * One request of a question, streamed: the plain chat call, sent to this site's Worker, which counts the question
+ * and passes the call on to the relay (POST /api/chat). `thinking: false` asks for the least thinking the model
+ * does (the relay's own switch for it), and none of it is sent back.
  */
 async function* askTao(messages: TaoMessage[], ask: { thinking: boolean; turn: string }, signal: AbortSignal | undefined, lang: 'en' | 'zh'): AsyncGenerator<StreamDelta, TaoRound> {
   const say = (en: string, zh: string) => (lang === 'zh' ? zh : en);
-  const token = await relayPass();
-  if (!token) throw new TaoError(say('Please sign in to your TaoChronos account first (You → Account).', '请先登录 TaoChronos 账户(「我」→ 账户)。'), 'sign_in');
+  const user = account.me?.user;
+  if (account.state !== 'in' || !user) throw new TaoError(say('Please sign in to your TaoChronos account first (You → Account).', '请先登录 TaoChronos 账户(「我」→ 账户)。'), 'sign_in');
   let response: Response;
   try {
-    response = await doFetch(`${TAO_RELAY}/chat/completions`, {
+    response = await doFetch(TAO_CHAT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Tao-Account': token, 'X-Tao-Turn': ask.turn },
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Zixi-User': user, 'X-Tao-Turn': ask.turn },
       body: JSON.stringify({ model: TAO_MODEL, messages, stream: true, stream_options: { include_usage: true }, max_completion_tokens: MAX_OUTPUT_TOKENS, ...(ask.thinking ? {} : { thinking: { type: 'disabled' } }) }),
       ...(signal ? { signal } : {}),
     });
@@ -437,13 +473,18 @@ async function* askTao(messages: TaoMessage[], ask: { thinking: boolean; turn: s
     if ((error as { name?: string })?.name === 'AbortError') throw error;
     throw new TaoError(say('The TaoChronos model service could not be reached. Check your connection and try again.', '无法连接 TaoChronos 模型服务,请检查网络后重试。'), 'unavailable');
   }
+  noteQuotaHeaders(response.headers);
   if (!response.ok || !response.body) {
-    const detail = (await response.json().catch(() => null)) as { error?: { message?: string; type?: string } } | null;
-    const type = detail?.error?.type ?? '';
+    const detail = (await response.json().catch(() => null)) as { error?: { message?: string; type?: string } | string; quota?: unknown } | null;
+    const type = typeof detail?.error === 'string' ? detail.error : (detail?.error?.type ?? '');
     if (response.status === 401 || type === 'sign_in') {
-      pass = null;
       void probeTao();
       throw new TaoError(say('Your TaoChronos sign-in has ended. Please sign in again (You → Account).', 'TaoChronos 登录已失效,请重新登录(「我」→ 账户)。'), 'sign_in');
+    }
+    // today's questions are used up: said plainly, with when they start again and how to have more
+    if (response.status === 429 && type === 'zixi_quota') {
+      noteQuota(detail?.quota);
+      throw new TaoError(quotaSpent(detail?.quota && typeof detail.quota === 'object' ? (detail.quota as { limit: number | null; perReferral: number }) : null, lang), 'quota');
     }
     if (response.status === 429) {
       const retry = Number(response.headers.get('Retry-After')) || 0;
@@ -452,7 +493,7 @@ async function* askTao(messages: TaoMessage[], ask: { thinking: boolean; turn: s
         'rate_limit',
       );
     }
-    const message = String(detail?.error?.message ?? '').slice(0, 200);
+    const message = String((typeof detail?.error === 'object' ? detail?.error?.message : '') ?? '').slice(0, 200);
     throw new TaoError(say(`TaoChronos answered ${response.status}${message ? `: ${message}` : ''}.`, `TaoChronos 返回 ${response.status}${message ? `:${message}` : ''}。`), response.status >= 500 ? 'unavailable' : 'refused');
   }
   const reader = new StreamReader();
@@ -507,11 +548,12 @@ async function* askTao(messages: TaoMessage[], ask: { thinking: boolean; turn: s
  *  - the answer stops at the limit: it is written on from where it stopped (MAX_CONTINUATIONS times at most).
  * A reply that still has no answer ends with an error that says so; it never ends as an empty answer. An answer
  * that is still cut off after that ends with an error too, so the turn is marked unfinished and can be continued.
- * Every request of the one question carries the same turn name, so the relay counts it as one question.
+ * Every request of the one question carries the same turn name, so the site and the relay count it as one
+ * question. `turn`: the question's id, when it is one asked before (Continue, Retry), so that it is not counted
+ * again today; a new one otherwise.
  */
-export async function* streamTao(messages: TaoMessage[], signal?: AbortSignal, lang: 'en' | 'zh' = 'en'): AsyncGenerator<StreamDelta> {
+export async function* streamTao(messages: TaoMessage[], signal?: AbortSignal, lang: 'en' | 'zh' = 'en', turn: string = newTurnId()): AsyncGenerator<StreamDelta> {
   const say = (en: string, zh: string) => (lang === 'zh' ? zh : en);
-  const turn = newTurnId();
   const unfinished = say('The answer reached the output limit before it was finished. Use Continue to have it written on.', '回答在写完之前达到了输出上限。点「继续生成」可以接着写。');
   let written = '';
   let thinking = true;

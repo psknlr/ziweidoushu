@@ -202,3 +202,29 @@ details.z-more[open] > summary::before { content: '▾ '; }
 .history-line.ok i { background: var(--jade); }
 .history-line.bad { color: #fca5a5; }
 .history-line.bad i { background: #f87171; }
+
+/* ------------------------------------------------------------ questions a day and invitations */
+.quota-line { margin: 0; text-align: center; font-size: 11.5px; line-height: 1.6; color: var(--text-faint); text-wrap: balance; }
+.quota-line > * + * { margin-left: 6px; }
+.quota-line b { color: var(--text-dim); font-weight: 600; }
+.quota-line b.low { color: var(--gold-bright); }
+.quota-line .link-btn { white-space: nowrap; }
+.quota-line.held span { color: var(--gold-bright); }
+.quota-spent {
+  display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px;
+  color: #fde7c2; background: rgba(212, 185, 130, 0.1); border: 1px solid rgba(212, 185, 130, 0.5);
+}
+.quota-spent p { margin: 0; flex: 1 1 240px; font-size: 12.5px; line-height: 1.65; }
+.quota-spent .btn { flex: 0 0 auto; min-height: 34px; padding: 4px 16px; font-size: 13px; }
+.invite-card { scroll-margin-top: 80px; }
+.invite-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-top: 12px; }
+.invite-stats > div {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius-m);
+  background: var(--surface); border: 1px solid var(--border);
+}
+.invite-stats span { font-size: 11.5px; color: var(--text-faint); }
+.invite-stats b { font-size: 13.5px; color: var(--text); font-weight: 600; line-height: 1.55; }
+.invite-stats b.low { color: var(--gold-bright); }
+.invite-link { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.invite-link label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-dim); }
+.invite-link input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }

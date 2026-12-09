@@ -1,20 +1,22 @@
 /**
- * The TaoChronos client: who is signed in, the relay pass, and one streamed answer. The network is replaced, so
- * these tests say what ZiXi sends and how it reads the answers, not that the real service agrees.
+ * The TaoChronos client: who is signed in, the person's questions a day and invitations, and one streamed answer.
+ * The network is replaced, so these tests say what ZiXi sends and how it reads the answers, not that the real
+ * service agrees.
  */
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
   MAX_CONTINUATIONS,
   MAX_OUTPUT_TOKENS,
   TAO_HOST,
+  TAO_CHAT,
   TAO_MODEL,
-  TAO_RELAY,
   TaoError,
+  claimInvite,
   getTaoAccount,
   loadTaoConfig,
   normalPassword,
   probeTao,
-  relayPass,
+  refreshQuota,
   resetTao,
   setTaoFetch,
   streamTao,
@@ -28,6 +30,7 @@ import {
   turnstileSaid,
   turnstileWidget,
 } from '../src/lib/taochronos.js';
+import { getQuota, heldInvite, quotaSpent } from '../src/lib/zixi-quota.js';
 
 interface Call {
   url: string;
@@ -65,10 +68,28 @@ async function collect(stream: AsyncGenerator<{ text?: string; reasoning?: strin
   return out;
 }
 
+/** a localStorage of its own for each test (the invitation the browser holds is kept there) */
+function memoryStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (k: string) => items.get(k) ?? null,
+    key: (i: number) => [...items.keys()][i] ?? null,
+    removeItem: (k: string) => void items.delete(k),
+    setItem: (k: string, v: string) => void items.set(k, String(v)),
+  };
+}
+
 beforeEach(() => {
   resetTao();
   setTaoFetch(null);
+  Object.defineProperty(globalThis, 'localStorage', { value: memoryStorage(), configurable: true, writable: true });
 });
+
+const DAY = { used: 1, limit: 5, left: 4, base: 3, perReferral: 2, referrals: 1, resetsAt: 1_800_000_000_000, invite: 'abcd2345', tier: 'standard' };
 
 describe('where accounts exist', () => {
   test('only on the site served with the account service, or a build made for one', () => {
@@ -197,11 +218,11 @@ describe('signing in and out', () => {
     expect(await loadTaoConfig()).toEqual({ registration: 'off', turnstile: null });
   });
 
-  test('signing out forgets the person and the pass', async () => {
+  test("signing out forgets the person and their day's numbers", async () => {
     let signedIn = true;
-    const calls = network((call) => {
+    network((call) => {
       if (call.url === '/auth/me') return signedIn ? json(200, ME) : json(401, { error: 'session' });
-      if (call.url === '/auth/pass') return json(200, { pass: 'pass-1', seconds: 600 });
+      if (call.url === '/api/promo') return json(200, DAY);
       if (call.url === '/auth/signout') {
         signedIn = false;
         return json(200, { ok: true });
@@ -209,11 +230,11 @@ describe('signing in and out', () => {
       return json(404, {});
     });
     await probeTao(0, true);
-    expect(await relayPass()).toBe('pass-1');
+    expect(await refreshQuota()).toBe(true);
+    expect(getQuota()).toMatchObject({ left: 4 });
     await taoSignOut();
     expect(getTaoAccount()).toMatchObject({ state: 'out', me: null });
-    expect(await relayPass()).toBeNull();
-    expect(calls.filter((c) => c.url === '/auth/pass')).toHaveLength(1);
+    expect(getQuota()).toBeNull();
   });
 
   test('refusals are explained in the interface language, with tries left or a wait where given', () => {
@@ -226,30 +247,61 @@ describe('signing in and out', () => {
   });
 });
 
-describe('the relay pass', () => {
-  test('no pass is asked for while signed out', async () => {
+describe("the person's day and invitations", () => {
+  test('nothing is asked while signed out', async () => {
     const calls = network(() => json(401, { error: 'session' }));
     await probeTao(0, true);
     calls.length = 0;
-    expect(await relayPass()).toBeNull();
+    expect(await refreshQuota()).toBe(false);
+    localStorage.setItem('zixi.invite.v1', JSON.stringify({ code: 'abcd2345', at: Date.now() }));
+    expect(await claimInvite()).toBeNull();
+    expect(calls).toEqual([]);
+    expect(heldInvite()).not.toBeNull(); // kept for when they have signed in
+  });
+
+  test("the day is read from this site, naming the person, and kept as the site said it", async () => {
+    const calls = network((call) => (call.url === '/auth/me' ? json(200, ME) : json(200, DAY)));
+    await probeTao(0, true);
+    expect(await refreshQuota()).toBe(true);
+    const asked = calls.find((c) => c.url === '/api/promo')!;
+    expect(asked).toMatchObject({ method: 'GET', credentials: 'same-origin' });
+    expect(asked.headers['X-Zixi-User']).toBe(ME.user);
+    expect(getQuota()).toEqual({ used: 1, limit: 5, left: 4, base: 3, perReferral: 2, referrals: 1, resetsAt: 1_800_000_000_000, invite: 'abcd2345' });
+  });
+
+  test('an invitation held is told to the site once signed in, and then forgotten', async () => {
+    const calls = network((call) => (call.url === '/auth/me' ? json(200, ME) : json(200, { ok: true, month: '2026-12' })));
+    await probeTao(0, true);
+    localStorage.setItem('zixi.invite.v1', JSON.stringify({ code: 'abcd2345', at: Date.now() }));
+    expect(await claimInvite()).toBe('ok');
+    expect(calls.find((c) => c.url === '/api/promo/claim')).toMatchObject({ method: 'POST', body: { code: 'abcd2345' }, headers: { 'X-Zixi-User': ME.user } });
+    expect(heldInvite()).toBeNull();
+    calls.length = 0;
+    expect(await claimInvite()).toBeNull(); // nothing more to tell
     expect(calls).toEqual([]);
   });
 
-  test('a pass is reused until shortly before it ends, and concurrent requests share one call', async () => {
-    const calls = network((call) => (call.url === '/auth/me' ? json(200, ME) : json(200, { pass: `pass-${calls.length}`, seconds: 600 })));
+  test("the site's no is said and the invitation forgotten; a site that could not answer is asked another time", async () => {
+    let answer = json(200, { ok: false, error: 'not_new' });
+    network((call) => (call.url === '/auth/me' ? json(200, ME) : answer));
     await probeTao(0, true);
-    const [a, b] = await Promise.all([relayPass(), relayPass()]);
-    expect(a).toBe(b);
-    expect(await relayPass()).toBe(a);
-    expect(calls.filter((c) => c.url === '/auth/pass')).toHaveLength(1);
-    expect(calls.find((c) => c.url === '/auth/pass')).toMatchObject({ method: 'POST', credentials: 'same-origin', body: {} });
-  });
+    const hold = () => localStorage.setItem('zixi.invite.v1', JSON.stringify({ code: 'abcd2345', at: Date.now() }));
 
-  test('a 401 when asking for the pass means the sign-in ended', async () => {
-    network((call) => (call.url === '/auth/me' ? json(200, ME) : json(401, { error: 'session' })));
-    await probeTao(0, true);
-    expect(await relayPass()).toBeNull();
-    expect(getTaoAccount().state).toBe('out');
+    hold();
+    expect(await claimInvite()).toBe('not_new');
+    expect(heldInvite()).toBeNull();
+
+    hold();
+    answer = json(400, { error: 'code' });
+    expect(await claimInvite()).toBe('code');
+    expect(heldInvite()).toBeNull();
+
+    for (const status of [429, 500, 503]) {
+      hold();
+      answer = json(status, { error: 'busy' });
+      expect(await claimInvite()).toBeNull();
+      expect(heldInvite()).not.toBeNull();
+    }
   });
 });
 
@@ -257,44 +309,68 @@ describe('one streamed answer', () => {
   const signedIn = (relay: (call: Call) => Response) =>
     network((call) => {
       if (call.url === '/auth/me') return json(200, ME);
-      if (call.url === '/auth/pass') return json(200, { pass: 'the-pass', seconds: 600 });
       return relay(call);
     });
 
-  test('the request is the plain chat call: the pass, a turn id, the model and the messages, and nothing else', async () => {
+  test("the request is the plain chat call, to this site, which counts it: the person, a turn id, the model and the messages", async () => {
     const calls = signedIn(() => sse(chunk('Hel'), chunk('lo'), '[DONE]'));
     await probeTao(0, true);
     const messages = [{ role: 'system' as const, content: 'rules' }, { role: 'user' as const, content: 'hi' }];
     expect(await collect(streamTao(messages))).toBe('Hello');
 
-    const relay = calls.find((c) => c.url.startsWith(TAO_RELAY))!;
-    expect(relay.url).toBe('https://chat-api.impf.ai/v1/chat/completions');
-    expect(relay.method).toBe('POST');
-    expect(relay.headers['X-Tao-Account']).toBe('the-pass');
-    expect(relay.headers['X-Tao-Turn']).toMatch(/^[0-9a-f-]{36}$|^t-/);
-    expect(Object.keys(relay.headers).sort()).toEqual(['Accept', 'Content-Type', 'X-Tao-Account', 'X-Tao-Turn']);
-    expect(relay.credentials).toBeUndefined(); // the session cookie never goes to the relay
-    expect(Object.keys(relay.body as object).sort()).toEqual(['max_completion_tokens', 'messages', 'model', 'stream', 'stream_options']);
-    expect(relay.body).toMatchObject({ model: TAO_MODEL, stream: true, messages });
+    const chat = calls.find((c) => c.url === TAO_CHAT)!;
+    expect(TAO_CHAT).toBe('/api/chat');
+    expect(chat.method).toBe('POST');
+    expect(chat.credentials).toBe('same-origin');
+    expect(chat.headers['X-Zixi-User']).toBe(ME.user);
+    expect(chat.headers['X-Tao-Turn']).toMatch(/^[0-9a-f-]{36}$|^t-/);
+    // no pass from the page: the site asks for it itself, after counting the question
+    expect(Object.keys(chat.headers).sort()).toEqual(['Accept', 'Content-Type', 'X-Tao-Turn', 'X-Zixi-User']);
+    expect(Object.keys(chat.body as object).sort()).toEqual(['max_completion_tokens', 'messages', 'model', 'stream', 'stream_options']);
+    expect(chat.body).toMatchObject({ model: TAO_MODEL, stream: true, messages });
   });
 
-  test('ZiXi calls only the chat endpoint: no logs, feedback or activity are sent to TaoChronos', async () => {
+  test('ZiXi calls only the chat endpoint: nothing goes to the relay directly, and no logs, feedback or activity', async () => {
     const calls = signedIn(() => sse(chunk('ok'), '[DONE]'));
     await probeTao(0, true);
     await collect(streamTao([{ role: 'user', content: 'hi' }]));
-    const relayPaths = calls.filter((c) => c.url.startsWith('https://')).map((c) => new URL(c.url).pathname);
-    expect(relayPaths).toEqual(['/v1/chat/completions']);
-    expect(calls.map((c) => c.url).filter((u) => /logs|feedback|activity/.test(u))).toEqual([]);
+    expect(calls.map((c) => c.url)).toEqual(['/auth/me', TAO_CHAT]);
+    expect(calls.some((c) => c.url === '/auth/pass' || c.url.startsWith('https://'))).toBe(false);
   });
 
-  test('a new turn id is used for every answer', async () => {
+  test('a new turn id for every question; a question asked again (Continue, Retry) keeps its own', async () => {
     const calls = signedIn(() => sse(chunk('ok'), '[DONE]'));
     await probeTao(0, true);
     await collect(streamTao([{ role: 'user', content: 'one' }]));
     await collect(streamTao([{ role: 'user', content: 'two' }]));
-    const turns = calls.filter((c) => c.url.startsWith(TAO_RELAY)).map((c) => c.headers['X-Tao-Turn']);
-    expect(turns).toHaveLength(2);
+    await collect(streamTao([{ role: 'user', content: 'two' }], undefined, 'en', 'question-two-0001'));
+    const turns = calls.filter((c) => c.url === TAO_CHAT).map((c) => c.headers['X-Tao-Turn']);
+    expect(turns).toHaveLength(3);
     expect(turns[0]).not.toBe(turns[1]);
+    expect(turns[2]).toBe('question-two-0001');
+  });
+
+  test("each answer's numbers are kept: how many questions are left today", async () => {
+    signedIn(() => {
+      const res = sse(chunk('ok'), '[DONE]');
+      for (const [k, v] of Object.entries({ 'X-Zixi-Limit': '3', 'X-Zixi-Used': '2', 'X-Zixi-Left': '1', 'X-Zixi-Referrals': '0' })) res.headers.set(k, v);
+      return res;
+    });
+    await probeTao(0, true);
+    await collect(streamTao([{ role: 'user', content: 'hi' }]));
+    expect(getQuota()).toMatchObject({ used: 2, limit: 3, left: 1, referrals: 0 });
+  });
+
+  test("today's questions used up: said plainly, with when they start again and how to have more", async () => {
+    const quota = { ...DAY, used: 3, limit: 3, left: 0, referrals: 0 };
+    signedIn(() => json(429, { error: { type: 'zixi_quota', message: 'used up' }, quota }, { 'Retry-After': '3600' }));
+    await probeTao(0, true);
+    const error = await collect(streamTao([{ role: 'user', content: 'hi' }], undefined, 'zh')).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TaoError);
+    expect((error as TaoError).kind).toBe('quota');
+    expect((error as TaoError).message).toBe(quotaSpent(quota, 'zh'));
+    expect((error as TaoError).message).toMatch(/今天的 3 次提问已用完.*北京时间明天 0 点恢复.*每邀请一位新用户注册紫析,本月每天多 2 次提问.*邀请好友/);
+    expect(getQuota()).toMatchObject({ left: 0, limit: 3 });
   });
 
   test('reasoning inside <think> tags is separated from the answer', async () => {
@@ -310,7 +386,7 @@ describe('one streamed answer', () => {
     const calls = network(() => json(401, { error: 'session' }));
     await probeTao(0, true);
     await expect(collect(streamTao([{ role: 'user', content: 'hi' }]))).rejects.toMatchObject({ name: 'TaoError', kind: 'sign_in' });
-    expect(calls.some((c) => c.url.startsWith(TAO_RELAY))).toBe(false);
+    expect(calls.some((c) => c.url === TAO_CHAT)).toBe(false);
   });
 
   test('the usage limit is reported with how long to wait', async () => {
@@ -371,13 +447,12 @@ describe('a reply that is all thinking, or cut short', () => {
     let n = 0;
     return network((call) => {
       if (call.url === '/auth/me') return json(200, ME);
-      if (call.url === '/auth/pass') return json(200, { pass: 'the-pass', seconds: 600 });
       return relay(call, n++);
     });
   };
   const thought = (text: string) => JSON.stringify({ choices: [{ index: 0, delta: { reasoning_details: [{ type: 'reasoning.text', index: 0, text }] } }] });
   const finish = (reason: string) => JSON.stringify({ choices: [{ index: 0, finish_reason: reason, delta: {} }], usage: { prompt_tokens: 9, completion_tokens: 9 } });
-  const relayCalls = (calls: Call[]) => calls.filter((c) => c.url.startsWith(TAO_RELAY));
+  const relayCalls = (calls: Call[]) => calls.filter((c) => c.url === TAO_CHAT);
   const all = async (stream: AsyncIterable<{ text?: string; reasoning?: string; notice?: string }>) => {
     const got = { text: '', reasoning: '', notices: [] as string[] };
     for await (const d of stream) {
@@ -420,7 +495,7 @@ describe('a reply that is all thinking, or cut short', () => {
     expect(relayCalls(calls)).toHaveLength(2);
     expect(first!.body).not.toHaveProperty('thinking');
     expect(second!.body).toMatchObject({ thinking: { type: 'disabled' }, messages: QUESTION, max_completion_tokens: MAX_OUTPUT_TOKENS });
-    // one question for the relay's counts: both requests carry the same turn name
+    // one question for the site's and the relay's counts: both requests carry the same turn name
     expect(second!.headers['X-Tao-Turn']).toBe(first!.headers['X-Tao-Turn']);
   });
 

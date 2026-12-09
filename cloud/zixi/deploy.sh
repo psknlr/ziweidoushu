@@ -40,6 +40,17 @@ else
   echo "::warning::no sign-in on $host: the account's console Worker (taochronos-console) is not there or the token may not read it (the API answered $code). The site is deployed without it; deploy the console, then run this workflow again (cloud/zixi/README.md)"
 fi
 
+# questions: TaoChronos's model relay, when the account has it — a signed-in person's questions are counted here
+# (src/promo.ts) and passed on to it over a service binding, with the browser's own headers.  Without it they go to
+# the relay's address (RELAY_URL) over the internet
+code=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --max-time 30 -H "$auth" "$api/workers/scripts/taochronos-relay/settings" || true)
+if [ "$code" = "200" ]; then
+  printf '\n[[services]]\nbinding = "RELAY"\nservice = "taochronos-relay"\n' >> wrangler.deploy.toml
+  echo "questions: taochronos-relay"
+else
+  echo "::warning::the account's relay Worker (taochronos-relay) is not there or the token may not read it (the API answered $code): questions go to the relay's address instead (cloud/zixi/README.md)"
+fi
+
 # ---------------------------------------------------------------- deploy
 set +e
 npx --no -- wrangler deploy --config wrangler.deploy.toml 2>&1 | tee "$work/deploy.log"
@@ -83,15 +94,16 @@ if [ "$accounts" = 1 ]; then
     echo "::warning::$SITE_URL/auth/me answers $code, not the console's 401: sign-in does not reach the console yet (cloud/zixi/README.md)"
   else
     # and it takes a change from this origin: with no session it says 401 again; 403 "origin" means its
-    # CONSOLE_ORIGIN does not list this site
-    code=$(curl -A "$UA" -s -o "$work/pass.json" -w '%{http_code}' --max-time 30 -X POST -H "Origin: $SITE_URL" \
-             -H "Content-Type: application/json" -d '{}' "$SITE_URL/auth/pass" || true)
-    if [ "$code" = "401" ] && grep -q '"session"' "$work/pass.json"; then
+    # CONSOLE_ORIGIN does not list this site.  (Asked of a change that needs a session, which a request with none
+    # cannot make; not of /auth/pass, which the Worker keeps for itself and does not pass on)
+    code=$(curl -A "$UA" -s -o "$work/change.json" -w '%{http_code}' --max-time 30 -X POST -H "Origin: $SITE_URL" \
+             -H "Content-Type: application/json" -d '{}' "$SITE_URL/account/sessions/end-others" || true)
+    if [ "$code" = "401" ] && grep -q '"session"' "$work/change.json"; then
       echo "$SITE_URL: sign-in through the console, which accepts this origin"
-    elif [ "$code" = "403" ] && grep -q '"origin"' "$work/pass.json"; then
+    elif [ "$code" = "403" ] && grep -q '"origin"' "$work/change.json"; then
       echo "::warning::the console does not accept $SITE_URL as an origin yet: nobody can sign in from the site until TaoChronos's CONSOLE_ORIGIN lists it and its console is deployed (cloud/zixi/README.md)"
     else
-      echo "::warning::$SITE_URL/auth/pass answers $code to a request with no session (expected 401): see cloud/zixi/README.md"
+      echo "::warning::$SITE_URL/account/sessions/end-others answers $code to a request with no session (expected 401): see cloud/zixi/README.md"
     fi
   fi
   # a signed-in person's conversation history (src/history.ts): the Worker has its store and the console, and with
@@ -102,4 +114,14 @@ if [ "$accounts" = 1 ]; then
   else
     echo "::warning::$SITE_URL/api/me/sync answers $code to a request with no session (expected 401 sign_in): conversation history is not kept in accounts until it does (cloud/zixi/README.md)"
   fi
+  # questions and invitations (src/promo.ts): with nobody signed in, 401 "sign_in" (404: the store is missing)
+  code=$(curl -A "$UA" -s -o "$work/promo.json" -w '%{http_code}' --max-time 30 -H 'X-Zixi-User: usr_00000000000000000000000000' "$SITE_URL/api/promo" || true)
+  if [ "$code" = "401" ] && grep -q '"sign_in"' "$work/promo.json"; then
+    echo "$SITE_URL: questions are counted and invitations kept for signed-in people (it asks for a sign-in)"
+  else
+    echo "::warning::$SITE_URL/api/promo answers $code to a request with no session (expected 401 sign_in): questions cannot be asked until it does (cloud/zixi/README.md)"
+  fi
+  # the page no longer gets the relay's pass: the Worker asks for it itself
+  code=$(curl -A "$UA" -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST -H "Origin: $SITE_URL" -H "Content-Type: application/json" -d '{}' "$SITE_URL/auth/pass" || true)
+  [ "$code" = "404" ] || echo "::warning::$SITE_URL/auth/pass answers $code (expected 404): a page could ask the relay without being counted (cloud/zixi/README.md)"
 fi

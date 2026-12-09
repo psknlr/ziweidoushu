@@ -26,16 +26,22 @@ Part 1 and Part 2 do not depend on each other; do them in either order.
 ```
 your browser
   │
-  ├─ https://zixi.impf.ai ───────────▶ Cloudflare Worker "zixi" (this repository, cloud/zixi)
-  │                                     ├─ the app's files: served as they are
-  │                                     ├─ /auth/…  ─────▶ Worker "taochronos-console" (TaoChronos: accounts)
-  │                                     └─ /api/me/… ────▶ a signed-in person's conversation history (kept by "zixi")
-  │
-  └─ https://chat-api.impf.ai/v1/… ──▶ Cloudflare edge rule ──▶ Worker "relay" (TaoChronos) ──▶ the model
+  └─ https://zixi.impf.ai ───────────▶ Cloudflare Worker "zixi" (this repository, cloud/zixi)
+                                        ├─ the app's files: served as they are
+                                        ├─ /auth/…  ─────▶ Worker "taochronos-console" (TaoChronos: accounts)
+                                        ├─ /api/me/… ────▶ a signed-in person's conversation history (kept by "zixi")
+                                        ├─ /api/promo… ──▶ the person's questions a day and invitations (kept by "zixi")
+                                        └─ /api/chat ────▶ counted, then ▶ Worker "taochronos-relay" (TaoChronos) ──▶ the model
 ```
 
-The Worker `zixi` keeps one kind of data: the conversation history of a signed-in person who chose to keep it in
-their account (they are asked with their first question, and can opt out then or later under **You** →
+The page talks to `zixi.impf.ai` only. A question goes to the Worker, which counts it against the person's questions
+for the day — 3 a day, and 2 more a day for the rest of the month for each new person who joins through their
+invitation link ([`cloud/zixi/README.md`](../cloud/zixi/README.md#questions-a-day-and-invitations)) — and passes it
+on to the relay over a service binding, or through `chat-api.impf.ai` when the relay is not in the same Cloudflare
+account.
+
+The Worker `zixi` keeps two kinds of data: those counts with the invitations (in one store for everyone), and the
+conversation history of a signed-in person who chose to keep it in their account (they are asked with their first question, and can opt out then or later under **You** →
 **Settings**). Each person's history is in a database of its own, on the Cloudflare account that runs the Worker.
 Profiles, food logs, memory, saved charts and settings stay in the browser, and so do the conversations of anyone
 who opted out or is not signed in.
@@ -374,7 +380,9 @@ On the site:
 | Chat says *"Sign in to start"* | Nobody is signed in: the site answers with Tao-R1 only, and that needs an account | Sign in under **You** |
 | The console shows *"Refused to load the script … cloudflareinsights.com/beacon.min.js"* | Cloudflare's Web Analytics adds a script the site's policy does not allow | Nothing: visitors are not affected. To be rid of the line, switch Web Analytics off for this hostname in the Cloudflare dashboard |
 | *"The human check could not be loaded."* | A content blocker or the network stops Turnstile | Switch the blocker off for the site and reload |
-| Signed in, and Chat says *"The TaoChronos model service could not be reached."* | The edge rule is not applied, or the relay does not list the site | Part 2, step 2; then the **relay** run of step 1 |
+| Signed in, and Chat says *"TaoChronos answered 403…"* | The relay does not list the site, or (when the Worker has no `RELAY` binding) the edge rule is not applied | The **relay** run of Part 2, step 1; then Part 2, step 2 |
+| Signed in, and every question says *"TaoChronos answered 503."* | The Worker could not get the relay's pass from the console (the console does not list the site, or failed) | Part 2, step 1: the **platform** run; then Cloudflare → `zixi` → **Logs** (`pass`) |
+| Chat says *"You have used today's 3 questions…"* | The daily number of questions: it starts again at midnight Beijing time | Nothing to fix. Inviting new people adds 2 a day for the month (**You** → **Invite friends**); a TaoChronos super VIP has no number |
 | A reply shows the model's thinking and then *"The model used up its whole reply on thinking and wrote no answer."* | Tao-R1's thinking counts against the limit on one reply, and it used all of it, on the second ask too | **Retry**; a shorter or more specific question leaves more room for the answer |
 | Signed in, and neither Chat nor **You** → **Settings** mentions conversation history | The site was deployed without the console, or is an older version | Run **Deploy ZiXi**; step 6 of the check script says which |
 | Conversation history says *"The account’s history could not be reached just now."* | The Worker, the console or the person's history store failed to answer | It is tried again by itself; if it stays, Cloudflare → **Workers & Pages** → `zixi` → **Logs** |
