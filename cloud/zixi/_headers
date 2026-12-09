@@ -9,7 +9,8 @@
 #                no code): the UI sets its styles from script, which no policy restricts, so today's build passes
 #                without it — it is there so that a component writing a style attribute does not break in
 #                production only
-#   img-src      the icons, data: (the SVG arrow in the stylesheet, the generated splash screens) and blob:
+#   img-src      the icons, data: (the SVG arrow in the stylesheet, the generated splash screens) and blob: (also the
+#                invitation picture, drawn in the page, shown large before it is saved)
 #   connect-src  this origin (questions to the model go to /api/chat, which passes them on to the TaoChronos relay),
 #                and the two Open-Meteo hosts the personal plan's live weather uses (place search and current
 #                conditions; reached only after a person switches live weather on, and then only with the place they

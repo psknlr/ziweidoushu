@@ -111,6 +111,9 @@ the address; once that browser is signed in — a new account or not — the pag
 the message box (*今日剩余 2/3 次提问 · 每邀请一位新用户注册,本月每天 +2 次 · 邀请好友*), above it when they are used
 up (what happened, when it starts again, how to have more), in the refused question's answer, and under **You** →
 **邀请好友** (*Invite friends*: today's and this month's numbers, the link with **Copy** and **Share**, the rules in full).
+Under the link is its QR code, and **保存图片** / **分享图片** (*Save image* / *Share image*) give a picture to send:
+ZiXi's logo, the slogan 知己，悦活, the code, *扫码注册，每天免费提问 3 次*, and the site's address
+(`apps/web/src/lib/qr-card.ts`; the code is made in the page by `qrcode-generator`, MIT, and the link is sent nowhere).
 Signed out, the line says what signing in gives, or that a friend's invitation is waiting.
 
 **Where it is kept.** In one Durable Object of this Worker, `ZixiPromo` (binding `PROMO`, migration `v2`), named
