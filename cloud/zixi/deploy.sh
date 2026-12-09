@@ -42,11 +42,20 @@ fi
 
 # questions: TaoChronos's model relay, when the account has it — a signed-in person's questions are counted here
 # (src/promo.ts) and passed on to it over a service binding, with the browser's own headers.  Without it they go to
-# the relay's address (RELAY_URL) over the internet
+# the relay's address (RELAY_URL) over the internet.  A relay that counts its own people's questions a day (TaoChronos
+# docs/adr/0049: its QuestionBook class is there) is reached by its entry for ZiXi (Zixi), where ZiXi's questions are
+# not counted again; an older relay, by its default entry, as before
 code=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --max-time 30 -H "$auth" "$api/workers/scripts/taochronos-relay/settings" || true)
 if [ "$code" = "200" ]; then
-  printf '\n[[services]]\nbinding = "RELAY"\nservice = "taochronos-relay"\n' >> wrangler.deploy.toml
-  echo "questions: taochronos-relay"
+  has_book='import json,sys; r=json.load(sys.stdin).get("result") or []; print(any(n.get("script")=="taochronos-relay" and n.get("class")=="QuestionBook" for n in r))'
+  book=$(curl -s --retry 2 --max-time 30 -H "$auth" "$api/workers/durable_objects/namespaces?per_page=1000" | python3 -c "$has_book" 2>/dev/null || echo False)
+  if [ "$book" = "True" ]; then
+    printf '\n[[services]]\nbinding = "RELAY"\nservice = "taochronos-relay"\nentrypoint = "Zixi"\n' >> wrangler.deploy.toml
+    echo "questions: taochronos-relay, its entry for ZiXi"
+  else
+    printf '\n[[services]]\nbinding = "RELAY"\nservice = "taochronos-relay"\n' >> wrangler.deploy.toml
+    echo "::warning::questions: taochronos-relay by its default entry (the relay has no QuestionBook yet: deploy TaoChronos's relay, then run this workflow again, or its count of questions a day applies to ZiXi's too)"
+  fi
 else
   echo "::warning::the account's relay Worker (taochronos-relay) is not there or the token may not read it (the API answered $code): questions go to the relay's address instead (cloud/zixi/README.md)"
 fi

@@ -2,7 +2,9 @@
 # Deployed by .github/workflows/deploy-zixi.yml through deploy.sh, which adds the two bindings that depend on the
 # account: CONSOLE, the TaoChronos console Worker, and RELAY, TaoChronos's model relay (service bindings), when the
 # account has them.  Without CONSOLE the site still serves, /auth/* answers 404 accounts_off (nobody signs in) and
-# /api/* answers 404.  Without RELAY a question goes to the relay at RELAY_URL over the internet.
+# /api/* answers 404.  Without RELAY a question goes to the relay at RELAY_URL over the internet.  RELAY is bound to the
+# relay's entry for ZiXi (entrypoint "Zixi") once the relay has it, so that TaoChronos does not count ZiXi's questions
+# a second time (TaoChronos docs/adr/0049-questions-a-day-and-invitations.md).
 name = "zixi"
 main = "src/worker.ts"
 compatibility_date = "2025-09-01"
