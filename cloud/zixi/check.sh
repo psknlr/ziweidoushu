@@ -123,6 +123,24 @@ else
        "can be checked only once the site is deployed (step 1)"
 fi
 
+# ---------------------------------------------------------------- 7. questions a day and invitations
+if [ "$site" = 1 ]; then
+  # nobody is signed in here: the site says 401 "sign_in" once it has its question store and the console
+  code=$(status "$work/promo" -H 'X-Zixi-User: usr_00000000000000000000000000' "$SITE_URL/api/promo")
+  if [ "$code" = 401 ] && grep -q '"sign_in"' "$work/promo"; then
+    ok "7  the site counts a signed-in person's questions and keeps their invitations (and asks for a sign-in, as it should)"
+  elif [ "$code" = 404 ]; then
+    todo "7  the site deployed is a version from before questions were counted (or it has no account console)" \
+         "run the workflow Deploy ZiXi"
+  else
+    todo "7  $SITE_URL/api/promo answers $code, not 401" \
+         "the table 'When something goes wrong'"
+  fi
+else
+  note "7  questions a day and invitations" \
+       "can be checked only once the site is deployed (step 1)"
+fi
+
 echo
 if [ "$left" = 0 ]; then
   echo "Nothing is left that this script can see. Last: open $SITE_URL, sign in, and ask a question in Chat (Part 3)."

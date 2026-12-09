@@ -1,17 +1,20 @@
 # ZiXi on Cloudflare — zixi.impf.ai
 
 The Worker `zixi` serves the web app (`apps/web`) at <https://zixi.impf.ai>, passes its sign-in on to the
-TaoChronos account console, and keeps one thing: the conversation history of a signed-in person who chose to keep
-it in their account. Everything else of a person's stays in the browser.
+TaoChronos account console, passes a signed-in person's questions on to TaoChronos's model relay — counted against
+their questions for the day ([Questions a day and invitations](#questions-a-day-and-invitations)) — and keeps two
+things: those counts with the invitations, and the conversation history of a signed-in person who chose to keep it
+in their account. Everything else of a person's stays in the browser.
 
 ## What it does
 
 | Request | Answered by |
 |---|---|
 | any file of the build (`/`, `/assets/…`, `/sw.js`, `/manifest.webmanifest`, the icons) | Cloudflare's static assets, directly, with the headers in `_headers`. No Worker request |
-| `/auth/…`, `/account`, `/account/…` | the Worker, which passes the request to the console Worker `taochronos-console` over the service binding `CONSOLE` |
+| `/auth/…`, `/account`, `/account/…` | the Worker, which passes the request to the console Worker `taochronos-console` over the service binding `CONSOLE`; except `/auth/pass`, which answers 404 `not_here` (the relay's pass is the Worker's to ask for: below) |
 | `/index.html` | the Worker, with the entry page itself (see below) |
 | `/api/me/…` | the Worker: a signed-in person's conversation history (see [Conversation history](#conversation-history)) |
+| `/api/chat`, `/api/promo`, `/api/promo/claim` | the Worker: a question to the model, counted first; the person's day and their invitation (see [Questions a day and invitations](#questions-a-day-and-invitations)) |
 | anything else | 404 (the app has one page and routes by query, not by path). Any other `/api/…` answers 404 too |
 
 **Sign-in.** The console answers only requests of its own origin and keeps a session in host-only cookies, so the
@@ -82,6 +85,60 @@ contains `wp-`, and an id (a time and random letters) contains it about once in 
 console bound, `/api/me/…` answers 404 `history_off`. To exercise the whole exchange, bind a stand-in console as a
 second Worker (`wrangler dev -c wrangler.toml -c <console>.toml`) that answers `/auth/me` for a cookie you choose.
 
+## Questions a day and invitations
+
+**The rule.** A signed-in person may ask ZiXi **3 questions a day**. Each **new** person who joins through their
+invitation link adds **2 a day for the rest of that calendar month**; from the 1st of the next month it starts
+again from 3. Days and months are **Beijing time** (UTC+8): the day's count starts again at 00:00 there. A TaoChronos
+**super VIP** (`tier` `super_vip` in the console's `/auth/me`) has no daily number. The numbers are the Worker's
+variables `PROMO_BASE` (3), `PROMO_PER_REFERRAL` (2) and `PROMO_NEW_DAYS` (7) in `wrangler.toml`.
+
+**What counts as a question.** One question the person sends, whatever it takes to answer it: the page names every
+question (`X-Tao-Turn`) and every request of it carries that name — the second request when the model spent the
+first on thinking, the write-on when an answer stops at the output limit, **Continue** and **Retry** later the same
+day — and a name is counted once a day. A request the relay refuses or cannot answer, or that never reaches it, is
+given back. A question asked when the day's are used up is refused before anything is sent on (429 below), and
+costs nothing.
+
+**What counts as a new person.** An account the console made at most 7 days before it accepts the invitation (the
+console's own record, `GET /account` → `user.created`), accepting one invitation in its life, and not its own. The
+invitation counts for its sender in the month it is accepted.
+
+**How it reaches the person.** Their link is `https://zixi.impf.ai/?invite=<code>` (8 letters and digits, one code
+for each person, kept for good). The page that opens it keeps the code in the browser (30 days) and takes it out of
+the address; once that browser is signed in — a new account or not — the page tells the site (`POST
+/api/promo/claim`), which decides, and the page says what it decided. The page says the numbers all the time: under
+the message box (*今日剩余 2/3 次提问 · 每邀请一位新用户注册,本月每天 +2 次 · 邀请好友*), above it when they are used
+up (what happened, when it starts again, how to have more), in the refused question's answer, and under **You** →
+**邀请好友** (*Invite friends*: today's and this month's numbers, the link with **Copy** and **Share**, the rules in full).
+Signed out, the line says what signing in gives, or that a friend's invitation is waiting.
+
+**Where it is kept.** In one Durable Object of this Worker, `ZixiPromo` (binding `PROMO`, migration `v2`), named
+`promo`, with its own SQLite database (`src/promo.ts`): each person's code; each accepted invitation (who, invited by
+whom, the month, when); and the questions counted today (person, day, question name — a person's earlier days are
+deleted when they ask again). One object for everyone, so that a question is admitted or refused atomically and a
+code is unique. It is reached only by the Worker. **Never rename or remove the class or its migration**: a new class
+starts empty, and every invitation would be forgotten.
+
+**The API.** The same checks as the history's come first (see [Conversation history](#conversation-history): both
+bindings, else 404 `chat_off` / `promo_off`; this site's own page; `X-Zixi-User`; the address limit; a session the
+console confirms and that is the named person's).
+
+| Request | Answer |
+|---|---|
+| `POST /api/chat`, `X-Tao-Turn: <name>`, the chat body | the relay's answer, streamed, with the day's numbers as `X-Zixi-Limit`, `X-Zixi-Used`, `X-Zixi-Left` (`none` for no number) and `X-Zixi-Referrals`; or 429 `{"error":{"type":"zixi_quota"},"quota":{…}}` with `Retry-After` until the day starts again; 400 `turn` without a name; 413 over 2 MB |
+| `GET /api/promo` | `{ used, limit, left, base, perReferral, referrals, resetsAt, day, month, tier, invite }` |
+| `POST /api/promo/claim` with `{ code }` | `{ ok: true, month }`, or `{ ok: false, error }` with `unknown_code`, `self`, `already` or `not_new` |
+
+**The model call.** For a question it admits, the Worker asks the console for the relay's pass for this session
+(`POST /auth/pass`, as the page did before; kept until two minutes before it ends) and sends the chat request to the
+relay with it: over the service binding `RELAY` to `taochronos-relay` when the deploy found that Worker in the
+account, else to `RELAY_URL` (`https://chat-api.impf.ai`). It passes on the browser's own headers the relay judges a
+request by (`Origin`, `Referer`, `User-Agent`, `Accept-Language`, `Sec-Fetch-*`, `Sec-Ch-Ua*`, the address and
+country Cloudflare set) and nothing else of the browser: never a cookie. The relay keeps its own limits on top (its
+daily number of calls per account). The page never sees the pass, and `/auth/pass` is not passed on from here, so a
+page cannot reach the relay without being counted. TaoChronos's own site (`chat.impf.ai`) is not affected.
+
 ## Files
 
 | File | What |
@@ -89,8 +146,9 @@ second Worker (`wrangler dev -c wrangler.toml -c <console>.toml`) that answers `
 | `wrangler.toml` | the Worker: its name, the hostname (a custom domain), the static assets, which paths run the Worker first, the history's Durable Object class and its rate limit |
 | `src/worker.ts` | the Worker (tests: `test/worker.test.ts`, run with `npx vitest run cloud` from the repository root) |
 | `src/history.ts` | a person's history store and its API (tests: `test/history.test.ts`, over `node:sqlite`) |
+| `src/promo.ts` | questions a day and invitations: the rules, their store and its API (tests: `test/promo.test.ts`, the store over `node:sqlite` and the Worker's routes) |
 | `_headers` | response headers of the static files: caching, the security headers, the Content-Security-Policy |
-| `deploy.sh` | copies `_headers` into the build, adds the `CONSOLE` binding when the account has the console, deploys, checks the site |
+| `deploy.sh` | copies `_headers` into the build, adds the `CONSOLE` and `RELAY` bindings when the account has the console and the relay, deploys, checks the site |
 | `check.sh` | asks the live site, the console and the relay which of the steps below are done; reads only, needs no token |
 | `package.json`, `package-lock.json` | the exact wrangler the deploy runs (`npm ci --ignore-scripts`, then `npx --no`) |
 
@@ -114,36 +172,41 @@ Until both are set the job passes, skips the deploy, and says so in a warning an
 answer. The name must have **no DNS record of your own** beforehand (Cloudflare → `impf.ai` → DNS → Records): with
 one the deploy fails and says so — delete the record and run the workflow again.
 
-The deploy also creates the Durable Object class `UserHistory` (the migration `v1` in `wrangler.toml`) and the
-rate limit `HISTORY_LIMIT`; neither needs anything set up in the dashboard, and both are part of the Worker's own
-upload, which the token's permissions above cover. **Never rename or remove the class or its migration**: a new class starts empty, and removing one deletes
-every person's history.
+The deploy also creates the Durable Object classes `UserHistory` (the migration `v1` in `wrangler.toml`) and
+`ZixiPromo` (`v2`) and the rate limit `HISTORY_LIMIT` (it limits every `/api/…` request); none needs anything set up
+in the dashboard, and all are part of the Worker's own upload, which the token's permissions above cover. **Never
+rename or remove a class or its migration**: a new class starts empty, and removing one deletes every person's
+history, or every invitation.
 
 `deploy.sh` then checks that the page is served by Cloudflare with its headers, that `/sw.js` and `/index.html`
 answer 200, and — as warnings, not failures — that `/auth/me` reaches the console, that the console accepts this
-origin, and that `/api/me/sync` asks for a sign-in (401 `sign_in`).
+origin, that `/api/me/sync` and `/api/promo` ask for a sign-in (401 `sign_in`), and that `/auth/pass` is not passed
+on (404).
 
 ## Sign-in: what TaoChronos must have first
 
 Sign-in and the default model service work only once all of these are done on the TaoChronos side. None of them
 blocks the site itself.
 
-1. **The console is deployed** (Worker `taochronos-console`) before ZiXi is. `deploy.sh` binds it only if it exists;
-   if it was missing, run this workflow again afterwards.
+1. **The console is deployed** (Worker `taochronos-console`) before ZiXi is, and so is the relay (Worker
+   `taochronos-relay`). `deploy.sh` binds each only if it exists; if one was missing, run this workflow again
+   afterwards (without the relay's binding the Worker reaches the relay at `RELAY_URL`, through the zone).
 2. **The console accepts this origin**: `CONSOLE_ORIGIN` in TaoChronos's `cloud/console/wrangler.toml` lists
    `https://zixi.impf.ai`, and its Platform workflow has deployed that (it runs when the change reaches `main`).
-   Otherwise every `POST /auth/…` here answers 403 `{"error":"origin"}`.
+   Otherwise every `POST /auth/…` here answers 403 `{"error":"origin"}`, and so does the Worker's own request for
+   the relay's pass (every question then answers 503).
 3. **Turnstile lists this hostname**: Cloudflare dashboard → Turnstile → the console's widget → Settings → Hostname
    management → Add hostname → `zixi.impf.ai` (or `impf.ai`, which covers every subdomain). A dashboard step; no
    workflow does it. Until then the widget on the sign-in form says *"Unable to connect to website"*, the browser
    console shows `[Cloudflare Turnstile] Error: 110200` (hostname not on the widget's list), the form says in words
    that the human check is not set up for this site, and nobody can sign in.
 4. **The relay accepts this origin**: `ALLOWED_ORIGINS` in TaoChronos's `relay/wrangler.toml` lists it, deployed by
-   its Relay workflow (it runs when the change reaches `main`).
+   its Relay workflow (it runs when the change reaches `main`). The Worker passes the page's `Origin` on, so the
+   relay checks the same origin as when the page called it itself.
 5. **The edge rule accepts this origin**: `origins` in TaoChronos's `security/rules.yaml` lists it **and the rules
-   have been applied** — Actions → security → Run workflow → `apply`. A push does not apply them. Until then
-   Cloudflare blocks model calls from this site before they reach the relay, with a 403 page that carries no CORS
-   headers: the browser reports a network error.
+   have been applied** — Actions → security → Run workflow → `apply`. A push does not apply them. This matters only
+   while the Worker has no `RELAY` binding and reaches the relay through the zone: until then Cloudflare blocks
+   those calls before they reach the relay, with a 403 page, and every question answers with that 403.
 
 ## Checking
 
@@ -157,13 +220,15 @@ curl -s -w ' %{http_code}\n' https://zixi.impf.ai/auth/me
 #   {"error":"session",…} 401   the console answers (nobody is signed in)
 #   {"error":"accounts_off"} 404   deployed without the console: step 1
 curl -s -w ' %{http_code}\n' -X POST -H 'Origin: https://zixi.impf.ai' -H 'Content-Type: application/json' \
-  -d '{}' https://zixi.impf.ai/auth/pass
+  -d '{}' https://zixi.impf.ai/account/sessions/end-others
 #   {"error":"session",…} 401   the console accepts this origin
 #   {"error":"origin"} 403      step 2
+curl -s -w ' %{http_code}\n' https://zixi.impf.ai/api/promo
+#   {"error":"sign_in"} 401     the questions a day are set up (404 promo_off: deployed without the console)
 curl -s https://zixi.impf.ai/auth/config   # "turnstile": the widget's site key, or null when Turnstile is off
 curl -s -w ' %{http_code}\n' -X POST -H 'Origin: https://zixi.impf.ai' -H 'Content-Type: application/json' \
   -d '{}' https://chat-api.impf.ai/v1/chat/completions
-#   {"error":{…,"type":"sign_in"}} 401          the relay and the edge rule accept this origin
+#   {"error":{…,"type":"sign_in"}} 401          the relay and the edge rule accept this origin (the Worker's calls)
 #   {"error":{…,"type":"forbidden_origin"}} 403  step 4
 #   an HTML page, 403                            step 5
 ```
@@ -180,7 +245,7 @@ worker and the manifest are revalidated on every visit (`no-cache`); files under
 their names and are cached for a year.
 
 The Content-Security-Policy allows the build's own script and stylesheet, images from this origin, `data:` and
-`blob:`, connections to this origin, to the TaoChronos relay (`https://chat-api.impf.ai`) and to Open-Meteo
+`blob:`, connections to this origin (questions go to `/api/chat`, and the Worker passes them on to the relay) and to Open-Meteo
 (`https://api.open-meteo.com`, `https://geocoding-api.open-meteo.com`) and to no other host,
 the service worker and the manifest, and Cloudflare Turnstile (`https://challenges.cloudflare.com`, as script and
 frame). It allows no inline or evaluated script, no injected `<style>`, no plugin, no `<base>`, no form posted
@@ -210,7 +275,9 @@ font, an image host, a frame — add it here first; the browser console names wh
   and the like. Do not publish a file with such a name.
 - The zone also limits requests to `/api/…` to 240 in ten seconds per address (TaoChronos's `security/rules.yaml`,
   `tc-api-burst`). The page paces its history exchange well under that (60 in ten seconds), and tries again by
-  itself when it is told to wait.
+  itself when it is told to wait; a question is a request or three.
+- A page loaded before this version asks for `/auth/pass` itself, which now answers 404: its questions fail until
+  it reloads (the service worker brings the new version at the next visit).
 - The app's optional interpretation gateway (`/api/interpret`) is not part of this Worker. Give its address at build
   time with the repository variable `ZIWEI_GATEWAY_URL`, as for the GitHub Pages build.
 - Sign-in mail and the passkey dialog are the console's: they carry the TaoChronos name, and the mail links to the

@@ -16,6 +16,8 @@ export interface NavigateTarget {
   nourish?: NourishSection;
   discover?: DiscoverSection;
   chartReading?: boolean;
+  /** a part of the view to bring into sight once it is open (its element id) */
+  anchor?: 'invite';
 }
 
 export interface TodayViewProps {

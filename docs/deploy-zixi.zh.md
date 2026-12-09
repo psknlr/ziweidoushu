@@ -25,15 +25,19 @@
 ```
 浏览器
   │
-  ├─ https://zixi.impf.ai ───────────▶ Cloudflare Worker「zixi」(本仓库 cloud/zixi)
-  │                                     ├─ 应用的静态文件:原样返回
-  │                                     ├─ /auth/…  ─────▶ Worker「taochronos-console」(TaoChronos:账户)
-  │                                     └─ /api/me/… ────▶ 已登录用户的对话历史(由「zixi」自己保存)
-  │
-  └─ https://chat-api.impf.ai/v1/… ──▶ Cloudflare 边缘规则 ──▶ Worker「relay」(TaoChronos) ──▶ 模型
+  └─ https://zixi.impf.ai ───────────▶ Cloudflare Worker「zixi」(本仓库 cloud/zixi)
+                                        ├─ 应用的静态文件:原样返回
+                                        ├─ /auth/…  ─────▶ Worker「taochronos-console」(TaoChronos:账户)
+                                        ├─ /api/me/… ────▶ 已登录用户的对话历史(由「zixi」自己保存)
+                                        ├─ /api/promo… ──▶ 每日提问次数与邀请(由「zixi」自己保存)
+                                        └─ /api/chat ────▶ 先计数,再 ▶ Worker「taochronos-relay」(TaoChronos) ──▶ 模型
 ```
 
-Worker `zixi` 只保存一类数据:已登录、并且选择了「保存到账户」的用户的对话历史(第一次提问时会询问,
+页面只与 `zixi.impf.ai` 通信。每个提问先交给 Worker,按当天的提问次数计数——每天 3 次,每邀请一位新用户注册,
+本月每天多 2 次(见 [`cloud/zixi/README.md`](../cloud/zixi/README.md#questions-a-day-and-invitations))——再经服务绑定
+转给中转(relay);中转不在同一个 Cloudflare 账户时,经 `chat-api.impf.ai` 转发。
+
+Worker `zixi` 保存两类数据:提问计数与邀请记录(所有人共用一个存储),以及已登录、并且选择了「保存到账户」的用户的对话历史(第一次提问时会询问,
 当时或之后都可以在「我」→「设置」里选择不上传)。每个人的历史各有一个独立的数据库,存放在运行这个 Worker
 的 Cloudflare 账户里。档案、饮食记录、记忆、已存命盘和设置都留在浏览器里;选择不上传或没有登录的人,
 对话也只留在浏览器里。
@@ -357,7 +361,9 @@ Cloudflare 对 Worker 静态文件的请求不收费,而紫析的请求几乎全
 | 对话页显示 *“登录后即可开始”* | 还没有登录:本站只用 Tao-R1 作答,需要账户 | 到「我」登录 |
 | 控制台出现 *“Refused to load the script … cloudflareinsights.com/beacon.min.js”* | Cloudflare 的 Web Analytics 注入了一段本站策略不允许的脚本 | 不用处理,访客不受影响。想去掉这一行,可在 Cloudflare 控制台对这个主机名关闭 Web Analytics |
 | *“人机验证加载失败”* | 内容拦截器或网络挡住了 Turnstile | 对本站关闭拦截器后刷新 |
-| 已登录,但对话提示 *“无法连接 TaoChronos 模型服务”* | 边缘规则还没应用,或中转的名单里没有本站 | 第二部分第 2 步;再看第 1 步里 **relay** 的运行记录 |
+| 已登录,但对话提示 *“TaoChronos 返回 403……”* | 中转的名单里没有本站,或(Worker 没有 `RELAY` 绑定时)边缘规则还没应用 | 第二部分第 1 步里 **relay** 的运行记录;再看第 2 步 |
+| 已登录,但每次提问都提示 *“TaoChronos 返回 503。”* | Worker 没能从账户控制台取得中转的通行证(控制台的名单里没有本站,或控制台出错) | 第二部分第 1 步:**platform** 的运行记录;再看 Cloudflare → `zixi` → **Logs**(`pass`) |
+| 对话提示 *“今天的 3 次提问已用完……”* | 每日提问次数已用完,北京时间 0 点恢复 | 不需要处理。每邀请一位新用户注册,本月每天多 2 次(「我」→「邀请好友」);TaoChronos 超级 VIP 不限次数 |
 | 回答只显示了思考过程,随后提示 *“模型把这次回复的输出额度都用在了思考上,没有写出正文。”* | Tao-R1 的思考也计入单次回复的输出上限;这一次连同重新请求都把额度用完了 | 点「重试」;问题更短、更具体时,留给回答的空间会更多 |
 | 已登录,但「对话」和「我」→「设置」里都没有提到对话历史 | 部署时没有接上账户控制台,或者线上还是旧版本 | 运行 **Deploy ZiXi**;检查脚本的第 6 项会说明是哪一种 |
 | 对话历史提示 *“暂时无法连接账户中的历史,稍后会重试。”* | Worker、账户控制台或该用户的历史存储没有应答 | 会自动重试;一直如此时看 Cloudflare → **Workers & Pages** → `zixi` → **Logs** |

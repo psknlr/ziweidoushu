@@ -4,8 +4,16 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { initPwa } from './lib/pwa.js';
+import { captureInvite } from './lib/zixi-quota.js';
 import './styles.css';
 import './zixi.css';
+
+// 好友的邀请链接(?invite=…):先记下,登录后再告知站点;并从地址栏中去掉
+try {
+  captureInvite();
+} catch {
+  /* the invitation is lost, the app is not */
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

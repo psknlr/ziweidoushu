@@ -37,7 +37,7 @@ function only<T>(list: T[]): T {
 const names = (headers: Headers): string[] => [...new Set(headers.keys())].sort();
 
 describe('which requests reach the console', () => {
-  test.each(['/auth/me', '/auth/config', '/auth/pass', '/auth/passkey/options', '/auth/flow/verify', '/account', '/account/password', '/account/sessions/end-others'])(
+  test.each(['/auth/me', '/auth/config', '/auth/passkey/options', '/auth/flow/verify', '/account', '/account/password', '/account/sessions/end-others'])(
     '%s is passed on',
     async (path) => {
       const s = site();
@@ -47,6 +47,15 @@ describe('which requests reach the console', () => {
       expect(s.assets).toHaveLength(0);
     },
   );
+
+  test.each(['GET', 'POST'])('%s /auth/pass is not: the relay’s pass is the Worker’s to ask for (every question is counted)', async (method) => {
+    const s = site();
+    const res = await worker.fetch(new Request(SITE + '/auth/pass', { method, headers: { Cookie: `__Host-tcs=${'a'.repeat(43)}` }, ...(method === 'POST' ? { body: '{}' } : {}) }), s.env);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not_here' });
+    expect(s.console).toHaveLength(0);
+    expect(s.assets).toHaveLength(0);
+  });
 
   test.each([
     '/',

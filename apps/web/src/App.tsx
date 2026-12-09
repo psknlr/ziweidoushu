@@ -34,6 +34,7 @@ import { applyUpdate, parseLaunchView, usePwa } from './lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from './lib/runtime-instance.js';
 import { isNativeApp } from './lib/sw-lifecycle.js';
 import { loadTaoConfig, probeTao } from './lib/taochronos.js';
+import { watchQuota } from './lib/quota-watch.js';
 import { toast } from './lib/toast.js';
 import { consumeUsage, isUnlocked, remainingToday } from './lib/usage-limit.js';
 
@@ -155,6 +156,8 @@ export function App() {
       if (state !== 'none') void loadTaoConfig();
     });
   }, []);
+  // 每日提问次数与邀请:登录后告知站点本机收到的邀请,并读取今天的次数(lib/quota-watch.ts)
+  useEffect(() => watchQuota(), []);
   const [preset, setPreset] = useState<string>(() => loadPreset());
   const [channel, setChannel] = useState<Channel>(() => loadChannel());
   const [chart, setChart] = useState<Astrolabe | null>(null);
@@ -282,6 +285,9 @@ export function App() {
       if (target.discover) setDiscoverSection(target.discover);
       if (target.view === 'chat') setChatDomain(target.chartReading ? 'chart' : 'core');
       setView(target.view);
+      // after the view's own scroll position is put back (a layout effect), the part asked for is brought into sight
+      const anchor = target.anchor;
+      if (anchor) window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
     },
     [setView, setDiscoverSection],
   );
@@ -614,6 +620,7 @@ export function App() {
                 mode={mode} onModeChange={setMode}
                 year={year} month={month} day={day} hourIndex={hourIndex}
                 onYearChange={setYear} onMonthChange={setMonth} onDayChange={setDay} onHourChange={setHourIndex}
+                onNavigate={navigate}
               />
             </div>
           ) : (

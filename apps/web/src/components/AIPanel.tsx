@@ -57,20 +57,25 @@ import { usePwa } from '../lib/pwa.js';
 import { askHistoryFirst, useHistorySync } from '../lib/history-sync-instance.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
 import { ZIXI_CONSTITUTION } from '../lib/agents.js';
-import { streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
+import type { View } from '../lib/nav.js';
+import { newTurnId, streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
 import { toast } from '../lib/toast.js';
 import { localDateKey } from '../lib/usage-limit.js';
+import { useQuota } from '../lib/zixi-quota.js';
 import {
   IconArrowDown, IconArrowUp, IconChart, IconClose, IconCompose, IconContinue, IconCopy, IconDownload,
   IconMore, IconPeople, IconRetry, IconSidebar, IconStop, IconTrash,
 } from './Icons.js';
 import { Logo } from './Logo.js';
+import { QuotaNote } from './QuotaNote.js';
 import { HOUR_NAMES, type HoroscopeMode } from './TimeNav.js';
 import { YearField } from './YearField.js';
 
 export type { Channel } from '../lib/ai-channel.js';
 
 interface Props {
+  /** open another part of the app (You → Invite friends, You → Account) */
+  onNavigate?: (target: { view: View; anchor?: 'invite' }) => void;
   engine: ZiweiEngine;
   chart: Astrolabe;
   bazi: BaZiChart | null;
@@ -305,7 +310,7 @@ const SIDE_KEY = 'ziwei.chat.side.v1';
 const isWide = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 921px)').matches;
 
 export function AIPanel({
-  engine, chart, bazi, astro, lastInput, channel: storedChannel, active, openRequest,
+  engine, chart, bazi, astro, lastInput, channel: storedChannel, active, openRequest, onNavigate,
   profiles, groupIds, onGroupIdsChange, includeCurrent, onIncludeCurrentChange,
   horoscope, horoscopeFor, mode, onModeChange,
   year, month, day, hourIndex, onYearChange, onMonthChange, onDayChange, onHourChange,
@@ -315,6 +320,11 @@ export function AIPanel({
   // 实际通道:与 TaoChronos 账户服务一同提供的站点只用它的默认服务;其他副本用设置里选的通道
   const tao = useTaoAccount();
   const channel = effectiveChannel(storedChannel, taoIsService(tao.state));
+  // 今天的提问次数:输入框下方一行;用完时在输入框上方说明(components/QuotaNote.tsx)
+  const quota = useQuota();
+  const quotaSpentNow = tao.state === 'in' && quota !== null && quota.limit !== null && (quota.left ?? 0) <= 0;
+  const openInvite = () => onNavigate?.({ view: 'you', anchor: 'invite' });
+  const openAccount = () => onNavigate?.({ view: 'you' });
   /** 默认服务此刻不能作答的原因(可以作答时为 null) */
   const taoBlocked = (): string | null =>
     tao.state === 'in'
@@ -561,6 +571,8 @@ export function AIPanel({
     skillKey: string;
     hist: ChatMessage[];
     sent: string;
+    /** 这一问在模型服务那里的编号(只有 TaoChronos 默认服务用它,同一问当天只计一次) */
+    id: string;
   }
   const gatewayRunner = ({ sys, skillKey, hist, sent }: Ask): RunTarget['run'] => {
     const body = {
@@ -587,10 +599,10 @@ export function AIPanel({
   };
 
   /** TaoChronos 模型:提示词与直连同源,前面加上紫析的固定准则(文化解读与健康分开等) */
-  const taoRunner = ({ sys, skillKey, hist, sent }: Ask): RunTarget['run'] => {
+  const taoRunner = ({ sys, skillKey, hist, sent, id }: Ask): RunTarget['run'] => {
     const messages: ChatMessage[] = [{ role: 'system', content: `${ZIXI_CONSTITUTION}\n\n${buildLocalPrompt(sys, skillKey)}` }, ...hist, { role: 'user', content: sent }];
     return (signal, partial) =>
-      streamTao(partial ? [...messages, { role: 'assistant', content: partial }, { role: 'user', content: CONTINUE_PROMPT }] : messages, signal, 'zh');
+      streamTao(partial ? [...messages, { role: 'assistant', content: partial }, { role: 'user', content: CONTINUE_PROMPT }] : messages, signal, 'zh', id);
   };
 
   /** 当前通道下的回答方;直连模型未配置好时提示并返回 null */
@@ -642,17 +654,19 @@ export function AIPanel({
       ...(context ? { context } : {}), ...(skillKey ? { skill: skillKey } : {}), mode, system: sys,
     };
     const startIndex = base.turns.length + 1;
+    // each answer's question id at the model service (TaoChronos's default service counts a question once by it)
+    const ids = answerers.map(() => newTurnId());
     const next: Conversation = {
       ...base,
       title: base.title || conversationTitle(text, isGroup ? `${convLabel} 群盘` : skillLabel),
-      turns: [...base.turns, userTurn, ...answerers.map((a): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label }))],
+      turns: [...base.turns, userTurn, ...answerers.map((a, i): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label, ask: ids[i] }))],
       updatedAt: laterIso(base.updatedAt, Date.parse(now)),
     };
     let targets: RunTarget[];
     try {
       targets = answerers.map((a, i) => ({
         turnIndex: startIndex + i,
-        run: a.make({ sys, skillKey, hist: historyFor(base, a.label), sent }),
+        run: a.make({ sys, skillKey, hist: historyFor(base, a.label), sent, id: ids[i]! }),
       }));
     } catch (error) {
       toast(`Prompt 装配失败:${(error as Error).message}`, { tone: 'error' });
@@ -690,6 +704,8 @@ export function AIPanel({
       skillKey: userTurn.skill && ALL_SKILLS[userTurn.skill] ? userTurn.skill : '',
       hist: historyFor({ ...cur, turns: cur.turns.slice(0, u) }, label),
       sent: userTurn.content + (userTurn.context ? `\n\n${userTurn.context}` : ''),
+      // 续写与重试是同一问:沿用它的编号,当天不再计一次
+      id: turn.ask ?? newTurnId(),
     };
     let run: RunTarget['run'];
     try {
@@ -710,7 +726,7 @@ export function AIPanel({
     }
     stickRef.current = true;
     setShowJump(false);
-    const base = viaTao && label !== TAO_LABEL ? { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, label: TAO_LABEL } : x)) } : cur;
+    const base = { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, ask: ask.id, ...(viaTao && label !== TAO_LABEL ? { label: TAO_LABEL } : {}) } : x)) };
     chatRuntime.start(base, [{ turnIndex: index, run }]);
   };
 
@@ -1170,6 +1186,7 @@ export function AIPanel({
             ) : (
               hints.length > 0 && <p className="composer-hint" title={hints.join(';')}>{hints.join(';')}</p>
             )}
+            {!foreign && channel === 'tao' && quotaSpentNow && <QuotaNote onInvite={openInvite} onSignIn={openAccount} />}
 
             <div className={`composer-box${foreign ? ' disabled' : ''}`}>
               <textarea
@@ -1265,6 +1282,7 @@ export function AIPanel({
                 )}
               </div>
             </div>
+            {!foreign && channel === 'tao' && !quotaSpentNow && <QuotaNote onInvite={openInvite} onSignIn={openAccount} />}
             <p className="chat-disclaimer">
               <span title={channel === 'tao' ? 'TaoChronos 的默认服务,登录账户即可使用' : '在「设置」页切换通道'}>通道 · {channelText}</span> · 解读仅供参考,不构成医疗/投资/重大决策建议
             </p>

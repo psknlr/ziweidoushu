@@ -21,12 +21,19 @@
  * request carries, and passes the request to that person's own store (a Durable Object named after their account
  * id). Everything else of a person's (profile, food log, memory, charts) stays in the browser.
  *
+ * /api/chat and /api/promo… are a signed-in person's questions to ZiXi's model and their invitations
+ * (./promo.ts): a question is counted against the person's number for the day before it goes on to TaoChronos's
+ * model relay (the service binding RELAY), with the relay's pass for that person, which the Worker asks the console
+ * for and never hands to the page (/auth/pass is not passed on: with a pass of its own, a page could ask the relay
+ * without being counted).
+ *
  * /index.html is the entry page under its file name, which the app's service worker asks for to keep as its
  * offline page. Cloudflare's file serving answers that name with a redirect to /, and a redirected answer cannot
  * stand in for a page later; so the Worker answers it with the page itself.
  */
 
 import { type Atomic, HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
+import { type Admission, CODE, PROMO_RULES, PromoCore, type PromoRules, type PromoStatus, TURN, promoApi } from './promo.js';
 
 /** The Workers types this module needs, declared here instead of depending on @cloudflare/workers-types. */
 export interface Fetcher {
@@ -51,8 +58,18 @@ export interface Env {
   CONSOLE?: Fetcher;
   /** A signed-in person's conversation history: one object a person (wrangler.toml: UserHistory). */
   HISTORY?: ObjectNamespace;
-  /** Requests to /api/me a minute, per address (wrangler.toml: [[ratelimits]]). */
+  /** Requests to /api/me a minute, per address (wrangler.toml: [[ratelimits]]); /api/chat and /api/promo too. */
   HISTORY_LIMIT?: RateLimit;
+  /** Questions a day and invitations: one object for all (wrangler.toml: ZixiPromo). */
+  PROMO?: ObjectNamespace;
+  /** TaoChronos's model relay (the Worker taochronos-relay); bound at deploy time when the account has it (deploy.sh). */
+  RELAY?: Fetcher;
+  /** The relay's address, asked over the public internet when RELAY is not bound. */
+  RELAY_URL?: string;
+  /** The numbers of ./promo.ts (wrangler.toml [vars]): questions a day, more a day for each person invited this month, an account's days as new. */
+  PROMO_BASE?: string;
+  PROMO_PER_REFERRAL?: string;
+  PROMO_NEW_DAYS?: string;
 }
 
 /** The console's paths a page may use: its sign-in and the person's account — not its own page, not /console/…. */
@@ -80,9 +97,16 @@ function accountCookies(header: string | null): string {
     .join('; ');
 }
 
+/**
+ * Paths of the console a page here may not use. /auth/pass gives the relay's pass to whoever is signed in: here the
+ * Worker asks for it itself (relayPass), so that every question goes through /api/chat and is counted.
+ */
+const NOT_HERE = new Set(['/auth/pass']);
+
 /** /auth/… and /account/…, passed on to the console as the browser asked them. */
 async function proxy(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.CONSOLE) return json({ error: 'accounts_off' }, 404);
+  if (NOT_HERE.has(url.pathname)) return json({ error: 'not_here' }, 404);
   if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'method' }, 405);
 
   const headers = new Headers();
@@ -127,17 +151,25 @@ async function proxy(request: Request, env: Env, url: URL): Promise<Response> {
   return out;
 }
 
-// ---------------------------------------------------------------- a signed-in person's conversation history
+// ---------------------------------------------------------------- who is asking
 
 const SESSION = '__Host-tcs';
 const USER = /^usr_[0-9a-z]{26}$/;
 const MINUTE = 60_000;
 
+/** A signed-in person: their account id, and their tier at TaoChronos ("standard", "super_vip", …). */
+export interface Person {
+  user: string;
+  tier: string;
+}
+
 /**
  * The sessions this instance asked the console about, for a minute each (a digest of the cookie → whose it is):
  * a session that ended stops within that minute, and at once on the instance its sign-out passed through.
  */
-export const sessions = new Map<string, { user: string; until: number }>();
+export const sessions = new Map<string, Person & { until: number }>();
+/** The relay's passes this instance asked the console for (a digest of the session cookie → the pass), until two minutes before each ends. */
+export const passes = new Map<string, { pass: string; until: number }>();
 
 function cookie(header: string | null, name: string): string {
   for (const part of (header ?? '').split(';')) {
@@ -154,42 +186,50 @@ async function digest(text: string): Promise<string> {
 
 async function forgetSession(request: Request): Promise<void> {
   const token = cookie(request.headers.get('Cookie'), SESSION);
-  if (token) sessions.delete(await digest(token));
+  if (!token) return;
+  const key = await digest(token);
+  sessions.delete(key);
+  passes.delete(key);
 }
 
+const sessionToken = (request: Request): string => {
+  const token = cookie(request.headers.get('Cookie'), SESSION);
+  return /^[A-Za-z0-9_-]{20,200}$/.test(token) ? token : '';
+};
+
 /**
- * Whose session a request carries: their account id, or null (no session, or one the console does not know).
+ * Whose session a request carries, or null (no session, or one the console does not know).
  * Throws when the console cannot be asked: that is the site's failure, not a person signed out.
  */
-async function signedIn(request: Request, console_: Fetcher, now: number): Promise<string | null> {
-  const token = cookie(request.headers.get('Cookie'), SESSION);
-  if (!/^[A-Za-z0-9_-]{20,200}$/.test(token)) return null;
+async function signedIn(request: Request, console_: Fetcher, now: number): Promise<Person | null> {
+  const token = sessionToken(request);
+  if (!token) return null;
   const key = await digest(token);
   const known = sessions.get(key);
-  if (known && known.until > now) return known.user;
+  if (known && known.until > now) return { user: known.user, tier: known.tier };
   const res = await console_.fetch(new Request('https://console.internal/auth/me', { headers: { Cookie: `${SESSION}=${token}`, Accept: 'application/json' } }));
   if (res.status === 401) {
     sessions.delete(key);
+    passes.delete(key);
     return null;
   }
   if (res.status !== 200) throw new Error(`accounts ${res.status}`);
-  const me = (await res.json().catch(() => null)) as { user?: unknown } | null;
+  const me = (await res.json().catch(() => null)) as { user?: unknown; tier?: unknown } | null;
   const user = String(me?.user ?? '');
   if (!USER.test(user)) return null;
+  const tier = typeof me?.tier === 'string' ? me.tier : 'standard';
   if (sessions.size > 5000) sessions.clear(); // a bound, not a cache policy: an instance lives minutes
-  sessions.set(key, { user, until: now + MINUTE });
-  return user;
+  sessions.set(key, { user, tier, until: now + MINUTE });
+  return { user, tier };
 }
 
 /**
- * /api/me/…: the request is the page's own (same origin, and it names the person it is for), the session is the
- * console's, and the store is that person's.
+ * The checks every /api/… request passes before anything of the person's is touched: the request is the page's own
+ * (same origin, and it names the person it is for), it is within its address's limit, and its session is the
+ * console's and that person's. The person, or the answer that refuses the request.
  */
-async function history(request: Request, env: Env, url: URL): Promise<Response> {
-  if (!url.pathname.startsWith('/api/me/')) return json({ error: 'not_found' }, 404);
-  if (!env.CONSOLE || !env.HISTORY) return json({ error: 'history_off' }, 404);
-  const method = request.method;
-  if (method !== 'GET' && method !== 'PUT' && method !== 'DELETE') return json({ error: 'method' }, 405);
+async function person(request: Request, env: Env, url: URL): Promise<Person | Response> {
+  if (!env.CONSOLE) return json({ error: 'accounts_off' }, 404);
   // only this site's own page: a browser says where a request comes from, and another site's page cannot add the
   // X-Zixi-User header without asking first (and this API answers no such asking)
   const fetchSite = request.headers.get('Sec-Fetch-Site');
@@ -204,24 +244,36 @@ async function history(request: Request, env: Env, url: URL): Promise<Response> 
       within = (await env.HISTORY_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' })).success;
     } catch (err) {
       // the limiter failing is not the person's fault: the request goes on, counted by the zone's own limit only
-      console.error('history limit', err instanceof Error ? err.name : 'Error');
+      console.error('api limit', err instanceof Error ? err.name : 'Error');
     }
     if (!within) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
   }
-  // refused by its declared length before anything is read
-  if (Number(request.headers.get('Content-Length') || '0') > HISTORY_LIMITS.maxItem + 4096) return json({ error: 'too_large', most: HISTORY_LIMITS.maxItem }, 413);
-
-  let user: string | null;
+  let who: Person | null;
   try {
-    user = await signedIn(request, env.CONSOLE, Date.now());
+    who = await signedIn(request, env.CONSOLE, Date.now());
   } catch (err) {
-    console.error('history', err instanceof Error ? err.name : 'Error');
+    console.error('accounts', err instanceof Error ? err.name : 'Error');
     return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
   }
-  if (!user) return json({ error: 'sign_in' }, 401);
-  // the page says whose history it means: a browser whose session has become another person's (signed in again
-  // in another tab) is refused, and two people's conversations are never mixed
-  if (named !== user) return json({ error: 'user' }, 409);
+  if (!who) return json({ error: 'sign_in' }, 401);
+  // the page says whose request it is: a browser whose session has become another person's (signed in again in
+  // another tab) is refused, and two people's data are never mixed
+  if (named !== who.user) return json({ error: 'user' }, 409);
+  return who;
+}
+
+// ---------------------------------------------------------------- a signed-in person's conversation history
+
+/** /api/me/…: the person's own store. */
+async function history(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!url.pathname.startsWith('/api/me/')) return json({ error: 'not_found' }, 404);
+  if (!env.CONSOLE || !env.HISTORY) return json({ error: 'history_off' }, 404);
+  const method = request.method;
+  if (method !== 'GET' && method !== 'PUT' && method !== 'DELETE') return json({ error: 'method' }, 405);
+  // refused by its declared length before anything is read
+  if (Number(request.headers.get('Content-Length') || '0') > HISTORY_LIMITS.maxItem + 4096) return json({ error: 'too_large', most: HISTORY_LIMITS.maxItem }, 413);
+  const who = await person(request, env, url);
+  if (who instanceof Response) return who;
 
   const headers = new Headers();
   const type = request.headers.get('Content-Type');
@@ -230,13 +282,200 @@ async function history(request: Request, env: Env, url: URL): Promise<Response> 
   if (body && body.byteLength > HISTORY_LIMITS.maxItem + 4096) return json({ error: 'too_large', most: HISTORY_LIMITS.maxItem }, 413);
   let res: Response;
   try {
-    const store = env.HISTORY.get(env.HISTORY.idFromName(`history:${user}`));
+    const store = env.HISTORY.get(env.HISTORY.idFromName(`history:${who.user}`));
     res = await store.fetch(new Request(`https://history.internal${url.pathname}${url.search}`, { method, headers, body }));
   } catch (err) {
     console.error('history', err instanceof Error ? err.name : 'Error'); // never the request: it carries a conversation
     return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
   }
   return new Response(res.body, { status: res.status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+// ---------------------------------------------------------------- questions a day and invitations (./promo.ts)
+
+/** A super VIP at TaoChronos (an administrator is one too) has no daily number here. */
+const unlimited = (who: Person): boolean => who.tier === 'super_vip';
+
+/** The one object that keeps the questions and the invitations. */
+async function promo<T>(env: Env, op: string, body: Record<string, unknown>): Promise<T> {
+  if (!env.PROMO) throw new Error('no promo');
+  const store = env.PROMO.get(env.PROMO.idFromName('promo'));
+  const res = await store.fetch(new Request(`https://promo.internal/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+  if (!res.ok) throw new Error(`promo ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** The numbers a page shows, as headers on an answer: today's number (or "none"), how many are counted, how many are left. */
+function quotaHeaders(status: PromoStatus): Record<string, string> {
+  return {
+    'X-Zixi-Limit': status.limit === null ? 'none' : String(status.limit),
+    'X-Zixi-Used': String(status.used),
+    'X-Zixi-Left': status.left === null ? 'none' : String(status.left),
+    'X-Zixi-Referrals': String(status.referrals),
+  };
+}
+
+/**
+ * The relay's pass for the person whose session this is, asked of the console as the page used to ask it
+ * (POST /auth/pass, from this origin) and kept until two minutes before it ends. null: the session has ended.
+ */
+async function relayPass(request: Request, env: Env, url: URL, now: number): Promise<string | null> {
+  const token = sessionToken(request);
+  if (!token || !env.CONSOLE) return null;
+  const key = await digest(token);
+  const known = passes.get(key);
+  if (known && known.until > now) return known.pass;
+  const headers = new Headers({ Cookie: `${SESSION}=${token}`, Accept: 'application/json', 'Content-Type': 'application/json', Origin: url.origin, 'Sec-Fetch-Site': 'same-origin' });
+  for (const name of ['User-Agent', ...EDGE]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const res = await env.CONSOLE.fetch(new Request(`${url.origin}/auth/pass`, { method: 'POST', headers, body: '{}' }));
+  if (res.status === 401) return null;
+  if (res.status !== 200) throw new Error(`pass ${res.status}`);
+  const r = (await res.json().catch(() => null)) as { pass?: unknown; seconds?: unknown } | null;
+  if (typeof r?.pass !== 'string') throw new Error('pass');
+  const seconds = Number(r.seconds) > 0 ? Number(r.seconds) : 600;
+  if (passes.size > 5000) passes.clear();
+  passes.set(key, { pass: r.pass, until: now + Math.max(30_000, seconds * 1000 - 120_000) });
+  return r.pass;
+}
+
+/** A browser's own headers the relay reads (what it checks a page by, security/sentinel.js), passed on as they came. */
+const TO_RELAY = [
+  'Accept',
+  'Accept-Language',
+  'User-Agent',
+  'Origin',
+  'Referer',
+  'Sec-Fetch-Site',
+  'Sec-Fetch-Mode',
+  'Sec-Fetch-Dest',
+  'Sec-Ch-Ua',
+  'Sec-Ch-Ua-Mobile',
+  'Sec-Ch-Ua-Platform',
+  ...EDGE,
+];
+const FROM_RELAY = ['Content-Type', 'Retry-After'];
+/** A chat request at the most, as the relay takes it (its MAX_BODY_BYTES). */
+const MOST_CHAT = 2_000_000;
+
+/** POST /api/chat: one request of a question to Tao-R1, counted (or refused) first. */
+async function chat(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!env.CONSOLE || !env.PROMO) return json({ error: 'chat_off' }, 404);
+  if (request.method !== 'POST') return json({ error: 'method' }, 405);
+  if (Number(request.headers.get('Content-Length') || '0') > MOST_CHAT) return json({ error: 'too_large' }, 413);
+  const turn = request.headers.get('X-Tao-Turn') ?? '';
+  if (!TURN.test(turn)) return json({ error: 'turn' }, 400);
+  const who = await person(request, env, url);
+  if (who instanceof Response) return who;
+  const body = await request.arrayBuffer();
+  if (body.byteLength > MOST_CHAT) return json({ error: 'too_large' }, 413);
+
+  const now = Date.now();
+  let admission: Admission;
+  try {
+    admission = await promo<Admission>(env, 'admit', { user: who.user, turn, unlimited: unlimited(who) });
+  } catch (err) {
+    console.error('promo', err instanceof Error ? err.name : 'Error');
+    return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
+  }
+  const counted = quotaHeaders(admission);
+  if (!admission.ok) {
+    const retry = Math.max(60, Math.ceil((admission.resetsAt - now) / 1000));
+    return json({ error: { type: 'zixi_quota', message: 'daily questions used' }, quota: admission }, 429, { ...counted, 'Retry-After': String(retry) });
+  }
+  // what was counted for this request is given back when the question did not reach the model
+  const giveBack = async (): Promise<void> => {
+    if (!admission.counted) return;
+    try {
+      await promo(env, 'refund', { user: who.user, turn, day: admission.day });
+    } catch (err) {
+      console.error('promo refund', err instanceof Error ? err.name : 'Error');
+    }
+  };
+
+  let pass: string | null;
+  try {
+    pass = await relayPass(request, env, url, now);
+  } catch (err) {
+    console.error('pass', err instanceof Error ? err.name : 'Error');
+    await giveBack();
+    return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
+  }
+  if (!pass) {
+    await giveBack();
+    return json({ error: { type: 'sign_in', message: 'sign in again' } }, 401);
+  }
+
+  const headers = new Headers({ 'Content-Type': 'application/json', 'X-Tao-Account': pass, 'X-Tao-Turn': turn });
+  for (const name of TO_RELAY) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const base = (env.RELAY_URL || 'https://chat-api.impf.ai').replace(/\/+$/, '');
+  const ask = new Request(`${base}/v1/chat/completions`, { method: 'POST', headers, body });
+  let res: Response;
+  try {
+    res = await (env.RELAY ? env.RELAY.fetch(ask) : fetch(ask));
+  } catch (err) {
+    console.error('relay', err instanceof Error ? err.name : 'Error'); // never the request: it carries the conversation
+    await giveBack();
+    return json({ error: { type: 'unavailable', message: 'model service unreachable' } }, 502, { 'Retry-After': '10' });
+  }
+  if (!res.ok) await giveBack();
+  if (res.status === 401) {
+    // the relay no longer takes this pass: the next request asks for a new one
+    const token = sessionToken(request);
+    if (token) passes.delete(await digest(token));
+  }
+  const out = new Response(res.body, { status: res.status });
+  for (const name of FROM_RELAY) {
+    const value = res.headers.get(name);
+    if (value !== null) out.headers.set(name, value);
+  }
+  // what the page shows: the count as it stands after this request (a question the relay refused is not counted)
+  const shown = res.ok || !admission.counted ? admission : { ...admission, used: admission.used - 1, left: admission.left === null ? null : admission.left + 1 };
+  for (const [name, value] of Object.entries(quotaHeaders(shown))) out.headers.set(name, value);
+  out.headers.set('Cache-Control', 'no-store');
+  return out;
+}
+
+/**
+ * GET /api/promo: the person's day (questions counted, today's number, invitations this month) and their invitation
+ * code. POST /api/promo/claim { code }: the person, whose account is new, accepts an invitation.
+ */
+async function promoRoute(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!env.CONSOLE || !env.PROMO) return json({ error: 'promo_off' }, 404);
+  const claiming = url.pathname === '/api/promo/claim';
+  if (claiming ? request.method !== 'POST' : request.method !== 'GET') return json({ error: 'method' }, 405);
+  if (Number(request.headers.get('Content-Length') || '0') > 1024) return json({ error: 'too_large' }, 413);
+  const who = await person(request, env, url);
+  if (who instanceof Response) return who;
+  try {
+    if (!claiming) {
+      const [status, invite] = await Promise.all([
+        promo<PromoStatus>(env, 'status', { user: who.user, unlimited: unlimited(who) }),
+        promo<{ code: string }>(env, 'invite', { user: who.user }),
+      ]);
+      return json({ ...status, tier: who.tier, invite: invite.code }, 200, quotaHeaders(status));
+    }
+    const asked = (await request.json().catch(() => null)) as { code?: unknown } | null;
+    const code = String(asked?.code ?? '').trim().toLowerCase();
+    if (!CODE.test(code)) return json({ ok: false, error: 'unknown_code' }, 200);
+    // when the account was made, by the console's own record (GET /account: the person's overview)
+    const token = sessionToken(request);
+    const res = await env.CONSOLE.fetch(new Request('https://console.internal/account', { headers: { Cookie: `${SESSION}=${token}`, Accept: 'application/json' } }));
+    if (res.status === 401) return json({ error: 'sign_in' }, 401);
+    if (res.status !== 200) throw new Error(`account ${res.status}`);
+    const account = (await res.json().catch(() => null)) as { user?: { id?: unknown; created?: unknown } } | null;
+    if (String(account?.user?.id ?? '') !== who.user) return json({ error: 'user' }, 409);
+    const result = await promo<{ ok: boolean }>(env, 'claim', { referee: who.user, code, created: Number(account?.user?.created) });
+    return json(result, 200);
+  } catch (err) {
+    console.error('promo', err instanceof Error ? err.name : 'Error');
+    return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
+  }
 }
 
 /**
@@ -257,10 +496,41 @@ export class UserHistory {
   }
 }
 
+/** The numbers of ./promo.ts as the deploy sets them (wrangler.toml [vars]); a missing or odd one keeps its default. */
+export function promoRules(env: Partial<Env>): PromoRules {
+  const pick = (value: string | undefined, fallback: number): number => {
+    const n = Number(value);
+    return value !== undefined && value !== '' && Number.isInteger(n) && n >= 0 && n <= 1000 ? n : fallback;
+  };
+  return {
+    base: pick(env.PROMO_BASE, PROMO_RULES.base),
+    perReferral: pick(env.PROMO_PER_REFERRAL, PROMO_RULES.perReferral),
+    newDays: pick(env.PROMO_NEW_DAYS, PROMO_RULES.newDays),
+  };
+}
+
+/**
+ * Questions a day and invitations, for everyone: one Durable Object named "promo" (./promo.ts). Only the Worker
+ * above reaches it. Never renamed: a new class would leave every invitation behind.
+ */
+export class ZixiPromo {
+  private readonly core: PromoCore;
+
+  constructor(state: { storage: { sql: Sql; transactionSync: Atomic } }, env: Partial<Env> = {}) {
+    this.core = new PromoCore(state.storage.sql, promoRules(env), (change) => state.storage.transactionSync(change));
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    return promoApi(request, this.core, Date.now());
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (ACCOUNT_PATH.test(url.pathname)) return proxy(request, env, url);
+    if (url.pathname === '/api/chat') return chat(request, env, url);
+    if (url.pathname === '/api/promo' || url.pathname === '/api/promo/claim') return promoRoute(request, env, url);
     if (url.pathname.startsWith('/api/')) return history(request, env, url);
     // the entry page by its file name: the file at /, with the headers `_headers` gives that page, and no redirect
     if (url.pathname === '/index.html') {
