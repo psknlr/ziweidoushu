@@ -17,6 +17,7 @@ import { conversationTitle, conversationToMarkdown, formatClock, formatStamp, hi
 import { copyText } from '../lib/clipboard.js';
 import { saveTextFile } from '../lib/export-file.js';
 import { tr, useLang, type Lang, type Text } from '../lib/i18n.js';
+import { APP_SLOGAN } from '../lib/brand.js';
 import { Markdown } from '../lib/markdown.js';
 import { memoryPrompt } from '../lib/memory.js';
 import type { NourishSection, View } from '../lib/nav.js';
@@ -61,7 +62,7 @@ const NOTICE_EN: Record<string, string> = {
 
 const T = {
   title: { en: 'How can I help you today?', zh: '今天想聊点什么?' },
-  sub: { en: 'Know Yourself. Live Better.', zh: '认识自己,活得更好。' },
+  sub: APP_SLOGAN,
   placeholder: { en: 'Ask ZiXi anything…', zh: '问问紫析…' },
   followUp: { en: 'Ask a follow-up…', zh: '继续追问…' },
   newChat: { en: 'New chat', zh: '新对话' },

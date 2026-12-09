@@ -23,7 +23,7 @@ import { IconChat, IconDiscover, IconDownload, IconNourish, IconOffline, IconRet
 import { InstallSheet, runInstallPrompt } from './components/PwaInstall.js';
 import { createKeepAlive } from './lib/keep-alive.js';
 import { loadPreset, savePreset } from './lib/prefs.js';
-import { APP_NAME } from './lib/brand.js';
+import { APP_NAME, APP_SLOGAN } from './lib/brand.js';
 import { getLang, setLang, tr, useLang, type Text } from './lib/i18n.js';
 import { historyRestored } from './lib/history-sync-instance.js';
 import { reloadLocalStores } from './lib/local-store.js';
@@ -73,7 +73,7 @@ const S = {
   offlineHint: { en: 'Charts, profiles, Nourish and past conversations work offline; new answers need a connection.', zh: '排盘、档案、滋养与历史对话可离线使用;AI 解读需要联网' },
   install: { en: 'Install', zh: '安装' },
   mainNav: { en: 'Main', zh: '主导航' },
-  brandSub: { en: 'Know Yourself. Live Better.', zh: '医哲未来人工智能研究院 · IMPF-AI' },
+  brandSub: { en: APP_SLOGAN.en, zh: '医哲未来人工智能研究院 · IMPF-AI' },
   footNote: {
     en: 'Chart readings are for cultural interest and self-reflection. Nutrition information is general and is not medical advice. Neither is a basis for medical, investment or other major decisions.',
     zh: '命理内容仅供文化研究与自我认知参考;营养信息为一般性信息,不是医疗建议。两者均不构成医疗/投资/重大决策依据',
