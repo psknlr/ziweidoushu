@@ -137,7 +137,15 @@ account, else to `RELAY_URL` (`https://chat-api.impf.ai`). It passes on the brow
 request by (`Origin`, `Referer`, `User-Agent`, `Accept-Language`, `Sec-Fetch-*`, `Sec-Ch-Ua*`, the address and
 country Cloudflare set) and nothing else of the browser: never a cookie. The relay keeps its own limits on top (its
 daily number of calls per account). The page never sees the pass, and `/auth/pass` is not passed on from here, so a
-page cannot reach the relay without being counted. TaoChronos's own site (`chat.impf.ai`) is not affected.
+page cannot reach the relay without being counted.
+
+TaoChronos counts its own site's questions too (3 a UTC day, more for its invitations: its
+`docs/adr/0049-questions-a-day-and-invitations.md`). ZiXi's questions are not counted twice: when the relay has that
+count (its `QuestionBook` class is in the account), `deploy.sh` binds `RELAY` to the relay's entry for ZiXi
+(`entrypoint = "Zixi"`), which only a service binding reaches and which leaves ZiXi's questions to ZiXi's own count.
+A call to the relay's address with `Origin: https://zixi.impf.ai` from anywhere else is counted by TaoChronos's rules.
+The two sites' allowances and invitations are separate: an invitation to ZiXi gives nothing on `chat.impf.ai`, and the
+other way round.
 
 ## Files
 
@@ -190,7 +198,10 @@ blocks the site itself.
 
 1. **The console is deployed** (Worker `taochronos-console`) before ZiXi is, and so is the relay (Worker
    `taochronos-relay`). `deploy.sh` binds each only if it exists; if one was missing, run this workflow again
-   afterwards (without the relay's binding the Worker reaches the relay at `RELAY_URL`, through the zone).
+   afterwards (without the relay's binding the Worker reaches the relay at `RELAY_URL`, through the zone). The same
+   for the relay's entry for ZiXi: deploy TaoChronos's relay first (its `QuestionBook` and `Zixi` came together); a
+   ZiXi deployed before it binds the relay's default entry, with a warning, and its people's questions are then also
+   held to TaoChronos's 3 a day until this workflow runs again.
 2. **The console accepts this origin**: `CONSOLE_ORIGIN` in TaoChronos's `cloud/console/wrangler.toml` lists
    `https://zixi.impf.ai`, and its Platform workflow has deployed that (it runs when the change reaches `main`).
    Otherwise every `POST /auth/…` here answers 403 `{"error":"origin"}`, and so does the Worker's own request for
