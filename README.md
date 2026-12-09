@@ -4,7 +4,7 @@
 
 **ZiXi · 个人生活智能体 · Personal Life Intelligence Agent**
 
-Know Yourself. Live Joyfully. · 知己，悦活
+Know Yourself. Live Happily. · 知己，悦活
 
 探索(紫微斗数 · 八字 · 星座 · 塔罗)· 滋养(营养引擎、餐食规划与个人方案)· 成长(每日简报、回想与提醒)
 

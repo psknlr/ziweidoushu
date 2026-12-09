@@ -316,7 +316,7 @@ describe('prompts', () => {
     expect(ZIXI_CONSTITUTION).toMatch(/never invent a reference/);
     expect(ZIXI_CONSTITUTION).toMatch(/绝不决定热量、营养素需要量、医学判断或食疗方案/);
     expect(ZIXI_CONSTITUTION).toMatch(/绝不编造出处/);
-    expect(ZIXI_CONSTITUTION).toMatch(/Know Yourself\. Live Joyfully\./);
+    expect(ZIXI_CONSTITUTION).toMatch(/Know Yourself\. Live Happily\./);
     expect(ZIXI_CONSTITUTION).toMatch(/知己，悦活/);
   });
 

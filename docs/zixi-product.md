@@ -1,6 +1,6 @@
 # ZiXi 0.6: what this version is
 
-**ZiXi (紫析) — a personal life intelligence agent. "Know Yourself. Live Joyfully." (知己，悦活)**
+**ZiXi (紫析) — a personal life intelligence agent. "Know Yourself. Live Happily." (知己，悦活)**
 
 Version 0.5 turned the Zi Wei Dou Shu workbench into a broader personal app with three areas. Version 0.6 adds
 the personal plan and Tarot:
