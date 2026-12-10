@@ -12,10 +12,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
-import { analyze, astroFromAstrolabe, astroSignals, baziFromAstrolabe, baziSignals, type Astrolabe } from '@ziwei/core';
+import { analyze, astroFromAstrolabe, astroSignals, baziFromAstrolabe, type Astrolabe } from '@ziwei/core';
 import {
   ALL_ENTRIES,
   ALL_SKILLS,
+  isYearFocusSkill,
+  resolveSkill,
+  retrieveForReading,
+  READING_MAX_PER_DIMENSION,
   buildSynastryPrompt,
   buildSystemPrompt,
   buildBaZiPrompt,
@@ -184,7 +188,11 @@ async function interpret(req: IncomingMessage, res: ServerResponse, options: Gat
       return;
     }
   }
-  const skill = body.skill ? ALL_SKILLS[body.skill] : undefined;
+  const SYSTEMS = ['ziwei', 'bazi', 'both', 'astro', 'all'] as const;
+  const mode = (SYSTEMS as readonly string[]).includes(body.system ?? '') ? (body.system as (typeof SYSTEMS)[number]) : 'ziwei';
+  // 单盘纯八字/纯星座:专题技法映射为该体系的同题技法(不把紫微宫位看法套到八字/星座盘)
+  const single = members.length === 0 && !body.chartB;
+  const skill = single ? resolveSkill(body.skill, mode) : body.skill ? ALL_SKILLS[body.skill] : undefined;
   if (body.skill && !skill) {
     json(res, 400, { error: `未知技法: ${body.skill}(可用: ${Object.keys(ALL_SKILLS).join(', ')})` });
     return;
@@ -240,8 +248,6 @@ async function interpret(req: IncomingMessage, res: ServerResponse, options: Gat
 
   // 服务端重算分析与检索:确定性部分不信任客户端
   let systemPrompt: string;
-  const SYSTEMS = ['ziwei', 'bazi', 'both', 'astro', 'all'] as const;
-  const mode = (SYSTEMS as readonly string[]).includes(body.system ?? '') ? (body.system as (typeof SYSTEMS)[number]) : 'ziwei';
   const withBazi = mode === 'bazi' || mode === 'both' || mode === 'all';
   const withAstro = mode === 'astro' || mode === 'all';
   const year = typeof body.year === 'number' && Number.isFinite(body.year) ? Math.trunc(body.year) : undefined;
@@ -261,28 +267,29 @@ async function interpret(req: IncomingMessage, res: ServerResponse, options: Gat
     ];
     const facts = analyzeGroup(group);
     const extraSignals = withAstro ? group.flatMap((m) => (m.astro ? astroSignals(m.astro) : [])) : [];
-    const retrieved = retrieveSignals([...facts.signals, ...extraSignals], ALL_ENTRIES, { topics, limit: withAstro ? 16 : 12 });
+    const retrieved = retrieveSignals([...facts.signals, ...extraSignals], ALL_ENTRIES, { topics, limit: withAstro ? 16 : 12, maxPerDimension: READING_MAX_PER_DIMENSION });
     systemPrompt = buildGroupPrompt(facts, retrieved, { skill, withBazi, withAstro, year });
   } else if (body.chartB) {
     systemPrompt = buildSynastryPrompt(chart, body.chartB, compareCharts(chart, body.chartB));
   } else {
     const features = analyze(chart);
+    // 检索与前端直连通道同源(retrieveForReading):本命按维度限额,指定流年时另配岁运/小限过境条目
+    const reading = { topics, ...(year !== undefined ? { year } : {}), yearFocus: isYearFocusSkill(skill?.id) };
     if (mode === 'bazi') {
       const bazi = baziFromAstrolabe(chart);
-      const retrieved = retrieveSignals(baziSignals(bazi), ALL_ENTRIES, { topics });
+      const retrieved = retrieveForReading({ system: 'bazi', bazi, ...reading });
       systemPrompt = buildBaZiPrompt(bazi, retrieved, { skill, year });
     } else if (mode === 'astro') {
       const astro = astroFromAstrolabe(chart);
-      const retrieved = retrieveSignals(astroSignals(astro), ALL_ENTRIES, { topics, limit: 10 });
+      const retrieved = retrieveForReading({ system: 'astro', astro, ...reading });
       systemPrompt = buildAstroPrompt(astro, retrieved, { skill, year });
     } else if (mode === 'both' || mode === 'all') {
       const bazi = baziFromAstrolabe(chart);
       const astro = mode === 'all' ? astroFromAstrolabe(chart) : undefined;
-      const signals = [...features.signals, ...baziSignals(bazi), ...(astro ? astroSignals(astro) : [])];
-      const retrieved = retrieveSignals(signals, ALL_ENTRIES, { topics, limit: astro ? 16 : 12 });
+      const retrieved = retrieveForReading({ system: mode, features, bazi, ...(astro ? { astro } : {}), ...reading });
       systemPrompt = buildSystemPrompt(chart, features, retrieved, { skill, bazi, year, ...(astro ? { astro } : {}) });
     } else {
-      const retrieved = retrieveSignals(features.signals, ALL_ENTRIES, { topics });
+      const retrieved = retrieveForReading({ system: 'ziwei', features, topics });
       systemPrompt = buildSystemPrompt(chart, features, retrieved, { skill });
     }
   }

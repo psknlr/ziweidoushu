@@ -1,10 +1,11 @@
 /**
- * 八字(四柱)模块入口:computeBaZi / baziFromAstrolabe / liuNianOf / describeBaZi / baziSignals。
+ * 八字(四柱)模块入口:computeBaZi / baziFromAstrolabe / liuNianOf / describeBaZi / baziSignals,
+ * 以及专业规则层(rules.ts:穷通调候、十神组合、成败救应)与岁运互动(flow.ts)。
  */
 import { ZH_CN, type BranchKey, type Gender, type StemKey } from '../keys.js';
 import type { Astrolabe, Signal } from '../types.js';
 import { ENGINE_ID, ENGINE_VERSION } from '../adapter.js';
-import { BAZI_KERNEL, computeCalendar, yearGanzhi } from './calendar.js';
+import { BAZI_KERNEL, computeCalendar } from './calendar.js';
 import {
   assessStrength, buildPillar, chooseYongShen, countFiveElements, countTenGods, detectPattern, detectRelations,
   detectShenSha, PATTERN_ZH, SEASON_STATE_ZH, STRENGTH_ZH,
@@ -13,7 +14,9 @@ import {
   ELEMENT_ZH, ELEMENTS, HIDDEN_STEMS, PILLAR_POSITIONS, PILLAR_ZH, STEM_ELEMENT, TEN_GOD_ZH, stemYinYang, tenGodOf,
   type ElementKey, type PillarPos,
 } from './tables.js';
-import type { BaZiChart, LiuNian } from './types.js';
+import type { BaZiChart } from './types.js';
+import { baziRules, describeRules, ruleSignals } from './rules.js';
+import { baziYear, describeYear, liuNianOf } from './flow.js';
 
 export * from './types.js';
 export {
@@ -23,6 +26,16 @@ export {
 } from './tables.js';
 export { STRENGTH_ZH, PATTERN_ZH, SEASON_STATE_ZH } from './analysis.js';
 export { BAZI_KERNEL } from './calendar.js';
+export {
+  QIONG_TONG, QIONG_TONG_NOTES, MONTH_BRANCH_ORDER, qiongTongAdvice, climateTiaoHou, detectCombos, COMBO_ZH, COMBO_TONE_ZH,
+  assessPatternVerdict, VERDICT_ZH, daySitOf, baziRules, describeRules, ruleSignals,
+  type QiongTongAdvice, type QiongTongStem, type ComboKey, type ComboTone, type ComboHit, type VerdictStatus, type VerdictReason,
+  type PatternVerdict, type BaZiRules,
+} from './rules.js';
+export {
+  liuNianOf, baziYear, baziYearSignals, describeYear, flowInteractions, FLOW_KIND_ZH, SUIYUN_KIND_ZH, YONG_MARK_ZH,
+  type FlowKind, type FlowHit, type SuiYunKind, type SuiYunHit, type YongMark, type BaZiYear,
+} from './flow.js';
 
 const zh = (k: string) => ZH_CN[k] ?? k;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -126,23 +139,6 @@ export function baziFromAstrolabe(chart: Astrolabe): BaZiChart {
   });
 }
 
-/** 某公历年的流年(以立春为界的年柱)及其十神、虚岁与所处大运 */
-export function liuNianOf(bazi: BaZiChart, year: number): LiuNian {
-  const [stem, branch] = yearGanzhi(year);
-  const birthYear = Number(bazi.meta.localTime.slice(0, 4));
-  const age = year - birthYear + 1;
-  const dy = [...bazi.yun.daYun].reverse().find((d) => year >= d.startYear);
-  return {
-    year,
-    stem,
-    branch,
-    stemTenGod: tenGodOf(bazi.dayMaster.stem, stem),
-    branchMainTenGod: tenGodOf(bazi.dayMaster.stem, HIDDEN_STEMS[branch][0]!),
-    age,
-    daYunIndex: dy?.index ?? 0,
-  };
-}
-
 const gz = (s: StemKey, b: BranchKey) => `${zh(s)}${zh(b)}`;
 
 /** 八字 → 结构化事实文字(供 Prompt / 导出 / 智能体上下文) */
@@ -183,6 +179,7 @@ export function describeBaZi(bazi: BaZiChart, year?: number): string {
   if (bazi.relations.length) {
     lines.push(`干支关系:${bazi.relations.map((r) => r.note ?? r.name).join('、')}`);
   }
+  lines.push(...describeRules(bazi, baziRules(bazi)));
   lines.push(`胎元${bazi.extras.taiYuan} 命宫${bazi.extras.mingGong} 身宫${bazi.extras.shenGong};出生前节${bazi.extras.prevJie.name}(${bazi.extras.prevJie.time}),后节${bazi.extras.nextJie.name}(${bazi.extras.nextJie.time})`);
   const y = bazi.yun;
   lines.push(
@@ -196,6 +193,7 @@ export function describeBaZi(bazi: BaZiChart, year?: number): string {
       `${year} 流年${gz(ln.stem, ln.branch)}(${TEN_GOD_ZH[ln.stemTenGod]}/${TEN_GOD_ZH[ln.branchMainTenGod]},虚岁${ln.age})` +
         (dy && dy.index > 0 ? `,行${gz(dy.stem, dy.branch)}大运(${TEN_GOD_ZH[dy.stemTenGod]},${dy.startAge}-${dy.endAge}岁)` : ',尚在起运前'),
     );
+    lines.push(...describeYear(bazi, baziYear(bazi, year)));
   }
   return lines.join('\n');
 }
@@ -214,7 +212,13 @@ export function baziSignals(bazi: BaZiChart): Signal[] {
   for (const e of bazi.yongShen.favorable) out.push({ entities: ['bazi', 'yongshen', e], weight: 72, kind: 'bazi', note: `喜${ELEMENT_ZH[e]}` });
   if (bazi.yongShen.tiaoHou) out.push({ entities: ['bazi', 'tiaohou', bazi.yongShen.tiaoHou.element], weight: 58, kind: 'bazi', note: '调候' });
   for (const h of bazi.shenSha) out.push({ entities: ['bazi', 'shensha', h.key], weight: 50, kind: 'bazi', note: h.name });
-  for (const r of bazi.relations) out.push({ entities: ['bazi', 'relation', r.kind], weight: 48, kind: 'bazi', note: r.note ?? r.name });
+  for (const r of bazi.relations) {
+    // 实体带柱位:['bazi','relation',<kind>,<柱位>...] —— 通用条目(无柱位)与柱位条目(如冲日支=冲夫妻宫)都能命中
+    const positions = [...new Set(r.members.map((m) => m.position))];
+    const weight = 48 + (positions.includes('day') ? 8 : positions.includes('month') ? 6 : 0);
+    out.push({ entities: ['bazi', 'relation', r.kind, ...positions], weight, kind: 'bazi', note: r.note ?? r.name });
+  }
+  out.push(...ruleSignals(bazi, baziRules(bazi)));
   return out.sort((a, b) => b.weight - a.weight);
 }
 

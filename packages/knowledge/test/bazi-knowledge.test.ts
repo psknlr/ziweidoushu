@@ -33,14 +33,19 @@ describe('八字知识条目', () => {
 });
 
 describe('八字检索与 Prompt', () => {
-  test('八字信号召回日主/格局/旺衰条目', () => {
-    const hits = retrieveSignals(baziSignals(bazi), ALL_ENTRIES, { limit: 20 });
+  test('八字信号召回日主/格局/旺衰/调候/规则层条目', () => {
+    // 规则层(穷通调候、十神组合、成败、日坐)加入后条目更多,放宽召回窗口
+    const hits = retrieveSignals(baziSignals(bazi), ALL_ENTRIES, { limit: 40 });
     const ids = hits.map((h) => h.entry.id);
     expect(ids).toContain('bazi.dayMaster.geng');
     expect(ids).toContain('bazi.pattern.zhengYin');
     expect(ids).toContain(`bazi.strength.${bazi.strength.level}`);
     expect(ids).toContain('bazi.tiaohou.fire');
     expect(ids).toContain('bazi.shensha.kuiGang');
+    expect(ids).toContain('bazi.qiongtong.geng');
+    expect(ids).toContain('bazi.combo.guanYinXiangSheng');
+    expect(ids).toContain('bazi.verdict.formed');
+    expect(ids).toContain('bazi.daySit.pianYin');
     for (const h of hits) expect(h.matchedSignals.length).toBeGreaterThan(0);
   });
 
@@ -70,8 +75,12 @@ describe('八字检索与 Prompt', () => {
     expect(buildSystemPrompt(chart, features, retrieve(features, ALL_ENTRIES))).not.toContain('八字(四柱)');
   });
 
-  test('技法表含八字两技法', () => {
+  test('技法表含八字八技法', () => {
     expect(ALL_SKILLS['bazi']?.name).toBe('八字命理');
     expect(ALL_SKILLS['bazi-dayun']?.name).toBe('八字大运流年');
+    for (const id of ['bazi-marriage', 'bazi-career', 'bazi-wealth', 'bazi-education', 'bazi-health', 'bazi-family']) {
+      expect(ALL_SKILLS[id], `缺八字专题技法 ${id}`).toBeDefined();
+      expect(ALL_SKILLS[id]!.method.length).toBeGreaterThanOrEqual(4);
+    }
   });
 });

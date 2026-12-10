@@ -15,6 +15,7 @@ import {
   type ElementKey, type PillarPos, type ShenShaKey, type TenGodGroup, type TenGodKey,
 } from './tables.js';
 import type { RawPillar } from './calendar.js';
+import { climateTiaoHou } from './rules.js';
 import type {
   BaZiPattern, BaZiPillar, BaZiStrength, HiddenStem, RelationHit, ShenShaHit, StrengthLevel, YongShen,
 } from './types.js';
@@ -185,16 +186,11 @@ export function chooseYongShen(pillars: Record<PillarPos, BaZiPillar>, dayMaster
     rationale = `日主${ELEMENT_ZH[dm]}中和(${strength.score} 分),以流通为要,先补最弱之${ELEMENT_ZH[least]}使五行周流;再看调候与大运引动。`;
   }
 
-  const mb = pillars.month.branch;
-  let tiaoHou: YongShen['tiaoHou'];
-  if (['haiEarthly', 'ziEarthly', 'chouEarthly'].includes(mb)) {
-    tiaoHou = { element: 'fire', note: `生于${zh(mb)}月寒冬,《穷通宝鉴》调候首重丙火暖局` };
-  } else if (['siEarthly', 'wuEarthly', 'weiEarthly'].includes(mb)) {
-    tiaoHou = { element: 'water', note: `生于${zh(mb)}月盛夏,《穷通宝鉴》调候首重壬癸水润局` };
-  }
+  // 寒暖调候取自《穷通宝鉴》十干×月令表(rules.ts):冬月取表中丙丁、夏月取表中壬癸;表中无则不立
+  const tiaoHou = climateTiaoHou(dayMaster, pillars.month.branch);
 
   return {
-    method: '扶抑法为主,调候为辅(通行简化,非唯一标准)',
+    method: '扶抑法为主,调候为辅(调候依《穷通宝鉴》十干月令表;通行简化,非唯一标准)',
     favorable,
     unfavorable,
     favorableGroups: groupsOf(favorable),

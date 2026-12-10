@@ -21,7 +21,12 @@ import { PATTERN_JIA_ENTRIES } from './pattern-jia.js';
 import { CLASSIC_ENTRIES } from './classics.js';
 import { BRIGHTNESS_ENTRIES } from './brightness.js';
 import { BAZI_ENTRIES } from './bazi-entries.js';
+import { BAZI_RULE_ENTRIES } from './bazi-rules.js';
+import { BAZI_YUN_ENTRIES } from './bazi-yun.js';
 import { ASTRO_ENTRIES } from './astro-entries.js';
+import { ASTRO_RULE_ENTRIES } from './astro-rules.js';
+import { ASTRO_ASPECT_ENTRIES } from './astro-aspects.js';
+import { ASTRO_YEAR_ENTRIES } from './astro-year.js';
 
 export { CURATED_ENTRIES };
 
@@ -40,7 +45,12 @@ export const RAW_ENTRIES: KnowledgeEntry[] = [
   ...CLASSIC_ENTRIES,
   ...BRIGHTNESS_ENTRIES,
   ...BAZI_ENTRIES,
+  ...BAZI_RULE_ENTRIES,
+  ...BAZI_YUN_ENTRIES,
   ...ASTRO_ENTRIES,
+  ...ASTRO_RULE_ENTRIES,
+  ...ASTRO_ASPECT_ENTRIES,
+  ...ASTRO_YEAR_ENTRIES,
 ];
 
 export const REVIEW_LEDGER = ledgerJson as ReviewLedger;
