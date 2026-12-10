@@ -121,7 +121,8 @@ npm run -w @ziwei/web preview
 | `apps/web/public/sw.js` | Service Worker 模板;构建时写入构建号与预缓存清单 |
 | `apps/web/src/lib/sw-precache.ts` | 从构建产物里挑出要预缓存的应用外壳(供 `vite.config.ts` 的 `sw-assets` 插件使用) |
 | `apps/web/src/lib/pwa.ts` | 安装提示、Service Worker 注册与更新流程、在线状态、持久存储 |
-| `apps/web/src/lib/pwa-splash.ts` | 按当前设备屏幕现画 iOS 启动画面 |
+| `apps/web/index.html` 的 `#splash`、`apps/web/src/splash.css`、`apps/web/src/lib/splash.ts` | 启动画面:页面一打开就显示(夜色与紫色光晕、标志、「紫析」、金线、口号「知己，悦活」与英文、出品方;加载超过 0.7 秒才出现一道流光),应用画好自己后淡出;加载失败时让位于提示。样式是单独的样式表(CSP 不允许内联 `<style>`),减少动态效果时保持静止 |
+| `apps/web/src/lib/pwa-splash.ts` | 按当前设备屏幕现画 iOS 启动画面(与上面的启动画面同一个样子) |
 | `apps/web/src/components/PwaInstall.tsx` | 安装说明弹窗与「设置 → 应用与离线」面板 |
 | `apps/web/scripts/strip-pwa-assets.mjs` | Capacitor 钩子:打原生包时去掉只有 PWA 用得到的截图与图标 |
 
