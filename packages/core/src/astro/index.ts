@@ -1,17 +1,23 @@
 /**
- * 西洋占星(星座)模块入口:computeAstro / astroFromAstrolabe / astroYear / describeAstro / astroSignals / compareAstro。
+ * 西洋占星(星座)模块入口:computeAstro / astroFromAstrolabe / astroYear / describeAstro / astroSignals / compareAstro,
+ * 以及传统占星规则层(rules.ts:宗派、五级本质尊贵、偶然状态、互容、希腊点)与流年信号 astroYearSignals。
  */
 import { ZH_CN } from '../keys.js';
 import type { Astrolabe, Signal } from '../types.js';
 import { aspectBetween, astroYear, computeAstro, type AstroInput } from './compute.js';
 import {
   ASPECT_GLYPH, ASPECT_ZH, DIGNITY_ZH, ELEMENT4_ZH, HOUSE_ZH, MODALITY_ZH, MOON_PHASES, POINT_GLYPH, POINT_ZH, SIGN_ELEMENT,
-  SIGN_ZH, type PointKey,
+  SIGN_ZH, type AspectKey, type PlanetKey, type PointKey,
 } from './tables.js';
 import type { Aspect, AstroChart, PlanetPosition } from './types.js';
+import {
+  astroRules, HOUSE_CLASS_ZH, RECEPTION_ZH, SECT_ROLE_ZH, SECT_ZH, SOLAR_PHASE_ZH, TRIPLICITY_ROLE_ZH,
+  type AstroRules, type PlanetCondition, type SectRole,
+} from './rules.js';
 
 export * from './types.js';
 export * from './tables.js';
+export * from './rules.js';
 export {
   computeAstro, astroYear, planetEcliptic, meanNodeLongitude, obliquity, ascendantMidheaven, toSignPosition, wholeSignHouse,
   aspectBetween, ASTRO_KERNEL, type AstroInput,
@@ -92,6 +98,8 @@ export function describeAstro(astro: AstroChart, year?: number): string {
   lines.push(`月相:${phase.zh}(月日黄经差 ${astro.moonPhase.elongation}°)` + (astro.stelliums.length ? `;星群:${astro.stelliums.map((s) => `${SIGN_ZH[s.sign]}(${s.planets.map((p) => POINT_ZH[p]).join('、')})`).join('、')}` : ''));
   const major = astro.aspects.filter((a) => a.orb <= 6).slice(0, 14);
   if (major.length) lines.push(`主要相位:${major.map(aspectLine).join(';')}`);
+  const rules = astroRules(astro);
+  lines.push(...describeAstroRules(astro, rules));
   if (year !== undefined) {
     const y = astroYear(astro, year);
     lines.push(
@@ -99,8 +107,87 @@ export function describeAstro(astro: AstroChart, year?: number): string {
         `生日时刻过境:${y.transits.positions.map((p) => `${POINT_ZH[p.key]}${formatPosition(p)}${p.retrograde ? '逆' : ''}→本命${p.house}宫`).join('、')}` +
         (y.transits.aspects.length ? `;过境相位:${y.transits.aspects.slice(0, 8).map((a) => `${POINT_ZH[a.transit]}${ASPECT_GLYPH[a.type]}本命${POINT_ZH[a.natal]}(差${a.orb}°)`).join('、')}` : ''),
     );
+    const lord = rules.conditions.find((c) => c.key === y.profection.timeLord);
+    if (lord) lines.push(`年主星${POINT_ZH[lord.key]}本命状态:${conditionBrief(lord, y.profection.timeLordNatal.house)}`);
   }
   return lines.join('\n');
+}
+
+const essentialTags = (c: PlanetCondition): string[] => {
+  const e = c.essential;
+  if (!e) return [];
+  const tags: string[] = [];
+  if (e.domicile) tags.push('入庙');
+  if (e.exaltation) tags.push('擢升');
+  if (e.triplicity) tags.push(TRIPLICITY_ROLE_ZH[e.triplicity]);
+  if (e.bound) tags.push('本界');
+  if (e.face) tags.push('本面');
+  if (e.detriment) tags.push('落陷');
+  if (e.fall) tags.push('落弱');
+  if (e.peregrine) tags.push('游走(无五级尊贵)');
+  return tags;
+};
+
+/** 某星的尊贵 + 偶然状态一句话(年主星、命主星说明用) */
+function conditionBrief(c: PlanetCondition, house: number): string {
+  const parts = [
+    ...essentialTags(c),
+    c.essential && !c.essential.domicile ? `庙主${POINT_ZH[c.essential.rulers.domicile]}` : '',
+    `${house}宫(${HOUSE_CLASS_ZH[c.houseClass]})`,
+    c.joy ? '喜乐宫' : '',
+    c.solar ? SOLAR_PHASE_ZH[c.solar.phase] : '',
+    c.retrograde ? '逆行' : '',
+    c.outOfBounds ? '出界' : '',
+    c.sectRole ? SECT_ROLE_ZH[c.sectRole] : '',
+  ];
+  return parts.filter(Boolean).join('、');
+}
+
+/** 规则层事实 → 文字行(只述古法事实,不作吉凶) */
+export function describeAstroRules(astro: AstroChart, rules: AstroRules = astroRules(astro)): string[] {
+  const lines: string[] = [];
+  const houseOf = (k: PointKey) => astro.planets.find((p) => p.key === k)?.house;
+  if (rules.sect) {
+    const roles = rules.conditions
+      .filter((c): c is PlanetCondition & { sectRole: SectRole } => c.sectRole !== undefined)
+      .map((c) => `${SECT_ROLE_ZH[c.sectRole]}${POINT_ZH[c.key]}(${houseOf(c.key)}宫)`);
+    lines.push(`宗派:${SECT_ZH[rules.sect]},宗派光体${POINT_ZH[rules.sectLight!]};${roles.join('、')}`);
+  } else {
+    lines.push('宗派:缺出生地(无上升),无法判定日盘/夜盘,宗派、喜乐宫与希腊点从略');
+  }
+  const classical = rules.conditions.filter((c) => c.essential);
+  lines.push(
+    `本质尊贵(入庙/擢升/三分性/界/面;多罗修斯三分、埃及界、迦勒底面):` +
+      classical.map((c) => {
+        const pos = astro.planets.find((p) => p.key === c.key)!;
+        const tags = essentialTags(c);
+        return `${POINT_ZH[c.key]}${formatPosition(pos)}[${tags.length ? tags.join('·') : '无'}${c.essential!.domicile ? '' : `;庙主${POINT_ZH[c.essential!.rulers.domicile]}`}]`;
+      }).join(' '),
+  );
+  const byClass = (cls: PlanetCondition['houseClass']) => rules.conditions.filter((c) => c.houseClass === cls).map((c) => POINT_ZH[c.key]);
+  const acc: string[] = [
+    `角宫${byClass('angular').join('、') || '无'};续宫${byClass('succedent').join('、') || '无'};果宫${byClass('cadent').join('、') || '无'}`,
+  ];
+  const joys = rules.conditions.filter((c) => c.joy).map((c) => `${POINT_ZH[c.key]}${houseOf(c.key)}宫`);
+  if (joys.length) acc.push(`喜乐宫:${joys.join('、')}`);
+  const solar = rules.conditions.filter((c) => c.solar).map((c) => `${POINT_ZH[c.key]}${SOLAR_PHASE_ZH[c.solar!.phase]}(距日${c.solar!.distance}°)`);
+  if (solar.length) acc.push(`与日关系:${solar.join('、')}`);
+  const oob = rules.conditions.filter((c) => c.outOfBounds).map((c) => `${POINT_ZH[c.key]}(赤纬${c.declination}°)`);
+  if (oob.length) acc.push(`出界(赤纬超过黄赤交角${rules.obliquity}°):${oob.join('、')}`);
+  const retro = rules.conditions.filter((c) => c.retrograde).map((c) => POINT_ZH[c.key]);
+  if (retro.length) acc.push(`逆行:${retro.join('、')}`);
+  lines.push(`偶然状态:${acc.join(';')}`);
+  if (rules.receptions.length) {
+    lines.push(`互容:${rules.receptions.map((r) => `${POINT_ZH[r.a]}↔${POINT_ZH[r.b]}(${RECEPTION_ZH[r.kind]})`).join('、')}`);
+  }
+  if (rules.lots) {
+    lines.push(`希腊点(整宫制):福点${formatPosition(rules.lots.fortune)} ${rules.lots.fortune.house}宫;精神点${formatPosition(rules.lots.spirit)} ${rules.lots.spirit.house}宫`);
+  }
+  lines.push(
+    `宫主星(整宫制·传统守护${astro.ascendant ? '' : ';无上升,以太阳星座为一宫,仅供参考'}):` +
+      rules.houseRulers.map((h) => `${h.house}宫${SIGN_ZH[h.sign].replace('座', '')}→${POINT_ZH[h.ruler]}落${h.rulerHouse}宫`).join(' '),
+  );
+  return lines;
 }
 
 /** 星座盘 → RAG 检索信号(实体约定:['astro', <维度>, <key>...]) */
@@ -128,11 +215,75 @@ export function astroSignals(astro: AstroChart): Signal[] {
   for (const a of astro.aspects) {
     const pair = [a.a, a.b].sort();
     const lum = pair.includes('sun') || pair.includes('moon');
-    out.push({ entities: ['astro', 'aspect', a.type, ...pair], weight: Math.max(40, (lum ? 72 : 58) - Math.round(a.orb * 2)), kind: 'astro', note: aspectLine(a) });
+    // 实体:['astro','aspect',<type>,<conj|hard|soft>,<a>,<b>] —— 条目可按具体相位或按「硬/柔」性质编写
+    out.push({ entities: ['astro', 'aspect', a.type, aspectNature(a.type), ...pair], weight: Math.max(40, (lum ? 72 : 58) - Math.round(a.orb * 2)), kind: 'astro', note: aspectLine(a) });
   }
   out.push({ entities: ['astro', 'moonPhase', astro.moonPhase.key], weight: 50, kind: 'astro', note: MOON_PHASES.find((p) => p.key === astro.moonPhase.key)!.zh });
   for (const s of astro.stelliums) out.push({ entities: ['astro', 'stellium', s.sign], weight: 68, kind: 'astro', note: `${SIGN_ZH[s.sign]}星群` });
-  if (astro.chartRuler) out.push({ entities: ['astro', 'ruler', astro.chartRuler.traditional], weight: 60, kind: 'astro', note: `命主星${POINT_ZH[astro.chartRuler.traditional]}` });
+  // 命主星(上升守护)为全盘「掌舵者」;无出生地(无上升)时以太阳星座守护代用,权重降档
+  if (astro.chartRuler) out.push({ entities: ['astro', 'ruler', astro.chartRuler.traditional], weight: astro.ascendant ? 72 : 50, kind: 'astro', note: `命主星${POINT_ZH[astro.chartRuler.traditional]}` });
+  out.push(...astroRuleSignals(astroRules(astro)));
+  return out.sort((a, b) => b.weight - a.weight);
+}
+
+/** 硬相位(刑/冲)、柔相位(拱/六合)与合相 */
+export const aspectNature = (type: AspectKey): 'conj' | 'hard' | 'soft' =>
+  type === 'conjunction' ? 'conj' : type === 'square' || type === 'opposition' ? 'hard' : 'soft';
+
+const PERSONAL_RETRO: PointKey[] = ['mercury', 'venus', 'mars'];
+const SOCIAL_RETRO: PointKey[] = ['jupiter', 'saturn'];
+
+/** 规则层 → 检索信号:['astro','sect'|'peregrine'|'joy'|'cazimi'|'combust'|'underBeams'|'oob'|'retrograde'|'reception'|'lot', ...] */
+export function astroRuleSignals(rules: AstroRules): Signal[] {
+  const out: Signal[] = [];
+  if (rules.sect) out.push({ entities: ['astro', 'sect', rules.sect], weight: 58, kind: 'astro', note: SECT_ZH[rules.sect] });
+  for (const c of rules.conditions) {
+    const name = POINT_ZH[c.key];
+    if (c.essential?.peregrine) out.push({ entities: ['astro', 'peregrine', c.key], weight: 50, kind: 'astro', note: `${name}游走` });
+    if (c.joy) out.push({ entities: ['astro', 'joy', c.key], weight: 56, kind: 'astro', note: `${name}在喜乐宫` });
+    if (c.solar) {
+      const w = c.solar.phase === 'cazimi' ? 62 : c.solar.phase === 'combust' ? 58 : 45;
+      out.push({ entities: ['astro', c.solar.phase, c.key], weight: w, kind: 'astro', note: `${name}${SOLAR_PHASE_ZH[c.solar.phase]}` });
+    }
+    if (c.outOfBounds && c.key !== 'sun') out.push({ entities: ['astro', 'oob', c.key], weight: 58, kind: 'astro', note: `${name}出界` });
+    if (c.retrograde && (PERSONAL_RETRO.includes(c.key) || SOCIAL_RETRO.includes(c.key))) {
+      out.push({ entities: ['astro', 'retrograde', c.key], weight: PERSONAL_RETRO.includes(c.key) ? 56 : 46, kind: 'astro', note: `${name}逆行` });
+    }
+  }
+  for (const r of rules.receptions) {
+    out.push({ entities: ['astro', 'reception', r.kind, r.a, r.b], weight: 55, kind: 'astro', note: `${POINT_ZH[r.a]}${POINT_ZH[r.b]}${RECEPTION_ZH[r.kind]}` });
+  }
+  if (rules.lots) {
+    out.push({ entities: ['astro', 'lot', 'fortune', String(rules.lots.fortune.house)], weight: 48, kind: 'astro', note: `福点${rules.lots.fortune.house}宫` });
+    out.push({ entities: ['astro', 'lot', 'spirit', String(rules.lots.spirit.house)], weight: 44, kind: 'astro', note: `精神点${rules.lots.spirit.house}宫` });
+  }
+  return out;
+}
+
+const TRANSIT_BASE: Record<PlanetKey, number> = {
+  sun: 50, moon: 50, mercury: 50, venus: 50, mars: 50, jupiter: 64, saturn: 72, uranus: 68, neptune: 66, pluto: 70,
+};
+const KEY_POINTS: PointKey[] = ['sun', 'moon', 'ascendant', 'midheaven'];
+
+/**
+ * 流年 → 检索信号:小限宫位 ['astro','profection',<1-12>]、年主星 ['astro','timeLord',<planet>]、
+ * 过境 ['astro','transit',<过境星>,<相位>,<conj|hard|soft>,'natal-<本命点>']。
+ */
+export function astroYearSignals(astro: AstroChart, year: number): Signal[] {
+  const y = astroYear(astro, year);
+  const out: Signal[] = [];
+  out.push({ entities: ['astro', 'profection', String(y.profection.house)], weight: 74, kind: 'astro', note: `小限${y.profection.house}宫(${HOUSE_ZH[y.profection.house]})` });
+  out.push({ entities: ['astro', 'timeLord', y.profection.timeLord], weight: 70, kind: 'astro', note: `年主星${POINT_ZH[y.profection.timeLord]}` });
+  for (const a of y.transits.aspects) {
+    const nature = aspectNature(a.type);
+    const base = TRANSIT_BASE[a.transit] + (KEY_POINTS.includes(a.natal) ? 4 : 0) + (nature === 'soft' ? -4 : 0);
+    out.push({
+      entities: ['astro', 'transit', a.transit, a.type, nature, `natal-${a.natal}`],
+      weight: Math.max(40, base - Math.round(a.orb * 2)),
+      kind: 'astro',
+      note: `过境${POINT_ZH[a.transit]}${ASPECT_ZH[a.type]}本命${POINT_ZH[a.natal]}(差${a.orb}°)`,
+    });
+  }
   return out.sort((a, b) => b.weight - a.weight);
 }
 

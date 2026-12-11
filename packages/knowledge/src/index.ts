@@ -31,7 +31,7 @@ export {
 } from './review.js';
 export { READING_SKILLS, buildSkillBlock, type ReadingSkill, type SkillId } from './skills.js';
 export { ADVANCED_SKILLS, type AdvancedSkillId } from './skills-advanced.js';
-export { ALL_SKILLS } from './skills-all.js';
+export { ALL_SKILLS, resolveSkill } from './skills-all.js';
 export { BAZI_SKILLS, type BaZiSkillId } from './skills-bazi.js';
 export { GROUP_SKILLS, type GroupSkillId } from './skills-group.js';
 export { ASTRO_SKILLS, type AstroSkillId } from './skills-astro.js';
@@ -43,7 +43,18 @@ export {
   type SihuaFlight,
   type BranchRelation,
 } from './synastry.js';
-export { retrieve, retrieveSignals, type RetrievalOptions, type RetrievedEntry } from './retrieval.js';
+export { retrieve, retrieveSignals, dimensionOf, type RetrievalOptions, type RetrievedEntry } from './retrieval.js';
+export {
+  retrieveForReading,
+  natalReadingSignals,
+  yearReadingSignals,
+  isYearFocusSkill,
+  READING_LIMITS,
+  READING_MAX_PER_DIMENSION,
+  READING_YEAR_LIMITS,
+  type ReadingInput,
+  type ReadingSystem,
+} from './reading.js';
 export {
   analyzeGroup,
   buildGroupPrompt,

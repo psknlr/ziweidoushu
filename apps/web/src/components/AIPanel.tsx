@@ -15,12 +15,12 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  analyze, astroSignals, baziSignals, describeAstro, describeBaZi, exportChartData, zh,
+  analyze, astroSignals, describeAstro, describeBaZi, exportChartData, zh,
   type Astrolabe, type AstroChart, type BaZiChart, type BirthInput, type ChartFeatures, type HoroscopeSnapshot, type ZiweiEngine,
 } from '@ziwei/core';
 import {
   ALL_ENTRIES, ALL_SKILLS, analyzeGroup, buildAstroPrompt, buildBaZiPrompt, buildGroupPrompt, buildSystemPrompt, describeChart,
-  MAX_GROUP_MEMBERS, retrieveSignals, type GroupMember,
+  isYearFocusSkill, MAX_GROUP_MEMBERS, READING_MAX_PER_DIMENSION, resolveSkill, retrieveForReading, retrieveSignals, type GroupMember,
 } from '@ziwei/knowledge';
 import {
   loadDirectProviders,
@@ -544,21 +544,27 @@ export function AIPanel({
 
   /** 本地装配 system prompt(直连通道;与网关同源同规则) */
   const buildLocalPrompt = (sys: SystemMode, skillKey: string): string => {
-    const skill = skillKey ? ALL_SKILLS[skillKey] : undefined;
     if (isGroup) {
+      const skill = skillKey ? ALL_SKILLS[skillKey] : undefined;
       const facts = analyzeGroup(groupMembers(sys));
       const extra = usesAstro(sys) ? facts.members.flatMap((m) => (m.astro ? astroSignals(m.astro) : [])) : [];
-      const retrieved = retrieveSignals([...facts.signals, ...extra], ALL_ENTRIES, { topics: skill?.topics, limit: usesAstro(sys) ? 16 : 12 });
+      const retrieved = retrieveSignals([...facts.signals, ...extra], ALL_ENTRIES, {
+        topics: skill?.topics, limit: usesAstro(sys) ? 16 : 12, maxPerDimension: READING_MAX_PER_DIMENSION,
+      });
       return buildGroupPrompt(facts, retrieved, { skill, withBazi: usesBazi(sys), withAstro: usesAstro(sys), year });
     }
-    const a = astro ?? engine.astro(chart);
-    const b = bazi ?? engine.bazi(chart);
-    if (sys === 'bazi') return buildBaZiPrompt(b, retrieveSignals(baziSignals(b), ALL_ENTRIES, { topics: skill?.topics }), { skill, year });
-    if (sys === 'astro') return buildAstroPrompt(a, retrieveSignals(astroSignals(a), ALL_ENTRIES, { topics: skill?.topics, limit: 10 }), { skill, year });
-    const signals = [...features.signals, ...(usesBazi(sys) ? baziSignals(b) : []), ...(usesAstro(sys) ? astroSignals(a) : [])];
-    const retrieved = retrieveSignals(signals, ALL_ENTRIES, { topics: skill?.topics, limit: sys === 'ziwei' ? 8 : sys === 'both' ? 12 : 16 });
+    // 与网关同源:纯八字/纯星座把专题技法映射为该体系的同题技法;检索走 retrieveForReading
+    const skill = resolveSkill(skillKey || undefined, sys);
+    const reading = { topics: skill?.topics, year, yearFocus: isYearFocusSkill(skill?.id) };
+    const a = usesAstro(sys) ? (astro ?? engine.astro(chart)) : undefined;
+    const b = usesBazi(sys) ? (bazi ?? engine.bazi(chart)) : undefined;
+    if (sys === 'bazi' && b) return buildBaZiPrompt(b, retrieveForReading({ system: 'bazi', bazi: b, ...reading }), { skill, year });
+    if (sys === 'astro' && a) return buildAstroPrompt(a, retrieveForReading({ system: 'astro', astro: a, ...reading }), { skill, year });
+    const retrieved = sys === 'ziwei'
+      ? retrieveForReading({ system: 'ziwei', features, topics: skill?.topics })
+      : retrieveForReading({ system: sys, features, ...(b ? { bazi: b } : {}), ...(a ? { astro: a } : {}), ...reading });
     return buildSystemPrompt(chart, features, retrieved, {
-      skill, ...(usesBazi(sys) ? { bazi: b, year } : {}), ...(usesAstro(sys) ? { astro: a, year } : {}),
+      skill, ...(b ? { bazi: b, year } : {}), ...(a ? { astro: a, year } : {}),
     });
   };
 
