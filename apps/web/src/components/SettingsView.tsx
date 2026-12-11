@@ -4,7 +4,8 @@
  * 那里只用 TaoChronos 的默认服务 Tao-R1,登录即可。
  */
 import { useRef, useState } from 'react';
-import { PRESETS } from '@ziwei/core';
+import { ALL_PATTERNS, PRESETS } from '@ziwei/core';
+import { ALL_ENTRIES } from '@ziwei/knowledge';
 import {
   DEFAULT_PROVIDERS,
   forgetDirectProviders,
@@ -492,8 +493,8 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
         <h2>{t(T.aboutTitle)}</h2>
         <p className="settings-text">
           {lang === 'zh'
-            ? `${APP_NAME} v${APP_VERSION} · ${APP_PUBLISHER}出品。 确定性排盘引擎(iztro 紫微 + lunar-typescript 八字 + astronomy-engine 星座)+ 可溯源知识库(537 条,39 格局)+ 全星曜亮度/星性体系。`
-            : `ZiXi v${APP_VERSION} · by IMPF-AI (Institute of Medical-Philosophy Future AI). A deterministic chart engine (iztro for Zi Wei Dou Shu, lunar-typescript for BaZi, astronomy-engine for Western astrology), a traceable knowledge base (537 entries, 39 patterns), and the brightness and nature of every star.`}
+            ? `${APP_NAME} v${APP_VERSION} · ${APP_PUBLISHER}出品。 确定性排盘引擎(iztro 紫微 + lunar-typescript 八字 + astronomy-engine 星座)+ 可溯源知识库(${ALL_ENTRIES.length} 条,${ALL_PATTERNS.length} 格局)+ 全星曜亮度/星性体系。`
+            : `ZiXi v${APP_VERSION} · by IMPF-AI (Institute of Medical-Philosophy Future AI). A deterministic chart engine (iztro for Zi Wei Dou Shu, lunar-typescript for BaZi, astronomy-engine for Western astrology), a traceable knowledge base (${ALL_ENTRIES.length} entries, ${ALL_PATTERNS.length} patterns), and the brightness and nature of every star.`}
         </p>
         <p className="settings-text">
           {lang === 'zh' ? (

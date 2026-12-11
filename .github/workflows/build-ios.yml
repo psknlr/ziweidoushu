@@ -195,6 +195,17 @@ jobs:
           name: zixi-ipa
           path: out/*.ipa
           if-no-files-found: error
+      # 发布前把 ipa-latest 标签移到本次构建的提交:Release 页面显示的提交、「Source code」压缩包
+      # 与「此后 main 上的提交数」都随安装包一起更新(标签还不存在时,由下一步创建)
+      - name: Point the ipa-latest tag at this commit
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/ipa-latest" --jq .object.sha >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/ipa-latest" -f sha="$GITHUB_SHA" -F force=true --jq .object.sha \
+              || echo "::warning::Could not move the ipa-latest tag to $GITHUB_SHA"
+          fi
       - name: Publish to ipa-latest release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -210,6 +221,14 @@ jobs:
             旧版存在手机上的档案、对话、营养数据与设置,首次打开时自动带到在线版(旧版里配置的模型 API Key 不带,留在本机副本里)。
             在线版打不开时,App 自动改用安装包里的本机副本(不登录,内容只在本机);在那里写下的内容,下次连上在线版时带过去(同一项内容在线版里也改过时,保留在线版的那一份)。
             通行密钥(Passkey)在 App 内不可用;受通行密钥保护的账号请用恢复码登录。
+
+            **八字与星座专业规则(0.9.0)**:智能体看八字与星座时,先由排盘引擎按专业规则算出结论,AI 依据这些结论解释、不自行推算。
+            八字新增《穷通宝鉴》十干十二月调候、十神组合、格局成败(成格 / 成中带忌 / 败中有救 / 败格)、日支坐神,
+            以及流年、大运与四柱的冲合刑害(按《子平真诠》「冲年月则急,冲日时则缓」分轻重)。
+            星座新增行星庙旺落陷、昼夜宗派、喜乐宫、日核心 / 燃烧 / 在日光下、出界、互容、福点与精神点、宫主星落宫,
+            行星两两相位与四轴相位逐条有解读;流年按小限、年主星、行运与土星回归等人生周期取用对应的规则。
+            知识库扩充到 946 条(八字 160、星座 405),解读技法 32 类;单看八字或星座时,婚恋、事业、财运、健康等主题自动换用该体系的专门技法。
+            App 打开的在线版已经用上这些规则;新安装包同时更新包里的本机副本(在线版打不开时使用)。
 
             **口号与启动画面(0.8.3)**:口号改为「知己，悦活」(Know Yourself. Live Happily.)。打开紫析先看到新的启动画面:
             夜色与紫色光晕中的标志、「紫析」、口号与英文,应用就绪后淡出。在「我 → 邀请好友」可保存或分享带口号与邀请二维码的图片。
