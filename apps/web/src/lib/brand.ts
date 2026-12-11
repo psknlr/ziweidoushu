@@ -8,3 +8,5 @@ export const APP_TAGLINE = '紫微斗数 · 八字 · 星座';
 /** 口号:对话页首屏、英文界面的页头、邀请好友的分享图 */
 export const APP_SLOGAN = { zh: '知己，悦活', en: 'Know Yourself. Live Happily.' } as const;
 export const APP_PUBLISHER = '医哲未来人工智能研究院(IMPF-AI)';
+/** 出品方的短写:启动画面底部 */
+export const APP_PUBLISHER_SHORT = '医哲未来人工智能研究院 · IMPF-AI';

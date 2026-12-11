@@ -137,6 +137,8 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 - 启动页:`values/styles.xml` 的 `AppTheme.NoActionBarLaunch`(androidx core-splashscreen),夜色底
   (`@color/splash_background`)+ 居中的 `drawable-*/splash_icon.png`;Android 12+ 由系统启动页呈现,
   更早的版本由兼容库按同一组属性绘制。替换图片时保持画布比例(288dp 画布,图形落在中央 192dp 圆内)。
+  系统启动页只能显示图标;随后打开的页面先显示网页启动画面(标志、「紫析」、口号「知己，悦活」,见 `docs/pwa.md`),
+  底色相同,标志位置相近,两者衔接成一个启动过程。
 
 ## 数据备份
 
