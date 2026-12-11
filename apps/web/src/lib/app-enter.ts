@@ -16,6 +16,7 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { HANDOFF, MOVED, STAY, appHome, appRemote, arrive, askedOf, depart, kindOf, notSent, shellOf, writeState, type AppKind, type Arrival } from './app-shell.js';
+import { dismissSplash } from './splash.js';
 
 let kind: AppKind | null = null;
 
@@ -148,6 +149,7 @@ interface Choice {
 function screen(text: string, choices: Choice[] = []): void {
   const root = document.getElementById('root');
   if (!root) return;
+  dismissSplash(true);
   const box = document.createElement('div');
   box.style.cssText =
     'min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;' +

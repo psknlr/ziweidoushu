@@ -1,7 +1,7 @@
 {
   "name": "@ziwei/web",
   "private": true,
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "紫析 ZiXi —— 个人生活智能体:命盘探索(紫微斗数 / 八字 / 星座)、营养与餐食规划、每日简报与对话",
   "type": "module",
   "scripts": {

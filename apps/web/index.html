@@ -18,9 +18,26 @@
     <link rel="icon" type="image/png" sizes="64x64" href="favicon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+    <!-- 启动画面的样式:在任何脚本之前就位(站点的 CSP 不允许内联 <style>) -->
+    <link rel="stylesheet" href="/src/splash.css" />
     <title>紫析 ZiXi</title>
   </head>
   <body>
+    <!--
+      启动画面:页面一打开就显示,应用画好自己后淡出(src/lib/splash.ts);页面改为显示提示时立即移除。
+      口号与 src/lib/brand.ts 的 APP_SLOGAN 一致(test/splash.test.ts 核对)。
+    -->
+    <div id="splash" class="splash" role="status" aria-label="紫析正在加载 · ZiXi is loading">
+      <div class="splash-core" aria-hidden="true">
+        <div class="splash-mark"><img src="/src/assets/logo-splash.webp" width="120" height="120" alt="" decoding="async" /></div>
+        <div class="splash-name">紫析</div>
+        <div class="splash-rule"></div>
+        <div class="splash-slogan">知己，悦活</div>
+        <div class="splash-en">Know Yourself · Live Happily</div>
+        <div class="splash-load"><i></i></div>
+      </div>
+      <div class="splash-foot" aria-hidden="true">医哲未来人工智能研究院 · IMPF-AI</div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
