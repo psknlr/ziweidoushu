@@ -205,3 +205,63 @@ export const IconChat = (p: IconProps) => (
     <path d="M8.5 9.2h7M8.5 12h4.5" />
   </Svg>
 );
+
+/** 餐食:一碗热食 */
+export const IconBowl = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3.5 11.5h17a8.5 7 0 0 1-17 0z" />
+    <path d="M9.5 20.5h5" />
+    <path d="M10 8.2c-.8-1-.8-2 0-3M14 8.2c-.8-1-.8-2 0-3" />
+  </Svg>
+);
+
+/** 记录:本子上的柱状图 */
+export const IconLog = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4.5" y="3.5" width="15" height="17" rx="2.5" />
+    <path d="M8.5 7.5h7" />
+    <path d="M8.5 16.5v-3M12 16.5v-6M15.5 16.5v-4.5" />
+  </Svg>
+);
+
+/** 一周:日历 */
+export const IconCalendar = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+    <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+    <path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01" />
+  </Svg>
+);
+
+/** 回想:新月与一颗星 */
+export const IconMoon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />
+    <path d="M16.5 3.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" />
+  </Svg>
+);
+
+/** 茶饮:一只冒着热气的杯子 */
+export const IconCup = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" />
+    <path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16" />
+    <path d="M8.5 3.5c-.6.8-.6 1.7 0 2.5M12 3.5c-.6.8-.6 1.7 0 2.5" />
+  </Svg>
+);
+
+/** 个人方案:四芒星(取自标志) */
+export const IconSpark = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" />
+    <path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+  </Svg>
+);
+
+/** 塔罗:一张牌 */
+export const IconCard = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="6" y="3.5" width="12" height="17" rx="2" />
+    <path d="M12 8.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />
+  </Svg>
+);

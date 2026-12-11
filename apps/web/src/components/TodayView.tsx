@@ -10,6 +10,7 @@ import type { DiscoverSection, NourishSection, View } from '../lib/nav.js';
 import { logStore, planFor, plansStore, profileStore, targetsFor, totalsOn } from '../lib/nourish-store.js';
 import { dueTasks, localDate, markDone, type ProactiveTask } from '../lib/tasks.js';
 import { tasksStore } from '../lib/zixi-stores.js';
+import { IconBowl, IconCard, IconChart, IconChat, IconCup, IconLog, IconSpark } from './Icons.js';
 
 export interface NavigateTarget {
   view: View;
@@ -132,17 +133,17 @@ export function TodayView({ chartLoaded, onNavigate, onAsk }: TodayViewProps) {
     );
   };
 
-  const quick: { label: Text; desc: Text; run: () => void }[] = [
-    { label: { en: 'Plan my meals', zh: '规划餐食' }, desc: { en: 'A day that fits your needs', zh: '符合你需要的一天' }, run: () => onNavigate({ view: 'nourish', nourish: 'plan' }) },
-    { label: { en: 'Personal plan', zh: '个人方案' }, desc: { en: 'Food, teas and movement, with reasons', zh: '饮食、茶饮与运动，附理由' }, run: () => onNavigate({ view: 'nourish', nourish: 'personal' }) },
+  const quick: { label: Text; desc: Text; icon: typeof IconBowl; run: () => void }[] = [
+    { label: { en: 'Plan my meals', zh: '规划餐食' }, desc: { en: 'A day that fits your needs', zh: '符合你需要的一天' }, icon: IconBowl, run: () => onNavigate({ view: 'nourish', nourish: 'plan' }) },
+    { label: { en: 'Personal plan', zh: '个人方案' }, desc: { en: 'Food, teas and movement, with reasons', zh: '饮食、茶饮与运动，附理由' }, icon: IconSpark, run: () => onNavigate({ view: 'nourish', nourish: 'personal' }) },
     hawker
-      ? { label: { en: 'Hawker order', zh: '小贩中心点餐' }, desc: { en: 'What "siew dai" changes', zh: '看看"少甜"差多少' }, run: () => onNavigate({ view: 'nourish', nourish: 'hawker' }) }
-      : { label: { en: 'Log food', zh: '记录饮食' }, desc: { en: 'See the day add up', zh: '看看这一天的累计' }, run: () => onNavigate({ view: 'nourish', nourish: 'log' }) },
+      ? { label: { en: 'Hawker order', zh: '小贩中心点餐' }, desc: { en: 'What "siew dai" changes', zh: '看看"少甜"差多少' }, icon: IconCup, run: () => onNavigate({ view: 'nourish', nourish: 'hawker' }) }
+      : { label: { en: 'Log food', zh: '记录饮食' }, desc: { en: 'See the day add up', zh: '看看这一天的累计' }, icon: IconLog, run: () => onNavigate({ view: 'nourish', nourish: 'log' }) },
     chartLoaded
-      ? { label: { en: 'Read my chart', zh: '解读命盘' }, desc: { en: 'Zi Wei, BaZi, astrology', zh: '紫微 · 八字 · 星座' }, run: () => onNavigate({ view: 'chat', chartReading: true }) }
-      : { label: { en: 'My birth chart', zh: '我的命盘' }, desc: { en: 'Cast it under Discover', zh: '到「探索」排盘' }, run: () => onNavigate({ view: 'discover' }) },
-    { label: { en: 'Card of the day', zh: '今日一牌' }, desc: { en: 'A tarot theme to reflect on', zh: '一个供思考的塔罗主题' }, run: () => onNavigate({ view: 'discover', discover: 'tarot' }) },
-    { label: { en: 'Ask ZiXi', zh: '问紫析' }, desc: { en: 'Anything on your mind', zh: '想到什么都可以问' }, run: () => onNavigate({ view: 'chat' }) },
+      ? { label: { en: 'Read my chart', zh: '解读命盘' }, desc: { en: 'Zi Wei, BaZi, astrology', zh: '紫微 · 八字 · 星座' }, icon: IconChart, run: () => onNavigate({ view: 'chat', chartReading: true }) }
+      : { label: { en: 'My birth chart', zh: '我的命盘' }, desc: { en: 'Cast it under Discover', zh: '到「探索」排盘' }, icon: IconChart, run: () => onNavigate({ view: 'discover' }) },
+    { label: { en: 'Card of the day', zh: '今日一牌' }, desc: { en: 'A tarot theme to reflect on', zh: '一个供思考的塔罗主题' }, icon: IconCard, run: () => onNavigate({ view: 'discover', discover: 'tarot' }) },
+    { label: { en: 'Ask ZiXi', zh: '问紫析' }, desc: { en: 'Anything on your mind', zh: '想到什么都可以问' }, icon: IconChat, run: () => onNavigate({ view: 'chat' }) },
   ];
 
   return (
@@ -198,6 +199,9 @@ export function TodayView({ chartLoaded, onNavigate, onAsk }: TodayViewProps) {
       <section aria-label={t(T.quick)} className="quick-grid">
         {quick.map((q) => (
           <button key={q.label.en} type="button" className="quick" onClick={q.run}>
+            <i className="quick-icon" aria-hidden="true">
+              <q.icon size={19} />
+            </i>
             <b>{t(q.label)}</b>
             <span>{t(q.desc)}</span>
           </button>

@@ -472,7 +472,7 @@ export function App() {
   const chartBoards =
     chart && features ? (
       <>
-        <div className="seg" role="tablist">
+        <div className="seg seg-tabs" role="tablist">
           {BOARD_ITEMS.map((b) => (
             <button key={b.id} type="button" role="tab" aria-selected={boardView === b.id} className={boardView === b.id ? 'seg-btn active' : 'seg-btn'} onClick={() => setBoardView(b.id)}>
               {b.label}

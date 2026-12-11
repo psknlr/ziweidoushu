@@ -34,7 +34,7 @@ import { dailyCard, tarotStore } from '../lib/tarot-store.js';
 import { localDate } from '../lib/tasks.js';
 import { toast } from '../lib/toast.js';
 import { memoryStore } from '../lib/zixi-stores.js';
-import { IconArrowDown, IconArrowUp, IconClose, IconCompose, IconContinue, IconCopy, IconDownload, IconMore, IconRetry, IconSidebar, IconStop, IconTrash } from './Icons.js';
+import { IconArrowDown, IconArrowUp, IconBowl, IconCalendar, IconChart, IconClose, IconCompose, IconContinue, IconCopy, IconDownload, IconLog, IconMoon, IconMore, IconNourish, IconRetry, IconSidebar, IconStop, IconTrash } from './Icons.js';
 import { Logo } from './Logo.js';
 import { QuotaNote } from './QuotaNote.js';
 
@@ -111,22 +111,25 @@ const T = {
 interface Chip {
   label: Text;
   desc: Text;
+  icon: typeof IconBowl;
   act: { kind: 'go'; view: View; nourish?: NourishSection; chartReading?: boolean } | { kind: 'ask'; text: Text };
 }
 
 const CHIPS: readonly Chip[] = [
-  { label: { en: 'Plan my meals', zh: '规划我的餐食' }, desc: { en: 'A day or a week inside your requirements', zh: '在你的饮食要求之内安排一天或一周' }, act: { kind: 'go', view: 'nourish', nourish: 'plan' } },
-  { label: { en: 'Analyse my food', zh: '分析我吃的' }, desc: { en: 'Log a meal and see what it adds up to', zh: '记录一餐,看看它带来了什么' }, act: { kind: 'go', view: 'nourish', nourish: 'log' } },
-  { label: { en: 'Explore food wellness', zh: '了解食养' }, desc: { en: 'Food tradition and the solar terms', zh: '饮食传统与二十四节气' }, act: { kind: 'go', view: 'nourish', nourish: 'wellness' } },
-  { label: { en: 'Explore my birth chart', zh: '探索我的命盘' }, desc: { en: 'Zi Wei, BaZi and astrology in one place', zh: '紫微、八字、星座三盘合一' }, act: { kind: 'go', view: 'discover' } },
+  { label: { en: 'Plan my meals', zh: '规划我的餐食' }, desc: { en: 'A day or a week inside your requirements', zh: '在你的饮食要求之内安排一天或一周' }, icon: IconBowl, act: { kind: 'go', view: 'nourish', nourish: 'plan' } },
+  { label: { en: 'Analyse my food', zh: '分析我吃的' }, desc: { en: 'Log a meal and see what it adds up to', zh: '记录一餐,看看它带来了什么' }, icon: IconLog, act: { kind: 'go', view: 'nourish', nourish: 'log' } },
+  { label: { en: 'Explore food wellness', zh: '了解食养' }, desc: { en: 'Food tradition and the solar terms', zh: '饮食传统与二十四节气' }, icon: IconNourish, act: { kind: 'go', view: 'nourish', nourish: 'wellness' } },
+  { label: { en: 'Explore my birth chart', zh: '探索我的命盘' }, desc: { en: 'Zi Wei, BaZi and astrology in one place', zh: '紫微、八字、星座三盘合一' }, icon: IconChart, act: { kind: 'go', view: 'discover' } },
   {
     label: { en: 'Plan my week', zh: '规划这一周' },
     desc: { en: 'What matters, and a realistic outline', zh: '理清重点,排一个可行的安排' },
+    icon: IconCalendar,
     act: { kind: 'ask', text: { en: 'Help me plan my week. Ask me what matters most this week, one question at a time, then suggest a realistic outline.', zh: '帮我规划这一周。先一个一个地问我这周最重要的事,再给出一个切实可行的安排。' } },
   },
   {
     label: { en: 'Reflect on my life', zh: '回想我的生活' },
     desc: { en: 'A few questions, at your pace', zh: '几个问题,按你的节奏来' },
+    icon: IconMoon,
     act: { kind: 'ask', text: { en: 'I would like to reflect on how things are going in my life. Ask me a few questions, one at a time.', zh: '我想回想一下最近的生活状态。请一个一个地问我几个问题。' } },
   },
 ];
@@ -732,13 +735,16 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
                     <button
                       key={chip.label.en}
                       type="button"
-                      className="starter"
+                      className="starter with-icon"
                       onClick={() => {
                         const act = chip.act;
                         if (act.kind === 'ask') send(t(act.text));
                         else onNavigate({ view: act.view, ...(act.nourish ? { nourish: act.nourish } : {}), ...(act.chartReading ? { chartReading: true } : {}) });
                       }}
                     >
+                      <i className="starter-icon" aria-hidden="true">
+                        <chip.icon size={19} />
+                      </i>
                       <b>{t(chip.label)}</b>
                       <span>{t(chip.desc)}</span>
                     </button>
