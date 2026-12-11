@@ -242,10 +242,13 @@ export function computeAstro(input: AstroInput): AstroChart {
 
 const TRANSITING: PlanetKey[] = ['jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
 const NATAL_TARGETS: PointKey[] = ['sun', 'moon', 'ascendant', 'midheaven', 'mercury', 'venus', 'mars', 'jupiter', 'saturn'];
+/** 世代行星只与自身本命位置论周期(天王对分、海王四分、冥王四分等人生阶段相位) */
+const CYCLE_ONLY: PointKey[] = ['uranus', 'neptune', 'pluto'];
 
 /**
  * 流年:小限法(Annual Profection,希腊占星通行技法:每岁推进一宫,周岁 0 为一宫)
- * + 当年生日时刻的慢行星过境快照及其与本命要点的相位(容许度收紧为本命一半)。
+ * + 当年生日时刻的慢行星过境快照及其与本命要点的相位(容许度收紧为本命一半;
+ *   天王/海王/冥王另与各自本命位置论周期相位)。
  */
 export function astroYear(chart: AstroChart, year: number): AstroYear {
   const [datePart, timePart] = chart.meta.localTime.split(' ') as [string, string];
@@ -269,10 +272,11 @@ export function astroYear(chart: AstroChart, year: number): AstroYear {
     ...chart.planets.map((p) => ({ key: p.key, lon: p.longitude })),
     ...(chart.ascendant ? [{ key: 'ascendant' as const, lon: chart.ascendant.longitude }] : []),
     ...(chart.midheaven ? [{ key: 'midheaven' as const, lon: chart.midheaven.longitude }] : []),
-  ].filter((n) => NATAL_TARGETS.includes(n.key));
+  ].filter((n) => NATAL_TARGETS.includes(n.key) || CYCLE_ONLY.includes(n.key));
   const aspects: AstroYear['transits']['aspects'] = [];
   for (const t of positions) {
     for (const n of natal) {
+      if (CYCLE_ONLY.includes(n.key) && n.key !== t.key) continue;
       const hit = aspectBetween(t.key, t.longitude, n.key, n.lon, 0.5);
       if (hit) aspects.push({ transit: t.key, natal: n.key, type: hit.type, orb: hit.orb, nature: hit.nature });
     }

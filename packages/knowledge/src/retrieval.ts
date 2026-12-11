@@ -16,6 +16,11 @@ export interface RetrievalOptions {
   limit?: number;
   /** 分数下限(0-100) */
   minScore?: number;
+  /**
+   * 每个维度最多返回条数:八字/星座条目以 `${domain}.${entities[1]}` 为维度(如 astro.aspect、bazi.flow),
+   * 防止同一维度(如十几条相位)挤占名额;紫微条目不受限。缺省不限。
+   */
+  maxPerDimension?: number;
 }
 
 export interface RetrievedEntry {
@@ -41,7 +46,7 @@ export function retrieveSignals(
   entries: readonly KnowledgeEntry[],
   options: RetrievalOptions = {},
 ): RetrievedEntry[] {
-  const { topics, school, limit = 8, minScore = 10 } = options;
+  const { topics, school, limit = 8, minScore = 10, maxPerDimension } = options;
 
   const results: RetrievedEntry[] = [];
   for (const entry of entries) {
@@ -58,7 +63,26 @@ export function retrieveSignals(
     results.push({ entry, score: Math.round(score * 100) / 100, matchedSignals });
   }
 
-  return results.sort((a, b) => b.score - a.score).slice(0, limit);
+  results.sort((a, b) => b.score - a.score);
+  if (!maxPerDimension) return results.slice(0, limit);
+  const used = new Map<string, number>();
+  const out: RetrievedEntry[] = [];
+  for (const r of results) {
+    const dim = dimensionOf(r.entry);
+    if (dim !== undefined) {
+      const n = used.get(dim) ?? 0;
+      if (n >= maxPerDimension) continue;
+      used.set(dim, n + 1);
+    }
+    out.push(r);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** 八字/星座条目的维度键(紫微条目返回 undefined,不参与维度限额) */
+export function dimensionOf(entry: KnowledgeEntry): string | undefined {
+  return entry.domain === 'bazi' || entry.domain === 'astro' ? `${entry.domain}.${entry.entities[1] ?? ''}` : undefined;
 }
 
 /**
