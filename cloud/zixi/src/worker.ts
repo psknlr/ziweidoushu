@@ -27,6 +27,11 @@
  * for and never hands to the page (/auth/pass is not passed on: with a pass of its own, a page could ask the relay
  * without being counted).
  *
+ * /api/direct gives the installed app (Android, iOS) what it needs to ask ZiXi's model provider itself for an
+ * everyday question — the provider's address, the model and the key — so that those questions pass neither through
+ * this Worker nor through the relay, and are not counted (the owner's choice: questions answered from the phone cost
+ * the site nothing). Only a signed-in person, inside the app, gets it; a browser keeps asking through /api/chat.
+ *
  * /index.html is the entry page under its file name, which the app's service worker asks for to keep as its
  * offline page. Cloudflare's file serving answers that name with a redirect to /, and a redirected answer cannot
  * stand in for a page later; so the Worker answers it with the page itself.
@@ -70,6 +75,15 @@ export interface Env {
   PROMO_BASE?: string;
   PROMO_PER_REFERRAL?: string;
   PROMO_NEW_DAYS?: string;
+  /**
+   * The model provider the installed app asks itself, for everyday questions (GET /api/direct): the key (a secret,
+   * set in Cloudflare, never in the repository), the provider's OpenAI-compatible address, the model and the name an
+   * answer is shown under (wrangler.toml [vars]). Without the key every question goes through /api/chat as before.
+   */
+  DIRECT_KEY?: string;
+  DIRECT_BASE?: string;
+  DIRECT_MODEL?: string;
+  DIRECT_LABEL?: string;
 }
 
 /** The console's paths a page may use: its sign-in and the person's account — not its own page, not /console/…. */
@@ -525,12 +539,53 @@ export class ZixiPromo {
   }
 }
 
+// ---------------------------------------------------------------- everyday questions, asked by the app itself
+
+/** What the app's web view adds to its User-Agent (apps/web/capacitor.config.ts): `ZiXiApp/0.9.2.40 android`. */
+const APP_MARK = /\bZiXiApp\/[\w.-]+ (?:android|ios)\b/;
+/** The provider the app asks when the site names none: MiniMax's international API, nearest to Singapore. */
+export const DIRECT_DEFAULTS = { base: 'https://api.minimax.io/v1', model: 'MiniMax-M3' } as const;
+
+/** An https address without its trailing slash, or null. */
+function httpsBase(value: string | undefined): string | null {
+  const text = (value ?? '').trim().replace(/\/+$/, '');
+  if (!text) return null;
+  try {
+    const u = new URL(text);
+    return u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.hash ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * GET /api/direct: the provider's address, the model, the name its answers are shown under, and the key, for the
+ * installed app to ask the provider itself (apps/web/src/lib/direct-model.ts). Refused unless the site has the key
+ * (404 direct_off), the request comes from the app's web view (404 app_only: a browser asks through /api/chat), and
+ * it passes the checks of every /api/… request (`person`: this site's own page, within its address's limit, signed
+ * in, the person it names). The page keeps the answer in memory only and asks again at the next start, so a key
+ * changed in Cloudflare reaches every app within one start; nothing of it is logged.
+ */
+async function direct(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== 'GET') return json({ error: 'method' }, 405);
+  const key = (env.DIRECT_KEY ?? '').trim();
+  const base = httpsBase(env.DIRECT_BASE) ?? (env.DIRECT_BASE?.trim() ? null : DIRECT_DEFAULTS.base);
+  if (!key || !base) return json({ error: 'direct_off' }, 404);
+  if (!APP_MARK.test(request.headers.get('User-Agent') ?? '')) return json({ error: 'app_only' }, 404);
+  const who = await person(request, env, url);
+  if (who instanceof Response) return who;
+  const model = (env.DIRECT_MODEL ?? '').trim() || DIRECT_DEFAULTS.model;
+  const label = (env.DIRECT_LABEL ?? '').trim() || model;
+  return json({ base, model, label, key }, 200);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (ACCOUNT_PATH.test(url.pathname)) return proxy(request, env, url);
     if (url.pathname === '/api/chat') return chat(request, env, url);
     if (url.pathname === '/api/promo' || url.pathname === '/api/promo/claim') return promoRoute(request, env, url);
+    if (url.pathname === '/api/direct') return direct(request, env, url);
     if (url.pathname.startsWith('/api/')) return history(request, env, url);
     // the entry page by its file name: the file at /, with the headers `_headers` gives that page, and no redirect
     if (url.pathname === '/index.html') {

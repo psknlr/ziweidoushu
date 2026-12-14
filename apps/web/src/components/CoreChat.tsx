@@ -29,6 +29,7 @@ import { askHistoryFirst, useHistorySync } from '../lib/history-sync-instance.js
 import { chatRuntime, chatStore, useRuntimeSnapshot } from '../lib/runtime-instance.js';
 import { HistoryPrompt } from './HistorySync.js';
 import { newTurnId, streamTao, TAO_LABEL, taoIsService, useTaoAccount } from '../lib/taochronos.js';
+import { answeredByPhone, directLabel, forgetDirect, loadDirect, streamPhone, useDirect } from '../lib/direct-model.js';
 import { useQuota } from '../lib/zixi-quota.js';
 import { dailyCard, tarotStore } from '../lib/tarot-store.js';
 import { localDate } from '../lib/tasks.js';
@@ -326,11 +327,28 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
   const openAccount = () => onNavigate({ view: 'you' });
   const taoAnswerer: Answerer = { label: TAO_LABEL, stream: (messages, signal, ask) => streamTao(messages, signal, lang, ask) };
   const directAnswerer = (i: 0 | 1): Answerer => ({ label: providers[i].label, stream: (messages, signal) => streamDirect(providers[i], messages, signal, lang) });
+  // inside the installed app, a signed-in person's everyday questions are asked of the model provider from the phone
+  // itself (lib/direct-model.ts): not through the site, and not counted
+  const direct = useDirect();
+  const taoUser = tao.state === 'in' ? (tao.me?.user ?? null) : null;
+  useEffect(() => {
+    if (resolved !== 'tao') return;
+    if (taoUser) void loadDirect(taoUser);
+    else if (tao.state === 'out' || tao.state === 'none') forgetDirect();
+  }, [resolved, taoUser, tao.state]);
+  const phoneAnswerer: Answerer | null =
+    resolved === 'tao' && tao.state === 'in' && direct ? { label: directLabel(direct), stream: (messages, signal) => streamPhone(messages, signal, lang) } : null;
+  /** In TaoChronos's service one model answers each question, Tao-R1 or the phone's: each sees the conversation's every answer. */
+  const historyLabel = (answerer: Answerer): string | null => (resolved === 'tao' ? null : answerer.label);
 
-  /** Who answers here, or why nobody can yet and where that is put right (`wait`: the account service is still being asked). */
-  const answerers = (): { ok: Answerer[] } | { problem: Text; title: Text; action: 'account' | 'settings' | 'wait' | 'none' } => {
+  /**
+   * Who answers here, or why nobody can yet and where that is put right (`wait`: the account service is still being
+   * asked). With the question's route (and whether its prompt carries the person's own nutrition plan), an everyday
+   * question in the app is the phone's.
+   */
+  const answerers = (asked?: { route: Route; personal: boolean; text: string }): { ok: Answerer[] } | { problem: Text; title: Text; action: 'account' | 'settings' | 'wait' | 'none' } => {
     if (resolved === 'tao') {
-      if (tao.state === 'in') return { ok: [taoAnswerer] };
+      if (tao.state === 'in') return { ok: [phoneAnswerer && asked && answeredByPhone(asked.route, asked.personal, asked.text) ? phoneAnswerer : taoAnswerer] };
       if (tao.state === 'unknown') return { problem: T.taoWait, title: T.taoWait, action: 'wait' };
       if (tao.state === 'none') return { problem: T.taoDown, title: T.taoDownTitle, action: 'none' };
       return { problem: T.taoSignIn, title: T.taoSignInTitle, action: 'account' };
@@ -351,12 +369,12 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
 
   const channelText = (() => {
     const a = answerers();
-    if ('ok' in a) return a.ok.map((x) => x.label).join(' + ');
+    if ('ok' in a) return [...a.ok, ...(phoneAnswerer ? [phoneAnswerer] : [])].map((x) => x.label).join(' + ');
     return resolved === 'tao' ? TAO_LABEL : lang === 'zh' ? '未配置模型' : 'no model set up';
   })();
 
   // ---- the prompt for one question
-  const systemPromptFor = (text: string): { prompt: string; route: Route } => {
+  const systemPromptFor = (text: string): { prompt: string; route: Route; personal: boolean; text: string } => {
     const r = route(text);
     const today = localDate(new Date());
     let nourishPrompt: string | null = null;
@@ -368,7 +386,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
       nourishPrompt = buildNourishPrompt({ lang, profile, targets, plan, loggedToday: totalsOn(log, today), personal });
     }
     const kind = r.domain === 'nourish' ? 'nourish' : r.domain === 'chart' ? 'chart' : 'core';
-    return { prompt: buildCorePrompt({ lang, route: r, today, nourishPrompt, memory: memoryPrompt(memory, kind, lang), chartLoaded }), route: r };
+    return { prompt: buildCorePrompt({ lang, route: r, today, nourishPrompt, memory: memoryPrompt(memory, kind, lang), chartLoaded }), route: r, personal: nourishPrompt !== null, text };
   };
 
   /** `ask`: the question's id at the model service, the same for every request of it (it is counted once) */
@@ -380,7 +398,8 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
   const send = (override?: string) => {
     const text = (override ?? question).trim();
     if (!text || busy) return;
-    const who = answerers();
+    const asked = systemPromptFor(text);
+    const who = answerers(asked);
     if (!('ok' in who)) {
       const open = who.action === 'account' ? (lang === 'zh' ? '去登录' : 'Sign in') : who.action === 'settings' ? (lang === 'zh' ? '去设置' : 'Open') : null;
       toast(t(who.problem), { tone: 'error', ...(open ? { action: { label: open, run: () => onNavigate({ view: 'you' }) } } : {}) });
@@ -388,7 +407,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     }
     // the first question of a signed-in person: where their history is kept is asked first, then the question goes
     if (askHistoryFirst(() => send(override))) return;
-    const { prompt, route: r } = systemPromptFor(text);
+    const { prompt, route: r } = asked;
     const now = new Date().toISOString();
     const base = shown ? latestCopy(chatStore, shown) : newConversation(CORE_KEY, 'ZiXi', new Date());
     const userTurn: ChatTurn = { role: 'user', content: text, at: now, system: 'zixi', skill: r.domain, ...(r.crisis ? { mode: 'crisis' } : {}) };
@@ -400,7 +419,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
       turns: [...base.turns, userTurn, ...who.ok.map((a, i): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label, ask: asks[i] }))],
       updatedAt: laterIso(base.updatedAt, Date.parse(now)),
     };
-    const targets: RunTarget[] = who.ok.map((a, i) => ({ turnIndex: startIndex + i, run: runnerFor(a, prompt, historyFor(base, a.label), text, asks[i]!) }));
+    const targets: RunTarget[] = who.ok.map((a, i) => ({ turnIndex: startIndex + i, run: runnerFor(a, prompt, historyFor(base, historyLabel(a)), text, asks[i]!) }));
     if (!chatRuntime.start(next, targets)) return;
     stickRef.current = true;
     setShowJump(false);
@@ -435,24 +454,27 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     while (u >= 0 && cur.turns[u]?.role !== 'user') u--;
     const userTurn = cur.turns[u];
     if (!userTurn) return;
-    const who = answerers();
+    const asked = systemPromptFor(userTurn.content);
+    const who = answerers(asked);
     if (!('ok' in who)) {
       toast(t(who.problem), { tone: 'error' });
       return;
     }
-    const answerer = who.ok.find((a) => a.label === turn.label) ?? (who.ok.length === 1 ? who.ok[0] : undefined);
+    // an answer is retried by the model that gave it, while it is here (Tao-R1, or the phone's while it may be asked)
+    const here = [...who.ok, ...(resolved === 'tao' && tao.state === 'in' ? [taoAnswerer, ...(phoneAnswerer ? [phoneAnswerer] : [])] : [])];
+    const answerer = here.find((a) => a.label === turn.label) ?? (who.ok.length === 1 ? who.ok[0] : undefined);
     if (!answerer) {
       toast(lang === 'zh' ? `找不到「${turn.label ?? '原模型'}」的可用配置,请检查设置后重新提问` : `"${turn.label ?? 'That model'}" is not available any more. Check Settings and ask again.`, { tone: 'error' });
       return;
     }
-    const { prompt } = systemPromptFor(userTurn.content);
+    const { prompt } = asked;
     stickRef.current = true;
     setShowJump(false);
     // Continue and Retry ask the same question again: under its id, so that it is not counted again today
     const ask = turn.ask ?? newTurnId();
     // an answer first given by a model that is no longer the one here is retried by the one that is, under its own name
     const base = { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, label: answerer.label, ask } : x)) };
-    chatRuntime.start(base, [{ turnIndex: index, run: runnerFor(answerer, prompt, historyFor({ ...cur, turns: cur.turns.slice(0, u) }, turn.label ?? ''), userTurn.content, ask) }]);
+    chatRuntime.start(base, [{ turnIndex: index, run: runnerFor(answerer, prompt, historyFor({ ...cur, turns: cur.turns.slice(0, u) }, resolved === 'tao' ? null : (turn.label ?? '')), userTurn.content, ask) }]);
   };
 
   const stop = () => {

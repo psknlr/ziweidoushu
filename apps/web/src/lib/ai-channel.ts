@@ -111,7 +111,8 @@ export async function* streamDirect(
   });
   if (!response.ok || !response.body) {
     const detail = await response.text().catch(() => '');
-    throw new Error(`${provider.label} 返回 ${response.status}:${detail.slice(0, 300) || '(可能是端点不允许浏览器 CORS 直连)'}`);
+    // the status travels with the error: a refused key (401, 403) is told apart from the provider being down
+    throw Object.assign(new Error(`${provider.label} 返回 ${response.status}:${detail.slice(0, 300) || '(可能是端点不允许浏览器 CORS 直连)'}`), { status: response.status });
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

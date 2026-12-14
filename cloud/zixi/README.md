@@ -150,6 +150,55 @@ A call to the relay's address with `Origin: https://zixi.impf.ai` from anywhere 
 The two sites' allowances and invitations are separate: an invitation to ZiXi gives nothing on `chat.impf.ai`, and the
 other way round.
 
+## Everyday questions from the app
+
+**The rule.** In the installed app (Android, iOS), a signed-in person's *everyday* questions go from the phone
+straight to ZiXi's model provider: not through this Worker, not through TaoChronos's relay, and **not counted**
+against the day's questions. They are shown under the model's name with a mark, *MiniMax-M3 · Direct*. Everyday
+means life and planning, a Tarot spread, and a general food question. Everything else stays on Tao-R1 through
+`/api/chat`, counted as above: chart readings, a nutrition question answered from the person's own plan (profile,
+targets, today's log), anything the router marks medical or a possible crisis, and anything with a word about the
+body, being unwell, care or despair (`KEEP_IN_CLOUD` in `apps/web/src/lib/direct-model.ts`; when in doubt, Tao-R1).
+In a browser nothing changes: every question goes through `/api/chat`.
+
+**How the app gets the key.** It is not in the APK or the IPA. After sign-in, the page inside the app asks this
+Worker for it, `GET /api/direct`, and keeps the answer in memory only (never in storage, a backup or the hand-over
+from the package copy), asking again at every start. The Worker answers only when:
+
+1. the secret `DIRECT_KEY` is set and `DIRECT_BASE` is an https address (else 404 `direct_off`, and the app sends
+   everything to Tao-R1, as before);
+2. the request's `User-Agent` carries the installed app's mark, `ZiXiApp/<version> android` or `… ios` (else 404
+   `app_only`: a browser never gets the key);
+3. the same checks as the history's: this site's own page, `X-Zixi-User`, the address limit, a session the console
+   confirms that is the named person's (else 403, 400, 429, 401 or 409 as there; 404 `accounts_off` without CONSOLE).
+
+The answer is `{ base, model, label, key }` with `Cache-Control: no-store` (tests: `test/direct.test.ts`).
+
+**Setting it up.** Make a key at the provider for ZiXi alone, **with a spending limit** set at the provider: this
+key is handed to every signed-in app user's phone, so anyone signed in who takes the app apart can read it and use
+it until it is changed, and nothing here counts or caps what is spent with it. Then set it on the Worker, in the
+Cloudflare dashboard: **Workers & Pages → zixi → Settings → Variables and Secrets → Add**, type **Secret**, name
+`DIRECT_KEY`, the key as the value, **Deploy**. Or from `cloud/zixi`:
+
+```bash
+npx wrangler secret put DIRECT_KEY
+```
+
+It takes effect at once, without a release: phones pick it up at their next start. The site's deploy (`wrangler
+deploy`) keeps the secret. Never put the key in `wrangler.toml`, the repository or a chat.
+
+**Changing it.** Put a new key in `DIRECT_KEY` and revoke the old one at the provider. A phone whose key the
+provider refuses (401, 403) asks this Worker again once and asks its question again with the new key. Another
+provider or model: `DIRECT_BASE` (an OpenAI-compatible address, https), `DIRECT_MODEL` and `DIRECT_LABEL` (the name
+its answers are shown under) in `wrangler.toml`; a host other than `api.minimax.io` must also be added to
+`connect-src` in `_headers`, and must allow cross-origin requests (CORS) from `https://zixi.impf.ai`.
+
+**Turning it off.** Delete `DIRECT_KEY`. Phones stop at their next start, or at their next question once the old
+key is revoked; their everyday questions go to Tao-R1 again, counted.
+
+**When the provider fails.** The answer says so and offers **Retry**, which asks Tao-R1; the phone's next questions
+go to Tao-R1 for ten minutes before it tries the provider again.
+
 ## Files
 
 | File | What |
@@ -158,6 +207,7 @@ other way round.
 | `src/worker.ts` | the Worker (tests: `test/worker.test.ts`, run with `npx vitest run cloud` from the repository root) |
 | `src/history.ts` | a person's history store and its API (tests: `test/history.test.ts`, over `node:sqlite`) |
 | `src/promo.ts` | questions a day and invitations: the rules, their store and its API (tests: `test/promo.test.ts`, the store over `node:sqlite` and the Worker's routes) |
+| `test/direct.test.ts` | `GET /api/direct`, which hands the model provider to signed-in app users ([Everyday questions from the app](#everyday-questions-from-the-app)) |
 | `_headers` | response headers of the static files: caching, the security headers, the Content-Security-Policy |
 | `deploy.sh` | copies `_headers` into the build, adds the `CONSOLE` and `RELAY` bindings when the account has the console and the relay, deploys, checks the site |
 | `check.sh` | asks the live site, the console and the relay which of the steps below are done; reads only, needs no token |
@@ -259,8 +309,10 @@ worker and the manifest are revalidated on every visit (`no-cache`); files under
 their names and are cached for a year.
 
 The Content-Security-Policy allows the build's own script and stylesheet, images from this origin, `data:` and
-`blob:`, connections to this origin (questions go to `/api/chat`, and the Worker passes them on to the relay) and to Open-Meteo
-(`https://api.open-meteo.com`, `https://geocoding-api.open-meteo.com`) and to no other host,
+`blob:`, connections to this origin (questions go to `/api/chat`, and the Worker passes them on to the relay), to Open-Meteo
+(`https://api.open-meteo.com`, `https://geocoding-api.open-meteo.com`) and to the model provider the installed app asks
+everyday questions of (`https://api.minimax.io`: only a page in the app that was given the key asks it, see
+[Everyday questions from the app](#everyday-questions-from-the-app)) and to no other host,
 the service worker and the manifest, and Cloudflare Turnstile (`https://challenges.cloudflare.com`, as script and
 frame). It allows no inline or evaluated script, no injected `<style>`, no plugin, no `<base>`, no form posted
 elsewhere, no framing of the site. The site answers with TaoChronos's default service only (it has no settings

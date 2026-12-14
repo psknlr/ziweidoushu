@@ -172,9 +172,14 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
 
 | 通道 | 配置 | 说明 |
 |---|---|---|
-| 在线版(常态) | 登录 TaoChronos 账号 | 由 Tao-R1 回答,没有 Key 要填 |
+| 在线版(常态) | 登录 TaoChronos 账号 | 由 Tao-R1 回答,没有 Key 要填;自 0.9.2 起日常问题由手机直连作答(见下) |
 | 直连模式(本机副本) | 本机副本「设置 → AI 通道」填 Base URL / 模型名 / API Key | Key 仅存本机,不会带到在线版。请求从 WKWebView 发出(来源 `capacitor://localhost`),**模型接口需允许跨域(CORS)**;默认的 MiniMax 国内版接口已允许 |
 | 远程网关 | 构建时注入 `VITE_GATEWAY_URL=https://你的网关` | Key 在服务端;接口不允许跨域的模型走这条路 |
+
+**日常问题由手机直连作答(0.9.2)**:与 Android 相同(见 `docs/android.md`「App 内的 AI 通道」)。在线版据 User-Agent 里的
+`ZiXiApp/<版本> ios` 知道自己在 App 里,登录后向网站取模型服务的地址与 Key(`GET /api/direct`,只放在页面内存里),
+生活与规划、塔罗牌阵、一般的饮食问题由 WKWebView 直接提问(来源 `https://zixi.impf.ai`,MiniMax 接口允许跨域),
+不计入每天的提问次数;命盘、个人营养方案、医疗与情绪危机仍由 Tao-R1 回答。
 
 ## 工程说明
 

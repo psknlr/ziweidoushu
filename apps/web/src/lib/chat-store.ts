@@ -174,14 +174,18 @@ export function conversationTitle(question: string, fallback: string): string {
 /**
  * 供模型使用的历史消息:全部用户轮(含运限上下文)+ 指定回答方的有效回答。
  * 双模型对比时各模型只看到自己的既往回答,避免串流。
+ * label 为 null:一问一答的对话(紫析对话里 Tao-R1 与手机直连轮流作答):每个问题取其后最后一条有效回答,不论回答方。
  */
-export function historyFor(conv: Conversation, label: string): { role: 'user' | 'assistant'; content: string }[] {
+export function historyFor(conv: Conversation, label: string | null): { role: 'user' | 'assistant'; content: string }[] {
   const out: { role: 'user' | 'assistant'; content: string }[] = [];
   for (const t of conv.turns) {
     if (t.role === 'user') {
       out.push({ role: 'user', content: t.content + (t.context ? `\n\n${t.context}` : '') });
-    } else if (t.label === label && !t.error && t.content.trim()) {
-      out.push({ role: 'assistant', content: t.content });
+    } else if ((label === null || t.label === label) && !t.error && t.content.trim()) {
+      const last = out[out.length - 1];
+      // one answer a question: a later one (another model's, in a conversation handed over) takes the earlier's place
+      if (label === null && last?.role === 'assistant') last.content = t.content;
+      else out.push({ role: 'assistant', content: t.content });
     }
   }
   // 末尾若是未获回答的用户轮(刚发出的问题),交由调用方追加,这里去掉
