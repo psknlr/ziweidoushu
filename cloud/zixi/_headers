@@ -12,9 +12,12 @@
 #   img-src      the icons, data: (the SVG arrow in the stylesheet, the generated splash screens) and blob: (also the
 #                invitation picture, drawn in the page, shown large before it is saved)
 #   connect-src  this origin (questions to the model go to /api/chat, which passes them on to the TaoChronos relay),
-#                and the two Open-Meteo hosts the personal plan's live weather uses (place search and current
+#                the two Open-Meteo hosts the personal plan's live weather uses (place search and current
 #                conditions; reached only after a person switches live weather on, and then only with the place they
-#                chose). No page script here can send anything to any other host
+#                chose), and MiniMax's API, which the installed app asks itself for everyday questions (GET /api/direct
+#                in src/worker.ts; only inside the app, only signed in; a browser never does). A DIRECT_BASE on
+#                another host (wrangler.toml) needs its origin here as well. No page script here can send anything
+#                to any other host
 #   worker-src, manifest-src   sw.js and manifest.webmanifest
 #   frame-src    Turnstile's widget
 /*
@@ -23,7 +26,7 @@
   Strict-Transport-Security: max-age=15552000
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), browsing-topics=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.minimax.io; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
 
 # the entry page, the service worker and the manifest are asked again on every visit (an unchanged file answers 304):
 # a new deploy is seen at once

@@ -70,7 +70,7 @@ const NOURISH = [
 const EXERCISE = ['exercise', 'workout', 'gym', 'jog', 'tai chi', 'qigong', 'yoga', 'swim', 'fitness', '运动', '锻炼', '健身', '跑步', '慢跑', '太极', '气功', '八段锦', '瑜伽', '游泳'];
 const TAROT = ['tarot', 'arcana', '塔罗', '牌阵', '抽牌'];
 /** A line of a spread as the Tarot engine writes it: "2. Action: The Star (reversed). …" / "2. 行动:星星(逆位)。…" */
-const SPREAD_LINE = /^\d+\.\s.+(?:\((?:upright|reversed)\)|（(?:正位|逆位)）)/;
+export const SPREAD_LINE = /^\d+\.\s.+(?:\((?:upright|reversed)\)|（(?:正位|逆位)）)/;
 const CHART = [
   'birth chart', 'natal', 'horoscope', 'zodiac', 'astrolog', 'bazi', 'ba zi', 'zi wei', 'ziwei', 'destiny', 'fortune', 'star sign', 'rising sign', 'four pillars', 'synastry',
   '命盘', '紫微', '八字', '星座', '星盘', '运势', '流年', '大运', '命理', '算命', '命宫', '四化', '合盘', '排盘', '上升', '生肖',

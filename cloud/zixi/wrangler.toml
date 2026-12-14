@@ -61,6 +61,13 @@ PROMO_BASE = "3"
 PROMO_PER_REFERRAL = "2"
 PROMO_NEW_DAYS = "7"
 RELAY_URL = "https://chat-api.impf.ai"
+# the provider the installed app asks itself for everyday questions (GET /api/direct, src/worker.ts): its
+# OpenAI-compatible address and model, and the name its answers are shown under.  Nothing is asked of it until the
+# secret DIRECT_KEY is set on this Worker in Cloudflare (README.md: "Everyday questions from the app"); a host
+# other than api.minimax.io must also be added to connect-src in _headers
+DIRECT_BASE = "https://api.minimax.io/v1"
+DIRECT_MODEL = "MiniMax-M3"
+DIRECT_LABEL = "MiniMax-M3"
 
 # requests to /api a minute, per address: a listing and a conversation at a time, well under this in ordinary use
 # (a new device fetching a long history is the most there is); a question takes one to four

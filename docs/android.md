@@ -127,7 +127,7 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 - 网页版(PWA)的离线缓存与更新流程与 App 无关,见 [PWA 说明](pwa.md);
 - 兜底:「设置 → 关于 → 清除页面缓存并重新载入」。
 
-确认版本:「我 → 设置 → 这个 App」显示「安装包版本 0.9.1.<构建号> · Android」,桌面名称为「紫析」
+确认版本:「我 → 设置 → 这个 App」显示「安装包版本 0.9.2.<构建号> · Android」,桌面名称为「紫析」
 (「关于」里的版本号是在线版界面的版本,两者各自更新)。
 
 ## 图标与启动页
@@ -148,6 +148,13 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 ## App 内的 AI 通道
 
 在线版里(App 的常态)只有一种:登录 TaoChronos 账号后由 **Tao-R1** 回答,没有 Key 要填。
+
+**自 0.9.2 起,日常问题由手机直连作答**:登录后,生活与规划、塔罗牌阵、一般的饮食问题由 WebView 直接向模型服务
+(默认 MiniMax-M3,`https://api.minimax.io`)提问,不经过紫析的 Worker 与 TaoChronos 的中继,不计入每天的提问次数,回答标注
+「MiniMax-M3 · Direct」;命盘解读、用到个人营养方案的问题、医疗与身体不适、可能涉及自伤的话仍由 Tao-R1 回答。
+模型服务的地址与 Key 由网站在登录后交给 App(`GET /api/direct`,只答 User-Agent 带 `ZiXiApp/<版本> android|ios` 的已登录请求),
+只放在页面内存里,不写进存储与备份,每次启动重新取;Key 是 Cloudflare 上 Worker 的密钥 `DIRECT_KEY`,换掉即对所有手机生效,
+不需要发新安装包。没设 `DIRECT_KEY` 时一切照旧(全部由 Tao-R1 回答)。详见 `cloud/zixi/README.md`「Everyday questions from the app」。
 
 本机副本里(连不上在线版,或在「这个 App」里主动打开)沿用旧版的两种通道:
 
