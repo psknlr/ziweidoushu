@@ -266,6 +266,28 @@ What a model is told in a nutrition conversation (`chat-context.ts`) is the engi
 requirements. Cultural identity, ancestry and birth year are not included, and numbers withheld from the person are
 withheld from the model too.
 
+## Meal photos (`photo.ts`)
+
+The food log can start from a photo. The model's job is only to **name what is on the plate and how much**;
+every number comes from the engine, the same way as a hand-entered entry.
+
+- `photoPrompt(lang)` gives the model the catalogue: every recipe id with the grams of one portion, and every food
+  id. The model answers in JSON with up to 12 items, each one of: a recipe and a portion (0.25 to 4), a food and
+  grams (1 to 2,000), or, for a dish the catalogue lacks, a name and its visible ingredients as foods and grams
+  (up to 10). It is told never to give calories or nutrient figures.
+- `readPhotoReply(text)` accepts only ids that exist, clamps amounts to those ranges, corrects a recipe given as a
+  food (and the reverse), and counts what it had to drop. The page says how many items could not be matched and
+  asks the person to add them by search, rather than guessing. It returns `null` when the reply is not the JSON
+  asked for.
+- `photoItemEntry` turns an item into a `LogEntry` marked `via: 'photo'`. A dish not in the catalogue is stored
+  as `kind: 'mix'` with its name and ingredients; `entryAmounts` reads it like a recipe, skipping any ingredient id
+  that is no longer in the FoodGraph.
+- Before saving, the person sees each item with its amount, the totals, and any conflict with their allergens or
+  diet (`checkFood`), and can change amounts or remove items. Calories are shown only when the screening allows.
+
+On the page (`apps/web/src/lib/meal-photo.ts`) the photo is redrawn at most 1,024 pixels on its long side as a JPEG,
+which also drops its EXIF data (camera, place), and is sent only to the model that reads it. It is not stored.
+
 ## Rebuilding the food data
 
 Download "SR Legacy" (JSON) from <https://fdc.nal.usda.gov/download-datasets> and run:
@@ -288,6 +310,8 @@ record, and allergen consistency.
   the range shown reflects only the uncertainty of the maintenance estimate.
 - Guideline values were read from the cited pages on the dates recorded in the rules; guidelines change.
 - Recipes are estimates. Stall and home cooking vary widely, above all in oil, sauces and salt.
+- A meal photo is read by a general-purpose model. It can mistake one dish for another and misjudge portions,
+  and it cannot see oil, sugar or sauce mixed into food. The person checks every item before it is saved.
 - Allergen data describes typical ingredients. It cannot know a brand's or a stall's recipe, and cannot rule out
   cross-contact.
 - The engine does not handle medical nutrition therapy, pregnancy, childhood, eating disorders, sports nutrition

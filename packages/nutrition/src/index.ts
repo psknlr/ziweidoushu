@@ -30,6 +30,7 @@ export * from './weight-goal.js';
 export * from './personal.js';
 export * from './twin.js';
 export * from './log.js';
+export * from './photo.js';
 export * from './briefing.js';
 export * from './chat-context.js';
 export * from './bench.js';

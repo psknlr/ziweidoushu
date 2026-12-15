@@ -18,6 +18,7 @@ import { useSyncExternalStore } from 'react';
 import { appKind } from './app-enter.js';
 import { CUT_REASONS, StreamReader, noAnswerMessage, type StreamDelta } from './reasoning.js';
 import { dropInvite, heldInvite, noteQuota, noteQuotaHeaders, quotaSpent, resetQuota } from './zixi-quota.js';
+import type { ContentPart } from './ai-channel.js';
 
 export const TAO_SITE = 'https://chat.impf.ai';
 /** Where a question is asked: this site's Worker, which counts it and passes it on to the relay. */
@@ -431,7 +432,8 @@ export class TaoError extends Error {
 
 export interface TaoMessage {
   role: 'system' | 'user' | 'assistant';
-  content: string;
+  /** text, or text and a photo (a meal photo: lib/meal-photo.ts) */
+  content: string | ContentPart[];
 }
 
 /** A new question's id: every request of the question carries it (X-Tao-Turn), so the question is counted once. */

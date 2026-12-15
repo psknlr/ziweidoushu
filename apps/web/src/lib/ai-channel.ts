@@ -93,12 +93,21 @@ export interface ChatMessage {
   content: string;
 }
 
+/** A part of a message that carries more than text: a photo goes as a data: URL (OpenAI's content parts). */
+export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+
+/** A message as a model service takes it: text, or text and photos (a meal photo, lib/meal-photo.ts). */
+export interface ModelMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string | ContentPart[];
+}
+
 export type { StreamDelta } from './reasoning.js';
 
 /** 浏览器直连 OpenAI 兼容端点的流式调用(SSE);产出 { text } / { reasoning } 结构化增量 */
 export async function* streamDirect(
   provider: DirectProvider,
-  messages: ChatMessage[],
+  messages: readonly ModelMessage[],
   signal?: AbortSignal,
   lang: 'en' | 'zh' = 'zh',
 ): AsyncGenerator<StreamDelta> {

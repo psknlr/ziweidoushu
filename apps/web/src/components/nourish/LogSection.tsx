@@ -27,6 +27,7 @@ import { IconTrash } from '../Icons.js';
 import { addLogEntry, completeDaysStore, entriesOn, logStore, removeLogEntry, setDayComplete, totalsOn, type Guidance } from '../../lib/nourish-store.js';
 import { toast } from '../../lib/toast.js';
 import { Check, Disclosure, Notices, NutrientRows, Remark, useT } from './common.js';
+import { PhotoLog } from './PhotoLog.js';
 import { KIND_LABELS, MEAL_LABELS, dayLabel, fmt, fmtAuto, longDayLabel, mealAt, shiftDate } from './labels.js';
 
 interface Props {
@@ -74,9 +75,12 @@ export function LogSection({ profile, guidance, today, onAsk, onSetup }: Props) 
 
   const ask = () => {
     const names = entries
-      .map((e) => (e.kind === 'food' ? getFood(e.ref)?.names : getRecipe(e.ref)?.names))
-      .filter((n): n is NonNullable<typeof n> => Boolean(n))
-      .map((n) => localName(n, t.lang))
+      .map((e) => {
+        if (e.kind === 'mix') return e.name ?? null;
+        const names = e.kind === 'food' ? getFood(e.ref)?.names : getRecipe(e.ref)?.names;
+        return names ? localName(names, t.lang) : null;
+      })
+      .filter((n): n is string => Boolean(n))
       .join(t.lang === 'zh' ? '、' : ', ');
     onAsk(
       t.t(
@@ -113,6 +117,7 @@ export function LogSection({ profile, guidance, today, onAsk, onSetup }: Props) 
           {t.t('Add a food or a dish', '添加食物或菜品')}
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.t('Search: rice, laksa, 豆腐…', '搜索:米饭、叻沙、tofu…')} autoComplete="off" />
         </label>
+        <PhotoLog date={date} profile={profile} showEnergy={showEnergy} />
         {q && (
           <div className="nz-results" role="region" aria-label={t.t('Search results', '搜索结果')}>
             {foods.length === 0 && dishes.length === 0 && <p className="field-note">{t.t('Nothing with that name in the database. Try a simpler word, or the main ingredient.', '食物库里没有这个名字。试试更简单的词,或者主要食材。')}</p>}
@@ -361,8 +366,10 @@ function EntryRow({ entry, profile, showEnergy, onPick }: { entry: LogEntry; pro
   const t = useT();
   const food = entry.kind === 'food' ? getFood(entry.ref) : undefined;
   const recipe = entry.kind === 'recipe' ? getRecipe(entry.ref) : undefined;
-  const known = Boolean(food ?? recipe);
-  const name = food ? localName(food.names, t.lang) : recipe ? localName(recipe.names, t.lang) : entry.ref;
+  // a dish the food data does not have, logged from a photo as its ingredients
+  const mix = entry.kind === 'mix' ? entryAmounts(entry) : null;
+  const known = Boolean(food ?? recipe) || Boolean(mix?.length);
+  const name = food ? localName(food.names, t.lang) : recipe ? localName(recipe.names, t.lang) : mix ? (entry.name ?? t.t('A dish', '一道菜')) : entry.ref;
   const totals = useMemo(() => {
     try {
       return known ? sumNutrients(entryAmounts(entry)) : null;
@@ -371,13 +378,22 @@ function EntryRow({ entry, profile, showEnergy, onPick }: { entry: LogEntry; pro
     }
   }, [entry, known]);
   const mods = recipe && entry.modifications?.length ? entry.modifications.map((id) => recipe.modifications?.find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => Boolean(m)) : [];
-  const amount = entry.kind === 'food' ? `${fmtAuto(entry.grams ?? 0, t.lang)} g` : (entry.scale ?? 1) === 1 ? t.t('1 portion', '1 份') : t.t(`${entry.scale} × portion`, `${entry.scale} 份`);
+  const amount = mix
+    ? `${fmtAuto(mix.reduce((sum, i) => sum + i.grams, 0), t.lang)} g`
+    : entry.kind === 'food'
+      ? `${fmtAuto(entry.grams ?? 0, t.lang)} g`
+      : (entry.scale ?? 1) === 1
+        ? t.t('1 portion', '1 份')
+        : t.t(`${entry.scale} × portion`, `${entry.scale} 份`);
 
   return (
     <li className="nz-entry">
       <div className="nz-entry-main">
         <div>
-          <b>{name}</b>
+          <b>
+            {name}
+            {entry.via === 'photo' && <span className="nz-tag">{t.t('Photo', '照片')}</span>}
+          </b>
           <small>
             {amount}
             {mods.length > 0 && ` · ${mods.map((m) => localName(m.label, t.lang)).join(t.lang === 'zh' ? '、' : ', ')}`}
@@ -393,6 +409,18 @@ function EntryRow({ entry, profile, showEnergy, onPick }: { entry: LogEntry; pro
       {food && (
         <Disclosure summary={t.t('Similar foods', '相近的食物')}>
           <SimilarFoods food={food} profile={profile} onPick={onPick} />
+        </Disclosure>
+      )}
+      {mix && mix.length > 0 && (
+        <Disclosure summary={t.t('Estimated from its ingredients', '按配料估算')}>
+          <p className="field-note">
+            {mix
+              .map((i) => {
+                const f = getFood(i.food);
+                return `${f ? localName(f.names, t.lang) : i.food} ${fmtAuto(i.grams, t.lang)} g`;
+              })
+              .join(t.lang === 'zh' ? '、' : ', ')}
+          </p>
         </Disclosure>
       )}
     </li>

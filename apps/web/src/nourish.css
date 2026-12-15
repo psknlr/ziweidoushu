@@ -267,6 +267,43 @@
 .nz-entry .nz-details > summary { padding: 2px 0; font-size: 12px; font-weight: 500; min-height: 32px; }
 .nz-entries + .nz-check { margin-top: 10px; }
 
+.nz-entry b .nz-tag { margin-left: 8px; vertical-align: 1px; font-weight: 500; }
+
+/* ------------------------------------------------------------ a meal from a photo */
+.nz-photo { margin: 4px 0 14px; display: flex; flex-direction: column; gap: 10px; }
+.nz-photo > .field-note { margin: 0; }
+.nz-photo-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.nz-photo-actions .btn { flex: 1 1 150px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.nz-photo-remark input { width: 100%; }
+.nz-photo-off { margin: 4px 0 14px; }
+.nz-photo-card { margin-top: 0; }
+.nz-photo-top { display: flex; gap: 12px; align-items: flex-start; }
+.nz-photo-thumb { flex: 0 0 auto; width: 84px; height: 84px; object-fit: cover; border-radius: var(--radius-m); border: 1px solid var(--nz-jade-line); background: rgb(var(--well-rgb) / 0.35); }
+.nz-photo-head { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.nz-photo-head h3 { margin: 0; font-size: 15px; }
+.nz-photo-head .field-note { margin: 0; display: flex; gap: 8px; align-items: center; }
+.nz-photo-head .spinner { flex: 0 0 auto; width: 14px; height: 14px; }
+.nz-photo-by { font-size: 12px; color: var(--text-dim); }
+.nz-photo-none { margin: 0; font-size: 13.5px; line-height: 1.6; }
+.nz-photo-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.nz-photo-item { padding: 8px 0 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.nz-photo-item b { font-size: 14px; font-weight: 600; line-height: 1.45; }
+.nz-photo-item b .nz-tag { margin-left: 8px; vertical-align: 1px; font-weight: 500; }
+.nz-photo-item small { font-size: 12px; color: var(--text-dim); line-height: 1.55; }
+.nz-photo-item .field-note { margin: 0; }
+.nz-photo-amount { display: grid; grid-template-columns: minmax(140px, 200px) 1fr; gap: 10px 14px; align-items: end; }
+.nz-photo-amount .nz-meal-facts { margin: 0 0 6px; }
+@media (max-width: 480px) { .nz-photo-amount { grid-template-columns: 1fr; } }
+.nz-photo-total { padding: 12px; border-radius: var(--radius-m); border: 1px solid var(--border); background: rgb(var(--well-rgb) / 0.35); }
+.nz-photo-total h4 { margin: 0 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--nz-jade); }
+.nz-photo-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px 14px; }
+.nz-photo-facts > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.nz-photo-facts dt { font-size: 11.5px; color: var(--text-faint); line-height: 1.4; }
+.nz-photo-facts dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.nz-photo-facts.all { margin-top: 6px; }
+.nz-photo-facts.all dd { font-size: 13px; font-weight: 500; }
+.nz-photo-total .nz-details { margin-top: 8px; }
+
 /* ------------------------------------------------------------ hawker */
 .nz-dishes { display: grid; gap: 0; }
 @media (min-width: 921px) { .nz-dishes { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; } }

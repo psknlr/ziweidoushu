@@ -98,6 +98,9 @@ jobs:
           grep -E "^application-label:" "$RUNNER_TEMP/badging.txt"
           grep -q "^application-label:'紫析'" "$RUNNER_TEMP/badging.txt"
           grep -q "package: name='com.ziwei.workbench'" "$RUNNER_TEMP/badging.txt"
+          # without the IMAGE_CAPTURE query (Android 11+) the page's "take a photo" opens the file picker instead of the camera
+          "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -q "android.media.action.IMAGE_CAPTURE" "$RUNNER_TEMP/manifest.txt"
           mkdir -p out
           cp "$APK" out/zixi-IMPF-AI.apk
           (cd out && sha256sum zixi-IMPF-AI.apk)
@@ -139,6 +142,9 @@ jobs:
             旧版存在手机上的档案、对话、营养数据与设置,首次打开时自动带到在线版(旧版里配置的模型 API Key 不带,留在本机副本里)。
             在线版打不开时,App 自动改用安装包里的本机副本:排盘、档案、群盘等照常离线可用,不登录;
             在那里写下的内容,下次连上在线版时带过去(同一项内容在线版里也改过时,保留在线版的那一份)。通行密钥(Passkey)在 App 内不可用;受通行密钥保护的账号请用恢复码登录。
+
+            **拍照记录饮食(0.9.3)**:「滋养 → 记录」里拍下这一餐或从相册选一张,模型认出食物与份量,紫析按食物库算出热量与营养,核对、改份量后一键存入当天记录。
+            模型只挑食物、估份量,数字一律由营养引擎计算;与过敏原、饮食要求冲突的项当场提示。在 App 里登录后由手机直连识别,不计入每天的提问次数;照片不保存。Android 用系统相机应用拍照,不需要相机权限。
 
             **日常问题由手机直连作答(0.9.2)**:在 App 里登录后,生活与规划、塔罗牌阵、一般的饮食问题由手机直接向模型服务提问,不经过紫析的服务器,也不计入每天的提问次数;
             回答标注「MiniMax-M3 · Direct」。命盘解读、用到个人营养方案的问题、医疗与身体不适、情绪危机仍由 Tao-R1 回答。手机直连暂时连不上时,点「重试」即改由 Tao-R1 回答。浏览器里照旧全部由 Tao-R1 回答。
