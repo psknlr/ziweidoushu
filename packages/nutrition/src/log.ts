@@ -4,7 +4,7 @@
  * every nutrient with its reference concept and data coverage.
  */
 import { NUTRIENTS, NUTRIENT_IDS, type NutrientId, type ReferenceType } from './ontology.js';
-import { getRecipe, recipeAmounts, sumNutrients, type Amount, type NutrientTotals } from './foodgraph/index.js';
+import { getFood, getRecipe, recipeAmounts, sumNutrients, type Amount, type NutrientTotals } from './foodgraph/index.js';
 import type { Meal } from './foodgraph/schema.js';
 import type { NutritionTargets } from './targets.js';
 
@@ -13,18 +13,27 @@ export interface LogEntry {
   /** ISO date (local) */
   date: string;
   meal: Meal;
-  kind: 'food' | 'recipe';
-  /** food id or recipe id */
+  /** a food, a dish of the FoodGraph, or a dish it does not have, logged as its ingredients ('mix') */
+  kind: 'food' | 'recipe' | 'mix';
+  /** food id or recipe id ('mix' for a mix) */
   ref: string;
   /** grams, for a food */
   grams?: number;
   /** portion multiplier, for a recipe */
   scale?: number;
   modifications?: string[];
+  /** a mix: what the dish is called */
+  name?: string;
+  /** a mix: its ingredients, as foods and grams */
+  items?: Amount[];
+  /** how it was logged, when not by hand: read from a photo of the meal (photo.ts) */
+  via?: 'photo';
 }
 
 export function entryAmounts(entry: LogEntry): Amount[] {
   if (entry.kind === 'food') return [{ food: entry.ref, grams: entry.grams ?? 0 }];
+  // a mix's ingredients that the FoodGraph still has (an id it no longer has is left out, not guessed)
+  if (entry.kind === 'mix') return (entry.items ?? []).filter((i) => i && typeof i.food === 'string' && getFood(i.food) && Number.isFinite(i.grams) && i.grams > 0);
   const recipe = getRecipe(entry.ref);
   return recipe ? recipeAmounts(recipe, entry.modifications ?? [], entry.scale ?? 1) : [];
 }

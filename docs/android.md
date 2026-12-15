@@ -127,7 +127,7 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 - 网页版(PWA)的离线缓存与更新流程与 App 无关,见 [PWA 说明](pwa.md);
 - 兜底:「设置 → 关于 → 清除页面缓存并重新载入」。
 
-确认版本:「我 → 设置 → 这个 App」显示「安装包版本 0.9.2.<构建号> · Android」,桌面名称为「紫析」
+确认版本:「我 → 设置 → 这个 App」显示「安装包版本 0.9.3.<构建号> · Android」,桌面名称为「紫析」
 (「关于」里的版本号是在线版界面的版本,两者各自更新)。
 
 ## 图标与启动页
@@ -155,6 +155,12 @@ Android 只允许**同一签名密钥**且 **versionCode 递增**的 APK 覆盖�
 模型服务的地址与 Key 由网站在登录后交给 App(`GET /api/direct`,只答 User-Agent 带 `ZiXiApp/<版本> android|ios` 的已登录请求),
 只放在页面内存里,不写进存储与备份,每次启动重新取;Key 是 Cloudflare 上 Worker 的密钥 `DIRECT_KEY`,换掉即对所有手机生效,
 不需要发新安装包。没设 `DIRECT_KEY` 时一切照旧(全部由 Tao-R1 回答)。详见 `cloud/zixi/README.md`「Everyday questions from the app」。
+
+**拍照记录饮食(0.9.3)**:「滋养 → 记录」的「拍照识别」由 WebView 打开系统相机应用拍照(Capacitor 的
+`BridgeWebChromeClient` 处理 `<input type="file" capture>`),照片识别与日常问题走同一条路:登录后由手机直连模型服务,不计入提问次数。
+`AndroidManifest.xml` 的 `<queries>` 声明了 `android.media.action.IMAGE_CAPTURE`:Android 11 起不声明就找不到相机应用,
+「拍照识别」只能打开相册。清单里没有 `CAMERA` 权限,所以用的是相机应用,App 本身不需要相机权限;以后若加上 `CAMERA` 权限,
+就必须在运行时申请,否则拍照会失败。旧版安装包里「拍照识别」打开的是相册,选照片照常可用。
 
 本机副本里(连不上在线版,或在「这个 App」里主动打开)沿用旧版的两种通道:
 

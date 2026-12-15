@@ -181,11 +181,16 @@ mkdir -p build/Payload && cp -R build/App.xcarchive/Products/Applications/App.ap
 生活与规划、塔罗牌阵、一般的饮食问题由 WKWebView 直接提问(来源 `https://zixi.impf.ai`,MiniMax 接口允许跨域),
 不计入每天的提问次数;命盘、个人营养方案、医疗与情绪危机仍由 Tao-R1 回答。
 
+**拍照记录饮食(0.9.3)**:「滋养 → 记录」的「拍照识别」由 WKWebView 弹出系统的「拍照 / 照片图库」菜单。
+`Info.plist` 自 0.9.3 起有 `NSCameraUsageDescription`(首次拍照时系统询问相机权限时显示);**缺了这一项,iOS 会在选「拍照」时直接关闭 App**。
+所以在线版据 User-Agent 判断:iOS App 低于 0.9.3 时不显示拍照入口,只提示更新(`apps/web/src/lib/meal-photo.ts` 的 `photoBlocked`)。
+选照片用的是系统照片选择器,不需要相册权限。
+
 ## 工程说明
 
 - `apps/web/ios/App/App.xcodeproj`:Xcode 工程,共享 Scheme `App`;`CapApp-SPM/Package.swift` 声明 Capacitor 的 Swift 包依赖。
 - `App/App/Info.plist`:深色界面(`UIUserInterfaceStyle = Dark`,状态栏文字为浅色)、中文本地化、
-  `ITSAppUsesNonExemptEncryption = false`(只用系统 HTTPS,免出口合规问卷)。
+  `ITSAppUsesNonExemptEncryption = false`(只用系统 HTTPS,免出口合规问卷)、`NSCameraUsageDescription`(拍照记录饮食,0.9.3 起)。
 - `capacitor.config.ts`:`ios.contentInset = 'never'`,页面用 `env(safe-area-inset-*)` 自行避让刘海、灵动岛与底部横条;
   `server.allowNavigation`、`server.errorPath` 与 `ios.appendUserAgent` 让 App 打开在线版并在打不开时回到本机副本(CI 在 `cap sync` 后核对)。
 - `App/App/public/` 与 `capacitor.config.json` 由 `npx cap sync ios` 生成,不入库。

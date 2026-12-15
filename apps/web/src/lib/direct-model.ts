@@ -17,7 +17,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { SPREAD_LINE, type Route } from './agents.js';
-import { streamDirect, type ChatMessage, type StreamDelta } from './ai-channel.js';
+import { streamDirect, type ModelMessage, type StreamDelta } from './ai-channel.js';
 import { appKind } from './app-enter.js';
 
 export interface DirectGrant {
@@ -176,7 +176,7 @@ const statusOf = (error: unknown): number => Number((error as { status?: unknown
  * other failure before the answer began sets the provider aside for a while (SET_ASIDE_MS): the next questions, and
  * Retry, go to Tao-R1.
  */
-export async function* streamPhone(messages: ChatMessage[], signal: AbortSignal | undefined, lang: 'en' | 'zh'): AsyncGenerator<StreamDelta> {
+export async function* streamPhone(messages: readonly ModelMessage[], signal: AbortSignal | undefined, lang: 'en' | 'zh'): AsyncGenerator<StreamDelta> {
   const say = (en: string, zh: string) => (lang === 'zh' ? zh : en);
   let grant = state.grant;
   const user = state.user;
