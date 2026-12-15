@@ -33,12 +33,13 @@ import { loadProfiles, type Profile } from './lib/profiles.js';
 import { applyUpdate, parseLaunchView, usePwa } from './lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from './lib/runtime-instance.js';
 import { isNativeApp } from './lib/sw-lifecycle.js';
-import { loadTaoConfig, probeTao } from './lib/taochronos.js';
+import { loadTaoConfig, probeTao, taoHere } from './lib/taochronos.js';
 import { watchQuota } from './lib/quota-watch.js';
 import { toast } from './lib/toast.js';
 import { consumeUsage, isUnlocked, remainingToday } from './lib/usage-limit.js';
 
 const NOW = new Date();
+const CONTACT_EMAIL = '21110860035@m.fudan.edu.cn';
 
 type BoardView = 'ziwei' | 'bazi' | 'astro';
 
@@ -73,6 +74,7 @@ const S = {
   offlineHint: { en: 'Charts, profiles, Nourish and past conversations work offline; new answers need a connection.', zh: '排盘、档案、滋养与历史对话可离线使用;AI 解读需要联网' },
   install: { en: 'Install', zh: '安装' },
   mainNav: { en: 'Main', zh: '主导航' },
+  contact: { en: 'Contact us', zh: '联系邮箱' },
   brandSub: { en: APP_SLOGAN.en, zh: '医哲未来人工智能研究院 · IMPF-AI' },
   footNote: {
     en: 'Chart readings are for cultural interest and self-reflection. Nutrition information is general and is not medical advice. Neither is a basis for medical, investment or other major decisions.',
@@ -129,6 +131,12 @@ export function App() {
   }, [view]);
   const lang = useLang();
   const t = (text: Text) => tr(lang, text);
+  const contact = taoHere() && (
+    <a className="site-contact" href={`mailto:${CONTACT_EMAIL}`}>
+      <span>{t(S.contact)}</span>
+      <bdi>{CONTACT_EMAIL}</bdi>
+    </a>
+  );
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   }, [lang]);
@@ -605,6 +613,7 @@ export function App() {
                   ? '饮食、生活与规划;命盘解读请切到右侧'
                   : 'Food, life and planning; switch to Chart reading for the chart'}
             </small>
+            {view === 'chat' && contact}
           </div>
           <div className="chat-pane" hidden={domain !== 'core'}>
             <CoreChat active={view === 'chat' && domain === 'core'} channel={channel} ask={coreAsk} openRequest={coreRequest} chartLoaded={!!chart} onNavigate={navigate} />
@@ -709,6 +718,7 @@ export function App() {
         <span className="footer-brand">
           医哲未来人工智能研究院<small>IMPF-AI · Institute of Medical-Philosophy Future AI</small>
         </span>
+        {view !== 'chat' && contact}
         <span className="footer-note">{t(S.footNote)}</span>
       </footer>
 
