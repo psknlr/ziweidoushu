@@ -1,0 +1,2858 @@
+{
+  "name": "ZiXi 2027 New Year Edition: Entitlement Acceptance Tests",
+  "scope": "These design-stage scenarios use simulated data. An independent reference model computed each expected state and checked the final assertions for each case. No tests ran against the repository or the production system. The op and outcome values describe test behavior and do not define a released API contract.",
+  "caseCount": 29,
+  "stepCount": 122,
+  "defaults": {
+    "description": "Each case runs independently and starts in January 2027, Beijing time (UTC+8). Account U is signed in as a standard user with no prior usage, no reading credits and one unclaimed annual report. The invitation code is valid. The campaign switch starts on and controls only the additional New Year reward. Other accounts start in the same state unless specified otherwise.",
+    "dailyBase": 3,
+    "dailyBonusPerValidReferralThisMonth": 2,
+    "detailAwardPerValidReferral": 2,
+    "maxAgeInclusiveMs": 604800000,
+    "giftScope": "user_once"
+  },
+  "dictionary": {
+    "input": "claim links an invitee to a referrer using an invitation code. ageMs is the account age in milliseconds as verified by the server. The original and newyear entry points use the same referral rules. startFull requests an annual report and startDetail requests an in-depth reading. complete, fail and timeout resolve the job identified by requestId. continue resumes the same job. nextMonth advances to February 1 in Beijing time. switch changes the active test account.",
+    "expect": "Check the active account after each action. dailyLimit is the daily cap on standard AI questions, with null for SVIP. dailyUsed counts standard AI questions used today. monthlyInvites counts valid referrals this month. gift tracks the one-time free annual report. Its states are ready (unclaimed), held (reserved) and used (redeemed). hasReport indicates whether an annual report is available. unlimited indicates unlimited SVIP access. For in-depth readings, earned counts all reading credits awarded, held counts reserved credits and spent counts credits charged for successful readings. available is the unreserved balance. SVIP retains this balance and can generate readings regardless of its value.",
+    "outcome": "ok indicates success. reuse returns the existing job. ignored skips a callback for a closed job. id_conflict means the same request ID was submitted with different content. gift_unavailable means the free annual report cannot be claimed. report_required means the user must first generate an annual report. invite_required means the user has no available reading credits. daily_exhausted means the account has used all its standard AI questions for the day. self indicates a self-referral. already means the invitee already has a referrer. not_new means the account is older than the allowed new-user window."
+  },
+  "cases": [
+    {
+      "id": "NY27-01",
+      "title": "A standard user claims a free annual report without using a standard AI question",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-02",
+      "title": "Only the first of two concurrent requests can reserve the free annual report",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "b",
+            "profile": "p2"
+          },
+          "expect": {
+            "outcome": "gift_unavailable",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-03",
+      "title": "Resubmitting the same annual report request returns the original job",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "reuse",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-04",
+      "title": "Changing the profile prevents reuse of the original request ID",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p2"
+          },
+          "expect": {
+            "outcome": "id_conflict",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-05",
+      "title": "A failed job releases the reservation so the user can retry",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "fail",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "b",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "b"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-06",
+      "title": "Deleting the report and reinstalling the app do not reset eligibility",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "deleteReport"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "reinstall"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "b",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "gift_unavailable",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-07",
+      "title": "Users who reach their daily question limit can still claim their free annual report",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "chat"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 1,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "chat"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 2,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "chat"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 3,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "chat"
+          },
+          "expect": {
+            "outcome": "daily_exhausted",
+            "dailyUsed": 3,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 3,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 3,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-08",
+      "title": "Sharing, scanning a code or registering without linking a referral earns no reward",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "share"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "scan"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "register"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-09",
+      "title": "A valid referral through the original invitation link earns both rewards",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-10",
+      "title": "New Year and original invitation links grant identical rewards",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "newyear"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-11",
+      "title": "A first referral is valid at exactly 168 hours after registration",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 604800000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-12",
+      "title": "A referral fails 1 millisecond after the 168-hour cutoff",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 604800001,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "not_new",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-13",
+      "title": "Self-referrals are rejected",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "U",
+            "ageMs": 1000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "self",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-14",
+      "title": "Repeated callbacks do not duplicate rewards",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "already",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "already",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-15",
+      "title": "A second referrer cannot replace the first successful referral",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "C",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "switch",
+            "to": "C"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "C",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 90000,
+            "inviter": "C",
+            "source": "newyear"
+          },
+          "expect": {
+            "outcome": "already",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-16",
+      "title": "Three valid referrals in one month allow 9 standard AI questions per day and earn 6 reading credits",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "C",
+            "ageMs": 1000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 4,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 2,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 7,
+            "available": 4
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "D",
+            "ageMs": 300,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 6,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 3,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 9,
+            "available": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-17",
+      "title": "An invited friend can claim a separate free annual report",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "B",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "switch",
+            "to": "B"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "B",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "B",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-18",
+      "title": "An empty reading balance prompts an invitation and leaves standard AI questions untouched",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "invite_required",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-19",
+      "title": "Users can earn reading credits before claiming their annual report but need the report to use them",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "report_required",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-20",
+      "title": "Rereading, viewing the chart rationale and exporting an in-depth reading cost no extra credits",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 1,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "reread"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "viewEvidence"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "export"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-21",
+      "title": "Only one of two concurrent requests from different devices can reserve the last credit",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 1,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "e",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 1,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "f",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "invite_required",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 1,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-22",
+      "title": "Continuing a job costs no extra credit and repeated failure callbacks release the reservation only once",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 1,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "continue"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 1,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "fail",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "fail",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ignored",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-23",
+      "title": "A late success callback cannot charge a credit after a timeout releases the reservation",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 1,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "timeout",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ignored",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-24",
+      "title": "Unused credits carry over to the next month and a new referral adds 2 more",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 1,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-02",
+          "input": {
+            "op": "nextMonth"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-02",
+          "input": {
+            "op": "claim",
+            "invitee": "C",
+            "ageMs": 600,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 4,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-25",
+      "title": "SVIP users can generate multiple annual reports and in-depth readings without using free entitlements",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "upgrade"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": false,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": false,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "b",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "b"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "e",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "e"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-26",
+      "title": "An annual report claimed before upgrading stays redeemed and unused credits survive SVIP expiry",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "upgrade"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "expire"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "b",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "gift_unavailable",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-27",
+      "title": "SVIP users earn referral credits and incur no retroactive charge if membership expires mid-job",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "upgrade"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": false,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": false,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": true,
+            "hasReport": true,
+            "dailyLimit": null,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "expire"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-28",
+      "title": "Only referrals linked after campaign activation earn the additional reward",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "campaignOff"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "campaignOn"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 70000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "already",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 5,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "C",
+            "ageMs": 80000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "ready",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 2,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 7,
+            "available": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NY27-29",
+      "title": "After the campaign ends, original question bonuses continue and existing reading credits remain usable",
+      "steps": [
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startFull",
+            "requestId": "a",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "held",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": false,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "a"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 0,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 0,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 3,
+            "available": 0
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "B",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "campaignOff"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 1,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 5,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "claim",
+            "invitee": "C",
+            "ageMs": 60000,
+            "inviter": "U",
+            "source": "original"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 0,
+            "monthlyInvites": 2,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 7,
+            "available": 2
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "startDetail",
+            "requestId": "d",
+            "profile": "p1"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 0,
+            "held": 1,
+            "monthlyInvites": 2,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 7,
+            "available": 1
+          }
+        },
+        {
+          "account": "U",
+          "beijingMonth": "2027-01",
+          "input": {
+            "op": "complete",
+            "requestId": "d"
+          },
+          "expect": {
+            "outcome": "ok",
+            "dailyUsed": 0,
+            "gift": "used",
+            "earned": 2,
+            "spent": 1,
+            "held": 0,
+            "monthlyInvites": 2,
+            "unlimited": false,
+            "hasReport": true,
+            "dailyLimit": 7,
+            "available": 1
+          }
+        }
+      ]
+    }
+  ]
+}

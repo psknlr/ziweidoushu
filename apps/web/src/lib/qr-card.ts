@@ -102,12 +102,18 @@ export interface CardWords {
 }
 
 /** The words on the picture, in the page's language. */
-export function cardWords(lang: 'en' | 'zh', base: number, link: string): CardWords {
+/** `newYear`: the New Year card. The same invitation in other words; nothing of the person's is on either card. */
+export function cardWords(lang: 'en' | 'zh', base: number, link: string, newYear = false): CardWords {
   let host = 'zixi.impf.ai';
   try {
     host = new URL(link).host || host;
   } catch {
     /* the site's own address */
+  }
+  if (newYear) {
+    return lang === 'zh'
+      ? { name: '紫析', kind: 'ZiXi · 2027 新年版', slogan: '新年好，2027', subline: '写给你的一封信 · 六个方面 · 十二个月', offer: '扫码注册，免费领取你的年度报告', host }
+      : { name: 'ZiXi 紫析', kind: '2027 New Year edition', slogan: 'Happy New Year, 2027', subline: 'A letter for your year · Six themes · Twelve months', offer: 'Scan to join and get your free annual report', host };
   }
   return lang === 'zh'
     ? { name: '紫析', kind: 'ZiXi · 个人生活智能体', slogan: APP_SLOGAN.zh, subline: '命盘探索 · 饮食营养 · 每日规划', offer: `扫码注册，每天免费提问 ${base} 次`, host }

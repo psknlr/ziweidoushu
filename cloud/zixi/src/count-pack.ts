@@ -13,6 +13,29 @@ export interface PackEnv extends Partial<AlipayConfig> {
   /** Absent = off. inspect = one read-only account. drain = no new sales. */
   ZIXI_PAY_MODE?: string;
   ZIXI_PAY_TEST_USER?: string;
+  /** The packs on offer, as questions:price in CNY (wrangler.toml [vars]). Alipay's product must agree with each. */
+  ZIXI_PAY_TIERS?: string;
+}
+
+/** A pack of TaoChronos questions: how many, for how much (a decimal string, CNY). */
+export interface PackTier { amount: number; price: string }
+
+/** 9.9, 9.90 and 09.9 are one price; anything that is not a price is none. */
+export function samePrice(a: string, b: string): boolean {
+  const plain = (s: string): string | null => {
+    const m = /^(\d{1,9})(?:\.(\d{1,8}))?$/.exec(s.trim());
+    return m ? `${Number(m[1])}.${(m[2] ?? '').replace(/0+$/, '')}` : null;
+  };
+  const x = plain(a);
+  return x !== null && x === plain(b);
+}
+
+/** The tiers a deploy names; null when they are missing or any is not one, and then nothing is sold. */
+export function packTiers(value: string | undefined): PackTier[] | null {
+  const tiers = (value ?? '').split(',').map((part) => /^\s*(\d{1,6})\s*:\s*(\d{1,7}(?:\.\d{1,2})?)\s*$/.exec(part));
+  if (tiers.some((t) => !t || !Number(t[1]) || !Number(t[2]))) return null;
+  const out = tiers.map((t) => ({ amount: Number(t![1]), price: t![2]! }));
+  return new Set(out.map((t) => t.amount)).size === out.length ? out : null;
 }
 
 type RecordData = Record<string, unknown>;
@@ -20,6 +43,7 @@ type Mode = 'inspect' | 'live' | 'drain';
 export interface PackConfig extends AlipayConfig {
   outProductId: string;
   mode: Mode;
+  tiers: PackTier[];
 }
 type Call = (action: AlipayAction, biz: RecordData) => Promise<RecordData>;
 const CALLBACK = 'https://zixi.impf.ai/?view=you&zixi_pay=return';
@@ -36,7 +60,9 @@ export function packConfig(env: PackEnv): PackConfig | null {
   const { ZIXI_PAY_MODE: mode, ZIXI_PAY_PRODUCT_ID: outProductId, ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY, ALIPAY_PUBLIC_KEY } = env;
   if (mode !== 'inspect' && mode !== 'live' && mode !== 'drain') return null;
   if (!str(outProductId, 128) || !/^[\w-]+$/.test(outProductId) || !ALIPAY_APP_ID || !ALIPAY_PRIVATE_KEY || !ALIPAY_PUBLIC_KEY) return null;
-  return { mode, outProductId, ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY, ALIPAY_PUBLIC_KEY };
+  const tiers = packTiers(env.ZIXI_PAY_TIERS);
+  if (!tiers) return null;
+  return { mode, outProductId, tiers, ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY, ALIPAY_PUBLIC_KEY };
 }
 
 type Reply = { status: number; body: RecordData };
@@ -59,10 +85,19 @@ export async function catalogue(call: Call, cfg: PackConfig) {
       options.push({ skuId: o.sku_id, name: o.display_name, price: o.price, amount: o.quota_amount });
     }
   }
-  const sale = cfg.mode === 'live' && r.capability_status === 'ENABLED' && isCount && options.length > 0;
+  // Alipay's product is the offer; the deploy's tiers are what it must be. An option that is not one of them (another
+  // number, another price, the same tier twice) is never shown for sale, and what is missing is told to the inspector.
+  const offered = cfg.tiers.flatMap((t) => {
+    const same = options.filter((o) => o.amount === t.amount && samePrice(o.price, t.price));
+    return same.length === 1 ? same : [];
+  });
+  const missing = cfg.tiers.filter((t) => !offered.some((o) => o.amount === t.amount));
+  const unexpected = options.filter((o) => !offered.includes(o));
+  const sale = cfg.mode === 'live' && r.capability_status === 'ENABLED' && isCount && offered.length > 0;
   // management_url and product_icon_url are never passed to the browser.
   return { productName: str(r.product_name, 32) ? r.product_name : '', status: r.capability_status,
-    inspect: cfg.mode === 'inspect', billingMode: r.billing_mode, quotaUnit: r.quota_unit, sale, options: sale || cfg.mode === 'inspect' ? options : [] };
+    inspect: cfg.mode === 'inspect', billingMode: r.billing_mode, quotaUnit: r.quota_unit, sale, options: sale ? offered : cfg.mode === 'inspect' ? options : [],
+    ...(cfg.mode === 'inspect' ? { missing, unexpected: unexpected.map((o) => o.skuId) } : {}) };
 }
 
 async function balance(call: Call, identity: RecordData) {

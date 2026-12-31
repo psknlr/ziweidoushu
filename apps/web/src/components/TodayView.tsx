@@ -10,6 +10,7 @@ import type { DiscoverSection, NourishSection, View } from '../lib/nav.js';
 import { logStore, planFor, plansStore, profileStore, targetsFor, totalsOn } from '../lib/nourish-store.js';
 import { dueTasks, localDate, markDone, type ProactiveTask } from '../lib/tasks.js';
 import { tasksStore } from '../lib/zixi-stores.js';
+import { NewYearCard } from './newyear/NewYearCard.js';
 import { IconBowl, IconCard, IconChart, IconChat, IconCup, IconLog, IconSpark } from './Icons.js';
 
 export interface NavigateTarget {
@@ -49,6 +50,7 @@ const T = {
   skip: { en: 'Not today', zh: '今天不做' },
   daily: { en: 'Daily', zh: '每天' },
   weekly: { en: 'Weekly', zh: '每周' },
+  checkIn: { en: 'Check-in', zh: '回看' },
   quick: { en: 'Quick actions', zh: '快捷操作' },
   source: { en: 'Source', zh: '来源' },
 } satisfies Record<string, Text>;
@@ -154,6 +156,8 @@ export function TodayView({ chartLoaded, onNavigate, onAsk }: TodayViewProps) {
       </header>
       {greeting && profile && <p className="z-sub">{t(greeting.body)}</p>}
 
+      <NewYearCard place="today" onNavigate={onNavigate} />
+
       {!profile && (
         <article className="brief-card meals">
           <h3>{t(T.setupTitle)}</h3>
@@ -174,7 +178,7 @@ export function TodayView({ chartLoaded, onNavigate, onAsk }: TodayViewProps) {
               <li key={task.id} className="task-row">
                 <span className="task-title">
                   {task.title}
-                  <small>{task.cadence === 'daily' ? t(T.daily) : t(T.weekly)}</small>
+                  <small>{task.cadence === 'daily' ? t(T.daily) : task.cadence === 'once' ? `${t(T.checkIn)} · ${task.on ?? ''}` : t(T.weekly)}</small>
                 </span>
                 {task.action !== 'custom' && (
                   <button type="button" className="chip-btn accent" onClick={() => openTask(task)}>
@@ -184,9 +188,11 @@ export function TodayView({ chartLoaded, onNavigate, onAsk }: TodayViewProps) {
                 <button type="button" className="chip-btn" onClick={() => finish(task)}>
                   {t(T.done)}
                 </button>
-                <button type="button" className="chip-btn" onClick={() => finish(task)}>
-                  {t(T.skip)}
-                </button>
+                {task.cadence !== 'once' && (
+                  <button type="button" className="chip-btn" onClick={() => finish(task)}>
+                    {t(T.skip)}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

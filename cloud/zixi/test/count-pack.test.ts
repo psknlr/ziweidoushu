@@ -1,7 +1,7 @@
 /** Real SQLite and the deployed routing code. All provider calls stay in this process. */
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, test, vi } from 'vitest';
-import { CountLedger, type PackConfig, settlePack } from '../src/count-pack.js';
+import { CountLedger, type PackConfig, catalogue, packConfig, packTiers, samePrice, settlePack } from '../src/count-pack.js';
 import type { Sql } from '../src/history.js';
 import type { AlipayAction } from '../src/alipay.js';
 import worker, { sessions, ZixiPayments, type Env } from '../src/worker.js';
@@ -16,7 +16,7 @@ const uid = crypto.randomUUID();
 const purchase = { requestId: uid, skuId: 'SKU0' };
 const job = { requestId: 'delivery_01', reason: '生成一份已授权的文档' };
 const config: PackConfig = { ALIPAY_APP_ID: '20260001', ALIPAY_PUBLIC_KEY: 'mock', ALIPAY_PRIVATE_KEY: 'mock',
-  outProductId: 'DIRECT_test', mode: 'live' };
+  outProductId: 'DIRECT_test', mode: 'live', tiers: [{ amount: 20, price: '8.8' }] };
 const options = [{ sku_id: 'SKU0', display_name: '二十次', price: '8.80', quota_amount: 20 }];
 const charge = { code: '10000', capability_status: 'ENABLED', product_name: '测试工具', quota_unit: 'COUNT',
   billing_mode: 'QUANTITY', charging_options: options, management_url: 'do-not-forward' };
@@ -49,7 +49,7 @@ function fixture() {
   const restart = (cfg = config) => new CountLedger(sql, cfg, call, setAlarm);
   const ledger = restart();
   const env: Env = {
-    ASSETS: { fetch: async () => new Response('file') }, ZIXI_PAY_MODE: 'live', ZIXI_PAY_PRODUCT_ID: config.outProductId,
+    ASSETS: { fetch: async () => new Response('file') }, ZIXI_PAY_MODE: 'live', ZIXI_PAY_PRODUCT_ID: config.outProductId, ZIXI_PAY_TIERS: '20:8.8',
     ALIPAY_APP_ID: config.ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY: 'stub', ALIPAY_PUBLIC_KEY: 'stub',
     CONSOLE: { fetch: vi.fn(async () => Response.json({ user: buyer, tier: 'standard' })) },
   };
@@ -276,4 +276,24 @@ test('an alarm lookup and a duplicate application delivery share the original co
   expect((await c).body.error).toBe('conflict');
   expect(await a).toEqual(await b);
   expect(call.mock.calls.filter(([action]) => action === 'quota.refresh')).toHaveLength(1);
+});
+
+test('the deploy names the packs; anything that is not a list of packs sells nothing', () => {
+  expect(packTiers('5:9.9,20:19.9,35:29.9,75:59.9,120:100')).toEqual([
+    { amount: 5, price: '9.9' }, { amount: 20, price: '19.9' }, { amount: 35, price: '29.9' }, { amount: 75, price: '59.9' }, { amount: 120, price: '100' }]);
+  for (const bad of [undefined, '', '5', '5:0', '0:9.9', '5:9.999', '5:9.9,5:8.8', '5:9.9,', 'a:b']) expect(packTiers(bad), String(bad)).toBeNull();
+  expect(samePrice('9.9', '9.90')).toBe(true);
+  expect(samePrice('9.9', '9.99')).toBe(false);
+  expect(samePrice('100', '100.00')).toBe(true);
+  expect(samePrice('9.9元', '9.9')).toBe(false);
+  expect(packConfig({ ZIXI_PAY_MODE: 'live', ZIXI_PAY_PRODUCT_ID: 'P', ALIPAY_APP_ID: 'a', ALIPAY_PRIVATE_KEY: 'k', ALIPAY_PUBLIC_KEY: 'p' })).toBeNull();
+});
+
+test('only options that agree with a pack in number and price are for sale; the inspector is told of the rest', async () => {
+  const tiers = packTiers('5:9.9,20:19.9,120:100')!;
+  const option = (sku: string, amount: number, price: string) => ({ sku_id: sku, display_name: sku, price, quota_amount: amount });
+  const call = async () => ({ ...charge, charging_options: [option('A', 5, '9.90'), option('B', 20, '18.90'), option('C', 50, '39.90'), option('D', 120, '100.00'), option('E', 120, '100')] });
+  // a wrong price, a pack nobody named, and one offered twice: none of them is shown
+  expect(await catalogue(call, { ...config, tiers })).toMatchObject({ sale: true, options: [{ skuId: 'A', amount: 5, price: '9.90' }] });
+  expect(await catalogue(call, { ...config, tiers, mode: 'inspect' })).toMatchObject({ sale: false, missing: [{ amount: 20 }, { amount: 120 }], unexpected: ['B', 'C', 'D', 'E'] });
 });

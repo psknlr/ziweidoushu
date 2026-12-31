@@ -1,0 +1,251 @@
+/**
+ * The New Year edition in the page: the reports and readings this device keeps, the requests on their way, and the
+ * questions a person has not spent a credit on yet.
+ *
+ * A report is written on the server (cloud/zixi/src/newyear-jobs.ts), which keeps its own copy for a day. This page
+ * asks for it, waits for it — the wait survives a closed tab —, and keeps it on the device under the account it
+ * belongs to: another account on the same browser does not see it. It is in the backup file with everything else
+ * (keys that begin with `ziwei.`); deleting it is for good, and does not bring the free report back.
+ */
+import { AREA_NAME, type AreaId, type BirthInput, type NewYearFacts, type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty } from '@ziwei/core';
+import { localStore } from './local-store.js';
+import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
+import { noteNewYear } from './newyear-status.js';
+
+export interface SavedReading { id: string; at: number; lang: ReportLang; ask: ReadingAsk; reading: NewYearReading }
+/** The chart a report is of: what a reading must be asked with again, unchanged. */
+export interface ReportChart { input: BirthInput; preset: string; time: TimeCertainty; focus: AreaId; context?: string }
+export interface SavedReport {
+  id: string;
+  /** the account it belongs to */
+  user: string;
+  /** the name the person gives the profile; never sent anywhere */
+  name: string;
+  at: number;
+  lang: ReportLang;
+  focus: AreaId;
+  model: string;
+  /** null: fetched on another device, where the birth details were not */
+  chart: ReportChart | null;
+  facts: NewYearFacts;
+  report: NewYearReport;
+  readings: SavedReading[];
+}
+export type EndReason = 'timeout' | 'model' | 'check' | 'pick_one' | 'sign_in' | 'busy';
+export interface Waiting {
+  id: string;
+  user: string;
+  kind: 'report' | 'reading';
+  at: number;
+  name: string;
+  lang: ReportLang;
+  chart: ReportChart;
+  report?: string;
+  ask?: ReadingAsk;
+  /** it ended without a result: nothing was used, and the person can ask again */
+  ended?: { reason: EndReason; pickOne?: string[] };
+}
+/** A question kept for when there is a credit for it. */
+export interface Draft { user: string; report: string; ask: ReadingAsk }
+
+export interface NewYearShelf { reports: SavedReport[]; waiting: Waiting[]; draft: Draft | null; /** credits earned as last told, by account */ told: Record<string, number> }
+export const NEWYEAR_KEY = 'ziwei.newyear.v1';
+const EMPTY: NewYearShelf = { reports: [], waiting: [], draft: null, told: {} };
+
+export function parseShelf(raw: string | null): NewYearShelf {
+  if (!raw) return EMPTY;
+  try {
+    const d = JSON.parse(raw) as Partial<NewYearShelf>;
+    return {
+      reports: (Array.isArray(d.reports) ? d.reports : []).filter((r) => r && typeof r.id === 'string' && r.report && Array.isArray(r.report.months) && Array.isArray(r.report.areas) && r.facts && Array.isArray(r.facts.facts)).map((r) => ({ ...r, readings: Array.isArray(r.readings) ? r.readings : [] })),
+      waiting: (Array.isArray(d.waiting) ? d.waiting : []).filter((w) => w && typeof w.id === 'string' && w.chart),
+      draft: d.draft && typeof d.draft.report === 'string' && d.draft.ask ? d.draft : null,
+      told: d.told && typeof d.told === 'object' ? d.told : {},
+    };
+  } catch {
+    return EMPTY;
+  }
+}
+export const shelf = localStore<NewYearShelf>(NEWYEAR_KEY, parseShelf);
+
+/** What of the shelf is this account's, newest report first. */
+export const shelfOf = (s: NewYearShelf, user: string | null): { reports: SavedReport[]; waiting: Waiting[]; draft: Draft | null } => ({
+  reports: s.reports.filter((r) => r.user === user).sort((a, b) => b.at - a.at),
+  waiting: s.waiting.filter((w) => w.user === user),
+  draft: s.draft?.user === user ? s.draft : null,
+});
+
+export type Asked =
+  | { ok: true }
+  | { ok: false; why: 'sign_in' | 'invite_required' | 'report_required' | 'gift_unavailable' | 'profile_changed' | 'busy' | 'generation_off' | 'out_of_scope' | 'unavailable'; scope?: string; job?: string | null };
+
+const me = (): string | null => (getTaoAccount().state === 'in' ? (getTaoAccount().me?.user ?? null) : null);
+
+const bodyOf = (w: Waiting): unknown => ({
+  requestId: w.id, type: w.kind, lang: w.lang, input: w.chart.input, preset: w.chart.preset, time: w.chart.time, focus: w.chart.focus,
+  ...(w.chart.context ? { context: w.chart.context } : {}),
+  ...(w.kind === 'reading' ? { reportId: w.report, reading: w.ask } : {}),
+});
+
+/**
+ * Ask for a report or a reading. The request is kept first and sent second: when the answer to it is lost, the same id
+ * is asked again, and the site answers with the job it already is. Nothing is reserved twice.
+ */
+async function ask(w: Waiting): Promise<Asked> {
+  shelf.set((s) => ({ ...s, waiting: [...s.waiting.filter((x) => x.id !== w.id && !(x.user === w.user && x.ended)), w] }));
+  const drop = () => shelf.set((s) => ({ ...s, waiting: s.waiting.filter((x) => x.id !== w.id) }));
+  let r = await zixiApi('POST', '/api/newyear/read', bodyOf(w));
+  if (r.status === 0) r = await zixiApi('POST', '/api/newyear/read', bodyOf(w));
+  noteNewYear(r.balance);
+  const outcome = typeof r.outcome === 'string' ? r.outcome : '';
+  if (outcome === 'ok' || outcome === 'reuse') {
+    kick();
+    return { ok: true };
+  }
+  // no word at all: the request may have arrived. It stays, and the watcher finds out what became of it
+  if (r.status === 0) {
+    kick();
+    return { ok: true };
+  }
+  drop();
+  void refreshQuota();
+  if (r.status === 401) return { ok: false, why: 'sign_in' };
+  if (r.status === 422) return { ok: false, why: 'out_of_scope', scope: String(r.scope ?? '') };
+  const job = (r.job as { id?: unknown } | null)?.id;
+  switch (outcome) {
+    case 'invite_required': case 'report_required': case 'gift_unavailable': case 'profile_changed': case 'busy': case 'generation_off':
+      return { ok: false, why: outcome, job: typeof job === 'string' ? job : null };
+    default:
+      return { ok: false, why: 'unavailable' };
+  }
+}
+
+export function askReport(name: string, chart: ReportChart, lang: ReportLang): Promise<Asked> {
+  const user = me();
+  if (!user) return Promise.resolve({ ok: false, why: 'sign_in' });
+  return ask({ id: crypto.randomUUID(), user, kind: 'report', at: Date.now(), name, lang, chart });
+}
+
+export async function askReading(of: SavedReport, reading: ReadingAsk, lang: ReportLang): Promise<Asked> {
+  const user = me();
+  if (!user) return { ok: false, why: 'sign_in' };
+  if (!of.chart) return { ok: false, why: 'profile_changed' };
+  const r = await ask({ id: crypto.randomUUID(), user, kind: 'reading', at: Date.now(), name: of.name, lang, chart: of.chart, report: of.id, ask: reading });
+  if (r.ok) keepDraft(null);
+  else if (r.why === 'invite_required') keepDraft({ user, report: of.id, ask: reading });
+  return r;
+}
+
+export const keepDraft = (draft: Draft | null): void => shelf.set((s) => ({ ...s, draft }));
+
+interface JobAnswer { state?: string; reason?: EndReason; pickOne?: string[]; gone?: boolean; result?: { kind: string; facts: NewYearFacts; report?: NewYearReport; reading?: NewYearReading; ask?: ReadingAsk; lang: ReportLang; focus?: AreaId; model: string; at: number } }
+
+/** Look once at a job: its result is put on the shelf. Whether it is still under way. */
+async function look(w: Waiting): Promise<boolean> {
+  const r = await zixiApi('GET', `/api/newyear/jobs/${w.id}`);
+  if (r.status === 401 || r.status === 0 || r.status === 429 || r.status >= 500) return true; // not now: asked again
+  const done = (ended?: Waiting['ended']) => shelf.set((s) => ({ ...s, waiting: s.waiting.flatMap((x) => (x.id !== w.id ? [x] : ended ? [{ ...x, ended }] : [])) }));
+  if (r.status === 404) {
+    // the site never got it: a request sent into a dead connection, given a little time first
+    if (Date.now() - w.at < 60_000) return true;
+    done({ reason: 'timeout' });
+    return false;
+  }
+  const j = r as unknown as JobAnswer;
+  if (j.state === 'pending') return true;
+  if (j.state === 'completed' && j.result) {
+    const { result } = j;
+    shelf.set((s) => {
+      const waiting = s.waiting.filter((x) => x.id !== w.id);
+      if (result.report) {
+        const saved: SavedReport = { id: w.id, user: w.user, name: w.name, at: result.at, lang: result.lang, focus: result.focus ?? w.chart.focus, model: result.model, chart: w.chart, facts: result.facts, report: result.report, readings: [] };
+        return { ...s, waiting, reports: [saved, ...s.reports.filter((x) => x.id !== w.id)] };
+      }
+      if (!result.reading || !w.ask) return { ...s, waiting };
+      const reading: SavedReading = { id: w.id, at: result.at, lang: result.lang, ask: w.ask, reading: result.reading };
+      return { ...s, waiting, reports: s.reports.map((x) => (x.id === w.report ? { ...x, readings: [reading, ...x.readings.filter((y) => y.id !== w.id)] } : x)) };
+    });
+  } else done({ reason: j.gone ? 'timeout' : (j.reason ?? 'model'), ...(j.pickOne ? { pickOne: j.pickOne } : {}) });
+  void refreshQuota();
+  return false;
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+let looking = false;
+/** Look at everything on its way now, and again every few seconds while something is. */
+export function kick(delay = 2500): void {
+  clearTimeout(timer);
+  timer = setTimeout(() => void turn(), delay);
+}
+async function turn(): Promise<void> {
+  if (looking) return;
+  looking = true;
+  let more = false;
+  try {
+    const user = me();
+    const mine = shelf.get().waiting.filter((w) => w.user === user && !w.ended);
+    more = (await Promise.all(mine.map(look))).some(Boolean);
+  } finally {
+    looking = false;
+  }
+  if (more) kick(typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 15_000 : 5000);
+}
+
+/** A report made on another device, while the site still has its copy (a day). */
+export async function fetchReport(id: string): Promise<'ok' | 'gone' | 'unavailable'> {
+  const user = me();
+  if (!user) return 'unavailable';
+  const r = await zixiApi('GET', `/api/newyear/jobs/${id}`);
+  const j = r as unknown as JobAnswer;
+  if (!r.ok) return r.status === 404 ? 'gone' : 'unavailable';
+  if (!j.result?.report) return 'gone';
+  const { result } = j;
+  shelf.set((s) => ({
+    ...s,
+    reports: [{ id, user, name: '', at: result.at, lang: result.lang, focus: result.focus ?? 'career', model: result.model, chart: null, facts: result.facts, report: result.report!, readings: [] }, ...s.reports.filter((x) => x.id !== id)],
+  }));
+  return 'ok';
+}
+
+/** The report given up: here, and what the site holds of it. False when the site could not be told; then nothing is deleted. */
+export async function deleteReport(id: string): Promise<boolean> {
+  const r = await zixiApi('DELETE', `/api/newyear/jobs/${id}?report=1`);
+  if (!r.ok && r.status !== 404) return false;
+  shelf.set((s) => ({ ...s, reports: s.reports.filter((x) => x.id !== id), draft: s.draft?.report === id ? null : s.draft }));
+  void refreshQuota();
+  return true;
+}
+
+export const dismiss = (id: string): void => shelf.set((s) => ({ ...s, waiting: s.waiting.filter((w) => w.id !== id) }));
+export const rename = (id: string, name: string): void => shelf.set((s) => ({ ...s, reports: s.reports.map((r) => (r.id === id ? { ...r, name: name.trim().slice(0, 30) } : r)) }));
+/** The birth details chosen again for a report that came from another device; the site checks that they are the same. */
+export const attachChart = (id: string, chart: ReportChart): void => shelf.set((s) => ({ ...s, reports: s.reports.map((r) => (r.id === id ? { ...r, chart } : r)) }));
+
+/** Credits that came since this device last said so; 0 the first time, and then remembered. */
+export function newCredits(user: string, earned: number): number {
+  const before = shelf.get().told[user];
+  if (before === earned) return 0;
+  shelf.set((s) => ({ ...s, told: { ...s.told, [user]: earned } }));
+  return before === undefined ? 0 : Math.max(0, earned - before);
+}
+
+/** A report and its readings as a text file: labelled as written by a model, with what each part rests on. */
+export function reportText(r: SavedReport): string {
+  const zh = r.lang === 'zh';
+  const said = new Map(r.facts.facts.map((f) => [f.id, f.said[r.lang]]));
+  const rests = (refs: string[]) => refs.map((id) => said.get(id)).filter(Boolean).map((x) => `> ${x}`).join('\n');
+  const { report } = r;
+  const area = (id: AreaId) => AREA_NAME[id][r.lang];
+  return [
+    `# ${report.title}`,
+    zh ? `紫析 2027 年度报告 · 内容由 AI 生成，仅供文化探索与自我思考 · ${new Date(r.at).toISOString().slice(0, 10)}` : `ZiXi 2027 annual report · AI-generated, for cultural exploration and personal reflection · ${new Date(r.at).toISOString().slice(0, 10)}`,
+    zh ? `${r.name ? `${r.name}，` : ''}新年好。` : `Happy New Year${r.name ? `, ${r.name}` : ''}.`,
+    ...report.letter, report.overlooked,
+    ...report.systems.flatMap((s) => [s.text, rests(s.refs)]),
+    ...report.areas.flatMap((a) => [`## ${area(a.id)}: ${a.headline}`, a.opportunity, a.constraint, a.action, a.example ?? '', rests(a.refs)]),
+    ...report.seasons.flatMap((s, q) => [`## ${zh ? `第 ${q + 1} 季度` : `Q${q + 1}`}: ${s}`, ...report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => `- ${zh ? `${m.month} 月` : `Month ${m.month}`}: ${m.observation} ${m.action}`)]),
+    `## ${zh ? '三件事' : 'Three actions'}`, ...report.actions.map((a) => `- ${a.title}: ${a.detail}`),
+    ...r.readings.flatMap((x) => [`## ${x.ask.question}`, ...x.reading.answer, x.reading.basis.text, rests(x.reading.basis.refs), ...x.reading.situations.map((s) => `- ${s.when}: ${s.then}`), `> ${x.reading.words}`, x.reading.check]),
+    `---\n${r.facts.school.said[r.lang]}`,
+  ].filter(Boolean).join('\n\n') + '\n';
+}

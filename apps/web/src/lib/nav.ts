@@ -1,6 +1,6 @@
 /** Navigation vocabulary shared by the shell and its views. */
 export type View = 'chat' | 'today' | 'nourish' | 'discover' | 'you';
-export type DiscoverSection = 'profile' | 'chart' | 'tarot';
+export type DiscoverSection = 'newyear' | 'profile' | 'chart' | 'tarot';
 export type ChatDomain = 'core' | 'chart';
 export type NourishSection = 'plan' | 'personal' | 'log' | 'hawker' | 'wellness' | 'profile';
 

@@ -16,3 +16,6 @@
 .pack-checkout img { width: min(100%, 185px); padding: 8px; background: white; border-radius: 10px; }
 .pack-checkout a { text-decoration: none; }
 .count-pack .pack-info { margin-bottom: 14px; }
+.pack-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(112px, 100%), 1fr)); gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
+.pack-tiers li { display: grid; gap: 5px; padding: 12px 14px; font-size: 13.5px; color: var(--text-dim); background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; }
+.pack-tiers strong { color: var(--gold-bright); font-size: 19px; font-variant-numeric: tabular-nums; }

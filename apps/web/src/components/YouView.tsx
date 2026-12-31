@@ -9,7 +9,7 @@ import { AGENTS, type AgentInfo } from '../lib/agents.js';
 import type { Channel } from '../lib/ai-channel.js';
 import { setLang, tr, useLang, type Lang, type Text } from '../lib/i18n.js';
 import { DOMAIN_LABELS, MEMORY_DOMAINS, addMemory, emptyMemory, removeMemory, setDomainEnabled, type MemoryDomain } from '../lib/memory.js';
-import type { NourishSection, View } from '../lib/nav.js';
+import type { DiscoverSection, NourishSection, View } from '../lib/nav.js';
 import { profileStore } from '../lib/nourish-store.js';
 import { cancelTask, newTask, setStatus, type TaskAction, type TaskCadence } from '../lib/tasks.js';
 import { memoryStore, tasksStore } from '../lib/zixi-stores.js';
@@ -25,7 +25,7 @@ interface Props {
   channel: Channel;
   onChannelChange: (channel: Channel) => void;
   onDataRestored: (fromBackup: boolean) => void;
-  onNavigate: (target: { view: View; nourish?: NourishSection }) => void;
+  onNavigate: (target: { view: View; nourish?: NourishSection; discover?: DiscoverSection }) => void;
 }
 
 const T = {
@@ -71,6 +71,7 @@ const T = {
   paused: { en: 'paused', zh: '已暂停' },
   daily: { en: 'Daily', zh: '每天' },
   weekly: { en: 'Weekly', zh: '每周' },
+  checkIn: { en: 'Check-in', zh: '回看' },
   taskPlaceholder: { en: 'e.g. Plan next week’s meals', zh: '例如:规划下周的餐食' },
   agentsTitle: { en: 'How ZiXi works', zh: '紫析如何工作' },
   agentsLead: {
@@ -161,8 +162,8 @@ export function YouView({ busy, preset, onPresetChange, channel, onChannelChange
       </header>
 
       <TaoAccountPanel />
+      <InviteCard onNavigate={onNavigate} />
       <CountPack />
-      <InviteCard />
 
       <section className="panel">
         <h2>{t(T.langTitle)}</h2>
@@ -275,7 +276,7 @@ export function YouView({ busy, preset, onPresetChange, channel, onChannelChange
                 <span className="task-title">
                   {task.title}
                   <small>
-                    {task.cadence === 'daily' ? t(T.daily) : `${t(T.weekly)} · ${t(WEEKDAYS[task.weekday] ?? (WEEKDAYS[0] as Text))}`}
+                    {task.cadence === 'daily' ? t(T.daily) : task.cadence === 'once' ? `${t(T.checkIn)} · ${task.on ?? ''}` : `${t(T.weekly)} · ${t(WEEKDAYS[task.weekday] ?? (WEEKDAYS[0] as Text))}`}
                     {task.status === 'paused' ? ` · ${t(T.paused)}` : ''}
                   </small>
                 </span>

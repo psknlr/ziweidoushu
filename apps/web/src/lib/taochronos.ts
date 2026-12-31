@@ -18,6 +18,7 @@ import { useSyncExternalStore } from 'react';
 import { appKind } from './app-enter.js';
 import { CUT_REASONS, StreamReader, noAnswerMessage, type StreamDelta } from './reasoning.js';
 import { dropInvite, heldInvite, noteQuota, noteQuotaHeaders, quotaSpent, resetQuota } from './zixi-quota.js';
+import { noteNewYear, resetNewYear } from './newyear-status.js';
 import type { ContentPart } from './ai-channel.js';
 
 export const TAO_SITE = 'https://chat.impf.ai';
@@ -95,6 +96,7 @@ export function resetTao(): void {
   account = { state: 'unknown', me: null, config: null, trouble: false };
   probing = null;
   resetQuota();
+  resetNewYear();
 }
 
 /** A request to this origin's account API: its JSON, with `ok` and `status`; a network failure is status 0. */
@@ -367,7 +369,7 @@ export async function turnstileWidget(box: HTMLElement, action: string, lang: 'e
 // ---- this person's questions a day and invitations (lib/zixi-quota.ts; the site's rules: cloud/zixi/src/promo.ts)
 
 /** A request to this site's own API for the person signed in: it names them (X-Zixi-User), as the site requires. */
-async function zixiApi(method: 'GET' | 'POST', path: string, body?: unknown): Promise<TaoAnswer> {
+export async function zixiApi(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<TaoAnswer> {
   const user = account.me?.user;
   if (account.state !== 'in' || !user) return { ok: false, status: 401, error: 'sign_in' };
   try {
@@ -389,7 +391,10 @@ async function zixiApi(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 /** Ask the site for this person's day: questions counted and left, invitations this month, their invitation code. */
 export async function refreshQuota(): Promise<boolean> {
   const r = await zixiApi('GET', '/api/promo');
-  if (r.ok) noteQuota(r);
+  if (r.ok) {
+    noteQuota(r);
+    noteNewYear(r.newYear);
+  }
   return r.ok;
 }
 

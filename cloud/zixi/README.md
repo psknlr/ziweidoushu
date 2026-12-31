@@ -150,6 +150,67 @@ A call to the relay's address with `Origin: https://zixi.impf.ai` from anywhere 
 The two sites' allowances and invitations are separate: an invitation to ZiXi gives nothing on `chat.impf.ai`, and the
 other way round.
 
+## The New Year edition
+
+**The rule.** Every account has **one free annual report for 2027, once, ever**: a new month, device, profile, school or a
+deleted report does not bring it back. While the campaign is on, each new person who accepts someone's invitation gives
+them, besides the 2 questions a day above, **2 reading credits**, which do not end with the month. A credit buys one
+in-depth reading of the report: one topic, one month or one passage. A super VIP writes without a number, and keeps the
+free report and the credits for later. None of it touches the questions a day.
+
+**How one is written.** The page sends birth details and a question, never a placement. The Worker checks who asks and
+their tier (asked of the console afresh), the ledger reserves the report or a credit, and the person's own object writes
+it in its alarm, so that a closed page changes nothing: the engine's facts (`packages/core/src/newyear/facts.ts`) → Tao-R1
+over the relay → the check (`report.ts`), with one more try when the check finds something. The result is stored first and
+charged second. Whatever fails, is empty, is cut, takes over ten minutes or does not hold against the chart is given back.
+
+**Where it is kept.** The ledger is in `ZixiPromo` beside the invitations (`src/newyear-ledger.ts`: account ids, job ids,
+digests; no birth date, question or text). The job is in `ZixiNewYear` (binding `NEWYEAR`, migration `v4`), one object a
+person: the birth details until the job ends, the result for 24 hours. The lasting copy is the person's, in their browser.
+
+| Request | Answer |
+|---|---|
+| `GET /api/newyear` | `{ year, campaignOn, generationOn, perReferral }`, for anyone |
+| `GET /api/promo` | as above, and `newYear: { gift, report, hasReport, unlimited, earned, held, spent, available, pending, … }` |
+| `POST /api/newyear/read` | `{ outcome, job, balance }`: 202 `ok`; 200 `reuse`, `gift_unavailable`, `report_required`, `invite_required`; 409 `id_conflict`, `profile_changed`; 429 `busy`; 503 `generation_off`; 422 `out_of_scope` |
+| `GET /api/newyear/jobs/{id}` | `pending`, `completed` (with the result for a day, then `gone`) or `released` with the reason; 404 for anyone else |
+| `DELETE /api/newyear/jobs/{id}` | drops the server's copy; `?report=1` gives the report up for good |
+
+**The switches** are variables in `wrangler.toml`, each `"on"` or off: `NEWYEAR_CAMPAIGN` (new invitations earn credits),
+`NEWYEAR_GRANTS` (credits are written), `NEWYEAR_GENERATION` (reports and readings are written). Turning any of them off
+keeps every balance and saved report.
+
+**If something looks wrong**, turn `NEWYEAR_GRANTS` and `NEWYEAR_GENERATION` off, deploy, and look at the ledger:
+`NewYearLedger.audit()` names balances below zero and awards without their invitation. Both lists are empty when it is right.
+The rules are held by `test/newyear-entitlements.test.ts` (the design's 29 cases, 122 steps) and `test/newyear.test.ts`.
+
+## Question packs (Vibe Pay)
+
+Five packs of **TaoChronos** questions, paid with Alipay's 即刻收 and spent on `chat.impf.ai` with Tao-R1. They are not a
+ZiXi membership: `src/count-pack.ts` changes no limit, credit or tier here. **Checkout is off** until `ZIXI_PAY_MODE` is set;
+the page then lists the packs as not on sale yet (web only; the installed apps show nothing).
+
+| Pack | Price (CNY) | Per question |
+|---|---|---|
+| 5 | 9.9 | 1.98 |
+| 20 | 19.9 | 1.00 |
+| 35 | 29.9 | 0.85 |
+| 75 | 59.9 | 0.80 |
+| 120 | 100 | 0.83 |
+
+`ZIXI_PAY_TIERS` in `wrangler.toml` holds these. An option of the Alipay product is sold only when its number **and** its
+price are one of them; anything else is never shown. To open checkout:
+
+1. In Alipay, the product (billing `QUANTITY`, unit `COUNT`) with exactly these five options, enabled, and the app allowed the five
+   methods in `src/alipay.ts`. Its description says what is sold: questions to Tao-R1 about classical texts, nothing else.
+2. In Cloudflare, as **secrets** of the Worker `zixi` (never in this repository, never `VITE_…`): `ALIPAY_APP_ID`, `ALIPAY_PRIVATE_KEY`,
+   `ALIPAY_PUBLIC_KEY`, `ZIXI_PAY_PRODUCT_ID`, `ZIXI_PAY_TEST_USER` (one account id), and `ZIXI_PAY_MODE` = `inspect`.
+3. Signed in as that account, read the panel: `missing` and `unexpected` must be empty. Then `ZIXI_PAY_MODE` = `live`.
+4. To stop selling, `drain`: no new sale, and what was bought can still be spent.
+
+TaoChronos must be able to spend them first (its relay binds the class `ZixiPayments` of this Worker). **Never rename the
+class or the Worker.**
+
 ## Everyday questions from the app
 
 **The rule.** In the installed app (Android, iOS), a signed-in person's *everyday* questions go from the phone
@@ -207,6 +268,8 @@ go to Tao-R1 for ten minutes before it tries the provider again.
 | `src/worker.ts` | the Worker (tests: `test/worker.test.ts`, run with `npx vitest run cloud` from the repository root) |
 | `src/history.ts` | a person's history store and its API (tests: `test/history.test.ts`, over `node:sqlite`) |
 | `src/promo.ts` | questions a day and invitations: the rules, their store and its API (tests: `test/promo.test.ts`, the store over `node:sqlite` and the Worker's routes) |
+| `src/newyear.ts`, `src/newyear-ledger.ts`, `src/newyear-jobs.ts` | the New Year edition: its routes, who may have what, and the writing (tests: `test/newyear*.test.ts`) |
+| `src/count-pack.ts`, `src/alipay.ts` | question packs: checkout and debits (tests: `test/count-pack.test.ts`, `test/alipay.test.ts`) |
 | `test/direct.test.ts` | `GET /api/direct`, which hands the model provider to signed-in app users ([Everyday questions from the app](#everyday-questions-from-the-app)) |
 | `_headers` | response headers of the static files: caching, the security headers, the Content-Security-Policy |
 | `deploy.sh` | copies `_headers` into the build, adds the `CONSOLE` and `RELAY` bindings when the account has the console and the relay, deploys, checks the site |

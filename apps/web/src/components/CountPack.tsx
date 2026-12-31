@@ -3,7 +3,7 @@ import { appKind } from '../lib/app-enter.js';
 import { isNativeApp } from '../lib/sw-lifecycle.js';
 import { probeTao, useTaoAccount } from '../lib/taochronos.js';
 import { useLang } from '../lib/i18n.js';
-import { packClient, PackError, pendingPack, type Balance, type Checkout, type Intent, type PackCatalog } from '../lib/count-pack.js';
+import { PACK_TIERS, packClient, PackError, pendingPack, type Balance, type Checkout, type Intent, type PackCatalog } from '../lib/count-pack.js';
 import './count-pack.css';
 
 export function CountPack() {
@@ -25,7 +25,7 @@ function Wallet({ user }: { user: string }) {
   const [qrError, setQrError] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState<false | 'off' | 'session'>(false);
   const [returning, setReturning] = useState(() => new URLSearchParams(location.search).get('zixi_pay') === 'return');
   const active = useRef<AbortController | null>(null);
   const pending = useRef(intent);
@@ -80,7 +80,7 @@ function Wallet({ user }: { user: string }) {
       if (signal.aborted) return;
       const code = error instanceof PackError ? error.message : '';
       if (code === 'off' || code === 'session') {
-        setHidden(true);
+        setHidden(code);
         setLink(null);
         if (code === 'session') void probeTao();
         return;
@@ -136,7 +136,24 @@ function Wallet({ user }: { user: string }) {
     return () => clearTimeout(timer);
   }, [intent, hidden, run]);
 
-  if (hidden || (!catalog && notice !== 'catalog')) return null;
+  const title = zh ? '道乃久提问包' : 'TaoChronos question packs';
+  const about = zh
+    ? '提问包用于道乃久（chat.impf.ai）的 Tao-R1 模型，在每天的免费提问用完之后使用，不会过期。它不是紫析会员：不增加紫析的提问次数、新年解读次数，也不包含 SVIP。'
+    : 'These questions are for the Tao-R1 model on TaoChronos (chat.impf.ai), used once your free questions there run out. They do not expire. They are not a ZiXi membership: they add no ZiXi questions or New Year readings, and SVIP is not included.';
+  if (hidden === 'session') return null;
+  if (hidden) {
+    return (
+      <section className="panel count-pack" id="count-pack">
+        <h2>{title}</h2>
+        <p className="z-sub pack-info">{about}</p>
+        <ul className="pack-tiers">
+          {PACK_TIERS.map(o => <li key={o.amount}><span>{zh ? `${o.amount} 次提问` : `${o.amount} questions`}</span><strong>¥{o.price}</strong></li>)}
+        </ul>
+        <p className="z-note">{zh ? '尚未开售。开售后可在这里用支付宝购买。' : 'Not on sale yet. When they are, you can buy them here with Alipay.'}</p>
+      </section>
+    );
+  }
+  if (!catalog && notice !== 'catalog') return null;
   const sale = catalog?.sale && catalog.options.length > 0;
   const chosen = catalog?.options.find(o => o.skuId === intent?.skuId);
   const visible = !returning && link && link.expiresAt > Date.now() && sale;
@@ -144,19 +161,19 @@ function Wallet({ user }: { user: string }) {
     balance: zh ? '暂时查不到余额，请稍后刷新。' : 'Balance unavailable. Check again shortly.',
     catalog: zh ? '暂时查不到商品，请稍后重试。' : 'Could not load the packs. Try again shortly.',
     retry: zh ? '暂时未取得付款入口，可重试原请求。' : 'The payment link is not ready. Retry the same request.',
-    updated: zh ? '次数已更新，请核对余额。' : 'Your balance has changed. Check the available uses.',
+    updated: zh ? '次数已更新，请核对余额。' : 'Your balance has changed. Check the questions available.',
     unavailable: zh ? '此付款入口已失效，请先核对余额。' : 'This checkout is unavailable. Check your balance first.',
   };
   return (
     <section className="panel count-pack" id="count-pack" ref={section} aria-busy={busy}>
-      <h2>{zh ? '我的次数包' : 'My usage packs'}</h2>
-      <p className="z-sub pack-info">{zh ? '次数包独立于免费提问和邀请奖励，具体权益以商品说明为准。' : 'Packs are separate from free questions and invitation bonuses. See the product description for what each use includes.'}</p>
+      <h2>{title}</h2>
+      <p className="z-sub pack-info">{about}</p>
       {catalog?.inspection && <p className="z-note">{zh ? '只读核对' : 'Read-only inspection'} · {catalog.inspection}</p>}
       <div className="z-row">
         <div className="z-grow" aria-live="polite">
           <span>{catalog?.productName}</span>
           <div className="pack-balance">
-            <b>{quota?.remaining ?? '—'}</b>{zh ? '次可用' : 'available uses'}
+            <b>{quota?.remaining ?? '—'}</b>{zh ? '次提问可用' : 'questions available'}
           </div>
           {quota && <small className="z-note">{zh ? '截至北京时间 ' : 'As of (UTC+8) '}{quota.asOf}</small>}
         </div>
@@ -171,7 +188,7 @@ function Wallet({ user }: { user: string }) {
       {catalog && !sale && <p className="z-note">{zh ? '暂不开放购买。' : 'Purchases are currently closed.'}</p>}
       {catalog && !sale && catalog.options.length > 0 && (
         <ul className="z-list">
-          {catalog.options.map(o => <li key={o.skuId}>{o.name} · {o.amount}{zh ? ' 次' : ' uses'} · ¥{o.price}</li>)}
+          {catalog.options.map(o => <li key={o.skuId}>{o.amount}{zh ? ' 次提问' : ' questions'} · ¥{o.price}</li>)}
         </ul>
       )}
       {!checking && sale && quota && catalog && (
@@ -181,11 +198,11 @@ function Wallet({ user }: { user: string }) {
               <button type="button" key={o.skuId} disabled={busy} onClick={() => void run('purchase', {
                 requestId: crypto.randomUUID(), skuId: o.skuId, initialTotal: quota.total, amount: o.amount,
               })}>
-                <span>{o.name}</span><strong>¥{o.price}</strong><small>{zh ? '增加 ' + o.amount + ' 次' : '+' + o.amount + ' uses'}</small>
+                <span>{zh ? o.amount + ' 次提问' : o.amount + ' questions'}</span><strong>¥{o.price}</strong><small>{o.name}</small>
               </button>
             ))}
           </div>
-          <p className="z-note">{zh ? '选择档位后在支付宝确认付款，次数计入当前登录账号。' : 'Choose a pack and confirm in Alipay. Uses go to the signed-in account.'}</p>
+          <p className="z-note">{zh ? '选择档位后在支付宝确认付款，次数计入当前登录账号。' : 'Choose a pack and confirm in Alipay. The questions go to the signed-in account.'}</p>
         </>
       )}
       {visible && link && (

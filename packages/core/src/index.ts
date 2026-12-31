@@ -54,3 +54,4 @@ export {
 export { CITIES, lookupCity, searchCities, cityLabel, type City } from './cities.js';
 export { stableHash, stableStringify, fnv1a64 } from './hash.js';
 export * from './tarot/index.js';
+export * from './newyear/index.js';

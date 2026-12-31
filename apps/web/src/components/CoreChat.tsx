@@ -36,6 +36,8 @@ import { localDate } from '../lib/tasks.js';
 import { toast } from '../lib/toast.js';
 import { memoryStore } from '../lib/zixi-stores.js';
 import { IconArrowDown, IconArrowUp, IconBowl, IconCalendar, IconChart, IconClose, IconCompose, IconContinue, IconCopy, IconDownload, IconLog, IconMoon, IconMore, IconNourish, IconRetry, IconSidebar, IconStop, IconTrash } from './Icons.js';
+import type { NavigateTarget } from './TodayView.js';
+import { NewYearCard } from './newyear/NewYearCard.js';
 import { Logo } from './Logo.js';
 import { QuotaNote } from './QuotaNote.js';
 
@@ -52,7 +54,7 @@ export interface CoreChatProps {
   /** open this stored conversation (from a "finished in the background" notice) */
   openRequest: { id: string; nonce: number } | null;
   chartLoaded: boolean;
-  onNavigate: (target: { view: View; nourish?: NourishSection; chartReading?: boolean; anchor?: 'invite' }) => void;
+  onNavigate: (target: NavigateTarget) => void;
 }
 
 /** The chat runtime's own status lines, in English (it writes them in Chinese). */
@@ -752,6 +754,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
                     )}
                   </div>
                 )}
+                <NewYearCard place="chat" onNavigate={onNavigate} />
                 <div className="starters six">
                   {CHIPS.map((chip) => (
                     <button

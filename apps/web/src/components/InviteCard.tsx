@@ -10,8 +10,11 @@ import { copyText } from '../lib/clipboard.js';
 import { tr, useLang, type Text } from '../lib/i18n.js';
 import { refreshQuota, useTaoAccount } from '../lib/taochronos.js';
 import { canShareFiles, cardWords, downloadBlob, qrCard, qrModules, qrPath, qrSide, saveWay } from '../lib/qr-card.js';
+import type { DiscoverSection, View } from '../lib/nav.js';
+import { useNewYear } from '../lib/newyear-status.js';
 import { toast } from '../lib/toast.js';
-import { QUOTA_RULES, inviteHeldSaid, inviteLink, inviteTerms, quotaLine, quotaMonth, quotaRule, quotaSignedOut, useHeldInvite, useQuota } from '../lib/zixi-quota.js';
+import { T as NY, creditsLine } from './newyear/words.js';
+import { QUOTA_RULES, inviteHeldSaid, inviteLink, inviteTerms, newYearTerms, quotaLine, quotaMonth, quotaRule, quotaSignedOut, useHeldInvite, useQuota } from '../lib/zixi-quota.js';
 
 const T = {
   title: { en: 'Invite friends', zh: '邀请好友' },
@@ -29,6 +32,15 @@ const T = {
     en: `I use ZiXi, a personal life companion: charts, nutrition and planning. Join through my link and ask ${QUOTA_RULES.base} questions a day for free:`,
     zh: `我在用紫析:命盘、饮食与规划的个人生活智能体。用我的邀请链接注册,每天可免费提问 ${QUOTA_RULES.base} 次:`,
   },
+  shareNewYear: {
+    en: 'I’ve just read my ZiXi outlook for 2027. You can get your own free report and pick what you want to focus on this year. If you join as a new user through my invite, I’ll get two in-depth readings and two extra questions a day for the rest of this month.',
+    zh: '我刚读完自己的紫析 2027 年度报告。你也可以免费领取一份，选一个今年最想关注的方面。如果你作为新用户通过我的邀请注册，我会得到两次深度解读，本月每天还多两次提问。',
+  },
+  credits: { en: 'Reading credits', zh: '解读次数' },
+  design: { en: 'Card', zh: '卡片' },
+  designNew: { en: 'New Year', zh: '新年版' },
+  designOld: { en: 'Everyday', zh: '日常版' },
+  readings: { en: 'My readings', zh: '我的解读' },
   qrLabel: { en: 'QR code of your invitation link', zh: '你的邀请链接二维码' },
   qrHint: {
     en: 'A friend scans this code with their phone to open your invitation. Save or share it as a picture with ZiXi’s slogan.',
@@ -46,12 +58,16 @@ const T = {
   close: { en: 'Close', zh: '关闭' },
 } satisfies Record<string, Text>;
 
-export function InviteCard() {
+export function InviteCard({ onNavigate }: { onNavigate: (target: { view: View; discover?: DiscoverSection }) => void }) {
   const lang = useLang();
   const t = (text: Text) => tr(lang, text);
   const tao = useTaoAccount();
   const q = useQuota();
   const held = useHeldInvite();
+  const { balance } = useNewYear();
+  const campaign = !!balance?.campaignOn && balance.perReferral > 0;
+  const [everyday, setEveryday] = useState(false);
+  const newYear = campaign && !everyday;
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const signedIn = tao.state === 'in';
@@ -84,14 +100,14 @@ export function InviteCard() {
     setCard(null);
     if (!modules || !code) return;
     let live = true;
-    qrCard(modules, cardWords(lang, base, link), logo).then(
+    qrCard(modules, cardWords(lang, base, link, newYear), logo).then(
       (blob) => live && setCard(new File([blob], `zixi-invite-${code}.png`, { type: 'image/png' })),
       () => live && setQrBroken(true),
     );
     return () => {
       live = false;
     };
-  }, [modules, lang, base, link, code]);
+  }, [modules, lang, base, link, code, newYear]);
   useEffect(() => {
     if (!preview || !card) return void setPreviewUrl(null);
     const url = URL.createObjectURL(card);
@@ -135,7 +151,7 @@ export function InviteCard() {
   };
   const share = async () => {
     try {
-      await navigator.share({ title: lang === 'zh' ? '紫析' : 'ZiXi 紫析', text: t(T.shareText), url: link });
+      await navigator.share({ title: lang === 'zh' ? '紫析' : 'ZiXi 紫析', text: t(campaign ? T.shareNewYear : T.shareText), url: link });
     } catch {
       /* the person closed the share sheet */
     }
@@ -157,7 +173,7 @@ export function InviteCard() {
   const shareImage = async () => {
     if (!card) return void toast(t(T.making));
     try {
-      await navigator.share({ files: [card], title: lang === 'zh' ? '紫析' : 'ZiXi 紫析', text: `${t(T.shareText)} ${link}` });
+      await navigator.share({ files: [card], title: lang === 'zh' ? '紫析' : 'ZiXi 紫析', text: `${t(campaign ? T.shareNewYear : T.shareText)} ${link}` });
     } catch (error) {
       if ((error as Error).name !== 'AbortError') setPreview(true);
     }
@@ -177,6 +193,12 @@ export function InviteCard() {
             <span>{t(T.month)}</span>
             <b>{quotaMonth(q, lang)}</b>
           </div>
+          {balance && (campaign || balance.earned > 0) && (
+            <div>
+              <span>{t(T.credits)}</span>
+              <b>{balance.unlimited ? `${t(NY.svip)} · ${creditsLine(balance.available, lang)}` : creditsLine(balance.available, lang)}</b>
+            </div>
+          )}
         </div>
       )}
       {code ? (
@@ -195,6 +217,15 @@ export function InviteCard() {
               </button>
             )}
           </div>
+          {campaign && (
+            <div className="z-row">
+              <div className="seg small" role="group" aria-label={t(T.design)}>
+                <button type="button" className={newYear ? 'seg-btn active' : 'seg-btn'} aria-pressed={newYear} onClick={() => setEveryday(false)}>{t(T.designNew)}</button>
+                <button type="button" className={newYear ? 'seg-btn' : 'seg-btn active'} aria-pressed={!newYear} onClick={() => setEveryday(true)}>{t(T.designOld)}</button>
+              </div>
+              {q && q.referrals === 0 && <span className="z-note">{t(NY.waitFriend)}</span>}
+            </div>
+          )}
           {qrBroken ? (
             <p className="z-note">{t(T.qrFailed)}</p>
           ) : (
@@ -236,6 +267,13 @@ export function InviteCard() {
         <p className="z-note">{t(T.loading)}</p>
       )}
       <p className="z-note">{inviteTerms(lang)}</p>
+      {campaign && <p className="z-note">{newYearTerms(balance.perReferral, lang)}</p>}
+      {balance && (balance.hasReport || balance.earned > 0) && (
+        <div className="z-row">
+          <button type="button" className="chip-btn accent" onClick={() => onNavigate({ view: 'discover', discover: 'newyear' })}>{t(T.readings)}</button>
+          <button type="button" className="chip-btn" disabled={busy} onClick={() => void load()}>{t(NY.refresh)}</button>
+        </div>
+      )}
       {previewUrl &&
         createPortal(
           <div

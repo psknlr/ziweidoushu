@@ -5,6 +5,14 @@ export interface Balance { remaining: number; used: number; total: number; asOf:
 export interface Checkout { purchaseUrl: string; qrCode: string; expiresAt: number }
 export interface Intent { requestId: string; skuId: string; initialTotal: number; amount: number; expiresAt?: number }
 
+/**
+ * The five packs as announced, shown while checkout is not open. What is on sale, and its price, is only ever the
+ * catalogue's (cloud/zixi/wrangler.toml: ZIXI_PAY_TIERS; a test holds the two together).
+ */
+export const PACK_TIERS = [
+  { amount: 5, price: '9.9' }, { amount: 20, price: '19.9' }, { amount: 35, price: '29.9' }, { amount: 75, price: '59.9' }, { amount: 120, price: '100' },
+] as const;
+
 export class PackError extends Error {}
 
 type Data = Record<string, unknown>;

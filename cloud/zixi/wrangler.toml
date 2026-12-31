@@ -49,6 +49,12 @@ class_name = "ZixiPromo"
 name = "PAYMENTS"
 class_name = "ZixiPayments"
 
+# a person's New Year reports and readings (src/newyear-jobs.ts): one object a person.  Birth details stay only while a
+# job is written, its result for a day.  What each draws on is in PROMO's ledger, not here.  Never renamed
+[[durable_objects.bindings]]
+name = "NEWYEAR"
+class_name = "ZixiNewYear"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["UserHistory"]
@@ -61,6 +67,10 @@ new_sqlite_classes = ["ZixiPromo"]
 tag = "v3"
 new_sqlite_classes = ["ZixiPayments"]
 
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["ZixiNewYear"]
+
 # the numbers of src/promo.ts.  PROMO_BASE: a signed-in person's questions a day to ZiXi's model (Tao-R1);
 # PROMO_PER_REFERRAL: more a day, for the rest of the month, for each new person who joined through their invitation
 # that month; PROMO_NEW_DAYS: an account older than this (by the console's record) cannot accept an invitation.  Days
@@ -71,6 +81,19 @@ PROMO_BASE = "3"
 PROMO_PER_REFERRAL = "2"
 PROMO_NEW_DAYS = "7"
 RELAY_URL = "https://chat-api.impf.ai"
+# the New Year edition (README.md: "The New Year edition"), three switches, each "on" or off: NEWYEAR_CAMPAIGN, new
+# invitations earn reading credits; NEWYEAR_GRANTS, those credits are written (off: a pause while the ledger is looked
+# at; an invitation accepted meanwhile earns none); NEWYEAR_GENERATION, reports and readings are written.  Ending the
+# campaign keeps every balance, the free report and the invitations' questions a day.  NEWYEAR_PER_REFERRAL: credits
+# for each new person invited
+NEWYEAR_CAMPAIGN = "on"
+NEWYEAR_GRANTS = "on"
+NEWYEAR_GENERATION = "on"
+NEWYEAR_PER_REFERRAL = "2"
+# the packs of TaoChronos questions, as questions:price in CNY (src/count-pack.ts).  A pack is offered only when Alipay's
+# own product has an option with exactly this number and this price.  They are TaoChronos's: buying one changes nothing
+# in ZiXi.  Checkout stays off until ZIXI_PAY_MODE and Alipay's keys are set as secrets
+ZIXI_PAY_TIERS = "5:9.9,20:19.9,35:29.9,75:59.9,120:100"
 # the provider the installed app asks itself for everyday questions (GET /api/direct, src/worker.ts): its
 # OpenAI-compatible address and model, and the name its answers are shown under.  Nothing is asked of it until the
 # secret DIRECT_KEY is set on this Worker in Cloudflare (README.md: "Everyday questions from the app"); a host
