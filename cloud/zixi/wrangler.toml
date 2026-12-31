@@ -43,6 +43,12 @@ class_name = "UserHistory"
 name = "PROMO"
 class_name = "ZixiPromo"
 
+# Isolated purchase and debit journals. Without ZIXI_PAY_MODE and the merchant
+# configuration (Worker secrets), the checkout stays off.
+[[durable_objects.bindings]]
+name = "PAYMENTS"
+class_name = "ZixiPayments"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["UserHistory"]
@@ -50,6 +56,10 @@ new_sqlite_classes = ["UserHistory"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["ZixiPromo"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["ZixiPayments"]
 
 # the numbers of src/promo.ts.  PROMO_BASE: a signed-in person's questions a day to ZiXi's model (Tao-R1);
 # PROMO_PER_REFERRAL: more a day, for the rest of the month, for each new person who joined through their invitation

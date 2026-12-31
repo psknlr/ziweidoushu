@@ -16,10 +16,13 @@
  *
  * Without the binding (a deploy on an account that has no console) nobody signs in and the site still serves.
  *
- * /api/me/… is a signed-in person's conversation history (./history.ts): the one thing of a person's that is
- * stored here, when they keep their history in their account. The Worker asks the console whose session the
+ * /api/me/… is a signed-in person's optional cloud conversation history (./history.ts).
+ * The Worker asks the console whose session the
  * request carries, and passes the request to that person's own store (a Durable Object named after their account
- * id). Everything else of a person's (profile, food log, memory, charts) stays in the browser.
+ * id). Profiles, food logs, memory and charts stay in the browser.
+ *
+ * /api/pay/… is the optional count-pack checkout. Payment records live in their own object.
+ * No metering of chat, invitations or chart readings goes through it.
  *
  * /api/chat and /api/promo… are a signed-in person's questions to ZiXi's model and their invitations
  * (./promo.ts): a question is counted against the person's number for the day before it goes on to TaoChronos's
@@ -37,6 +40,8 @@
  * stand in for a page later; so the Worker answers it with the page itself.
  */
 
+import { type PackEnv, packConfig, publicPack } from './count-pack.js';
+export { ZixiPayments } from './count-pack.js';
 import { type Atomic, HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
 import { type Admission, CODE, PROMO_RULES, PromoCore, type PromoRules, type PromoStatus, TURN, promoApi } from './promo.js';
 
@@ -56,7 +61,7 @@ export interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-export interface Env {
+export interface Env extends PackEnv {
   /** The files of the web build (wrangler.toml: [assets]). */
   ASSETS: Fetcher;
   /** The TaoChronos console Worker; bound at deploy time only when the account has it (deploy.sh). */
@@ -215,12 +220,12 @@ const sessionToken = (request: Request): string => {
  * Whose session a request carries, or null (no session, or one the console does not know).
  * Throws when the console cannot be asked: that is the site's failure, not a person signed out.
  */
-async function signedIn(request: Request, console_: Fetcher, now: number): Promise<Person | null> {
+async function signedIn(request: Request, console_: Fetcher, now: number, fresh = false): Promise<Person | null> {
   const token = sessionToken(request);
   if (!token) return null;
   const key = await digest(token);
   const known = sessions.get(key);
-  if (known && known.until > now) return { user: known.user, tier: known.tier };
+  if (!fresh && known && known.until > now) return { user: known.user, tier: known.tier };
   const res = await console_.fetch(new Request('https://console.internal/auth/me', { headers: { Cookie: `${SESSION}=${token}`, Accept: 'application/json' } }));
   if (res.status === 401) {
     sessions.delete(key);
@@ -264,7 +269,8 @@ async function person(request: Request, env: Env, url: URL): Promise<Person | Re
   }
   let who: Person | null;
   try {
-    who = await signedIn(request, env.CONSOLE, Date.now());
+    // The payment routes always check the current session, even on the next request within a minute.
+    who = await signedIn(request, env.CONSOLE, Date.now(), url.pathname.startsWith('/api/pay/'));
   } catch (err) {
     console.error('accounts', err instanceof Error ? err.name : 'Error');
     return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
@@ -583,6 +589,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (ACCOUNT_PATH.test(url.pathname)) return proxy(request, env, url);
+    if (url.pathname.startsWith('/api/pay/')) {
+      if (!packConfig(env) || !env.PAYMENTS || !['/api/pay/catalog', '/api/pay/quota', '/api/pay/purchase'].includes(url.pathname))
+        return json({ error: 'pay_off' }, 404);
+      const who = await person(request, env, url);
+      if (who instanceof Response) return who;
+      return publicPack(request, env, who, url.pathname);
+    }
     if (url.pathname === '/api/chat') return chat(request, env, url);
     if (url.pathname === '/api/promo' || url.pathname === '/api/promo/claim') return promoRoute(request, env, url);
     if (url.pathname === '/api/direct') return direct(request, env, url);
