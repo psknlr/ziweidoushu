@@ -118,6 +118,16 @@ test('the balance is kept apart from everything else, and goes with the account'
   expect(getNewYear()).toMatchObject({ balance: null, offer: { generationOn: true } });
 });
 
+test('signing out takes the balance with it', async () => {
+  const { setTaoFetch, taoSignOut } = await import('../src/lib/taochronos.js');
+  const store = await import('../src/lib/newyear-status.js'); // the same copy the account module has
+  store.noteNewYear(status);
+  setTaoFetch(async () => Response.json({ ok: true }));
+  await taoSignOut();
+  setTaoFetch(null);
+  expect(store.getNewYear().balance).toBeNull();
+});
+
 const nothing = () => undefined;
 const readings = (over: Partial<ReadingsProps>) => renderToStaticMarkup(createElement(Readings, {
   lang: 'en', report: SAMPLE_REPORT.en, focus: 'career', readings: [], ask: SAMPLE_ASK.en, onAskChange: nothing, saved: null, available: 2, perReferral: 2, campaignOn: true, unlimited: false, generationOn: true, busy: false, problem: null,

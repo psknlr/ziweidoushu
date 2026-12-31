@@ -138,8 +138,8 @@ function Wallet({ user }: { user: string }) {
 
   const title = zh ? '道乃久提问包' : 'TaoChronos question packs';
   const about = zh
-    ? '提问包用于道乃久（chat.impf.ai）的 Tao-R1 模型，在每天的免费提问用完之后使用，不会过期。它不是紫析会员：不增加紫析的提问次数、新年解读次数，也不包含 SVIP。'
-    : 'These questions are for the Tao-R1 model on TaoChronos (chat.impf.ai), used once your free questions there run out. They do not expire. They are not a ZiXi membership: they add no ZiXi questions or New Year readings, and SVIP is not included.';
+    ? '提问包用于道乃久（chat.impf.ai）的 Tao-R1 模型，在每天的免费提问用完之后使用。它不是紫析会员：不增加紫析的提问次数、新年解读次数，也不包含 SVIP。'
+    : 'These questions are for the Tao-R1 model on TaoChronos (chat.impf.ai), used once your free questions there run out. They are not a ZiXi membership: they add no ZiXi questions or New Year readings, and SVIP is not included.';
   if (hidden === 'session') return null;
   if (hidden) {
     return (

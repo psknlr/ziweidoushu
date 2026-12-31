@@ -58,10 +58,10 @@
 .ny-head h2 { font-size: 34px; }
 .ny-tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid rgb(var(--tint-rgb) / 0.14); border-bottom: 1px solid rgb(var(--tint-rgb) / 0.14); }
 .ny-tabs::-webkit-scrollbar { display: none; }
-.ny-tabs button { flex: 0 0 auto; background: none; border: 0; padding: 12px 0; font: 600 14px/1.4 var(--font-body); color: var(--text-dim); cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
-.ny-tabs button.active { color: var(--gold-bright); box-shadow: inset 0 -2px 0 #eed9a9; }
+.ny-tabs button { flex: 0 0 auto; background: none; border: 0; padding: 12px 0; font: 600 14px/1.4 var(--font-body); color: var(--text-dim); cursor: pointer; border-bottom: 2px solid transparent; }
+.ny-tabs button.active { color: var(--gold-bright); border-bottom-color: #eed9a9; }
 .ny-mode { margin: -8px 0 -4px; }
-.ny-letter { display: flex; flex-direction: column; gap: 14px; max-width: 64ch; }
+.ny-letter { display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: min(64ch, 100%); }
 .ny-letter > p, .ny-reading > p, .ny-charts p { margin: 0; font-size: 16px; line-height: 1.85; }
 .ny-letter .ny-hello { font-family: var(--font-display); font-size: 19px; font-weight: 700; }
 .ny-letter aside { padding: 14px 18px; border-radius: 16px; background: rgb(var(--tint-rgb) / 0.07); }
@@ -102,7 +102,7 @@
 .ny-readings h3 { margin-top: 10px; }
 .ny-balance { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 18px; border-radius: 16px; background: rgb(var(--tint-rgb) / 0.09); font-size: 13.5px; color: var(--text-dim); }
 .ny-balance b { font-size: 17px; color: var(--gold-bright); }
-.ny-ask { display: block; width: 100%; text-align: left; padding: 13px 18px; border-radius: 16px; border: 1px solid rgb(var(--tint-rgb) / 0.16); background: rgb(var(--tint-rgb) / 0.05); color: var(--text); font: 500 15px/1.6 var(--font-body); cursor: pointer; }
+.ny-ask { display: block; white-space: normal; width: 100%; text-align: left; padding: 13px 18px; border-radius: 16px; border: 1px solid rgb(var(--tint-rgb) / 0.16); background: rgb(var(--tint-rgb) / 0.05); color: var(--text); font: 500 15px/1.6 var(--font-body); cursor: pointer; }
 .ny-ask:hover { border-color: rgb(var(--gold-rgb) / 0.5); }
 .ny-ask small, .ny-box > small, blockquote small { display: block; font-size: 12px; font-weight: 600; color: var(--gold-bright); }
 .ny-ask.saved { border-style: dashed; border-color: rgb(var(--gold-rgb) / 0.55); }
@@ -124,7 +124,7 @@
 .ny-tools { padding: 0 6px; } .ny-wrap > .ny-fine, .ny-sample { padding: 0 6px; } .ny-sample span { font-size: 13px; color: var(--gold-bright); }
 
 /* the way in, from Chat and Today */
-.ny-card { width: 100%; text-align: left; color: var(--text); border: 1px solid rgb(var(--gold-rgb) / 0.3); border-radius: 18px; padding: 14px 18px; background: linear-gradient(100deg, #1d1c3f, #14152f); font-family: var(--font-body); }
+.ny-card { width: 100%; white-space: normal; text-align: left; color: var(--text); border: 1px solid rgb(var(--gold-rgb) / 0.3); border-radius: 18px; padding: 14px 18px; background: linear-gradient(100deg, #1d1c3f, #14152f); font-family: var(--font-body); }
 button.ny-card { display: flex; align-items: center; gap: 14px; cursor: pointer; } button.ny-card:hover { border-color: rgb(var(--gold-rgb) / 0.6); }
 .ny-card > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .ny-card b { font-size: 15px; line-height: 1.45; } .ny-card small { font-size: 12.5px; line-height: 1.55; color: var(--text-dim); } .ny-card i { font-style: normal; color: var(--gold-bright); font-size: 20px; }

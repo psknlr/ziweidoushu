@@ -91,12 +91,17 @@ let doFetch: Fetch = (...args) => fetch(...args);
 export function setTaoFetch(fn: Fetch | null): void {
   doFetch = fn ?? ((...args) => fetch(...args));
 }
+/** What was shown of one person's day and balance goes with them. */
+function forgetPerson(): void {
+  resetQuota();
+  resetNewYear();
+}
+
 /** Tests start from a clean slate. */
 export function resetTao(): void {
   account = { state: 'unknown', me: null, config: null, trouble: false };
   probing = null;
-  resetQuota();
-  resetNewYear();
+  forgetPerson();
 }
 
 /** A request to this origin's account API: its JSON, with `ok` and `status`; a network failure is status 0. */
@@ -159,12 +164,12 @@ export function probeTao(retryDelayMs = 1000, here?: boolean): Promise<TaoState>
       const r = await taoApi('GET', '/auth/me');
       if (r.ok && /^usr_/.test(String(r.user ?? ''))) {
         // another person than before: what was shown of the other's day goes
-        if (account.me && account.me.user !== r.user) resetQuota();
+        if (account.me && account.me.user !== r.user) forgetPerson();
         set({ state: 'in', me: r as unknown as TaoMe, trouble: false });
         return 'in' as const;
       }
       if (r.status === 401 && (r.error === 'session' || r.sign_in)) {
-        resetQuota();
+        forgetPerson();
         set({ state: 'out', me: null, trouble: false });
         return 'out' as const;
       }
@@ -201,7 +206,7 @@ export const taoSecondStep = (grant: string, recovery: string) => taoApi('POST',
 
 export async function taoSignOut(): Promise<TaoAnswer> {
   const r = await taoApi('POST', '/auth/signout', {});
-  resetQuota();
+  forgetPerson();
   set({ state: 'out', me: null });
   return r;
 }

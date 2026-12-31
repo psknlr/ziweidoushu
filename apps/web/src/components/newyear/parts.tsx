@@ -128,7 +128,7 @@ export function Confirm({ lang, profiles, form, onForm, unlimited, busy, problem
         <p className="ny-fine">{line(lang, T.store)}</p>
         {problem && <p className="z-note bad" role="alert">{problem}</p>}
         <button type="submit" className="ny-gold" disabled={!formReady(form) || busy}>{line(lang, unlimited ? T.createVip : T.create)}</button>
-        <p className="ny-under">{unlimited ? line(lang, T.svip) : `${line(lang, T.onceOnly)} ${line(lang, T.intact)}${lang === 'zh' ? '。' : '.'}`}</p>
+        <p className="ny-under">{unlimited ? line(lang, T.svip) : `${line(lang, T.onceOnly)}${lang === 'zh' ? '' : ' '}${line(lang, T.intact)}${lang === 'zh' ? '。' : '.'}`}</p>
         <button type="button" className="ny-link" onClick={onSample}>{line(lang, T.sample)}</button>
       </form>
     </section>
@@ -200,7 +200,7 @@ export function Evidence({ facts, refs, lang, onClose }: { facts: NewYearFacts; 
     <div className="modal-mask" role="dialog" aria-modal="true" aria-label={line(lang, T.evidence)} onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="modal panel ny-evidence">
         <h2>{line(lang, T.evidence)}</h2>
-        <p className="ny-fine">{line(lang, T.school)}: {facts.school.said[lang]}</p>
+        <p className="ny-fine">{line(lang, T.school)}{lang === 'zh' ? '：' : ': '}{facts.school.said[lang]}</p>
         <div className="ny-facts">{factsOf(facts, refs).map((f) => <FactCard key={f.id} fact={f} lang={lang} />)}</div>
         <div className="btn-row modal-actions"><button type="button" className="btn ghost" autoFocus onClick={onClose}>{line(lang, T.close)}</button></div>
       </div>
@@ -339,7 +339,7 @@ export function ReportView(p: ReportViewProps) {
             <h3>{line(lang, T.glossary)}</h3>
             <dl className="ny-glossary">{GLOSSARY.map((g) => <div key={g.term.en}><dt>{g.term[lang]}</dt><dd>{g.means[lang]}</dd></div>)}</dl>
           </section>
-          <p className="ny-fine">{line(lang, T.school)}: {facts.school.said[lang]}</p>
+          <p className="ny-fine">{line(lang, T.school)}{lang === 'zh' ? '：' : ': '}{facts.school.said[lang]}</p>
         </div>
       )}
 
