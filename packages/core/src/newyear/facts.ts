@@ -179,7 +179,7 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
     out.push({
       id: 'zw.decade', system: 'ziwei',
       said: {
-        zh: `${year} 年虚岁 ${age}，大限(${ten.decadal.range[0]}–${ten.decadal.range[1]} 岁)行本命${palaceName(ten.name).zh}`,
+        zh: `${year} 年虚岁 ${age}，大限（${ten.decadal.range[0]}–${ten.decadal.range[1]} 岁）行本命${palaceName(ten.name).zh}`,
         en: `At nominal age ${age}, the ten-year period (ages ${ten.decadal.range[0]}–${ten.decadal.range[1]}) runs through the natal ${palaceName(ten.name).en}`,
       },
       fields: { nominalAge: age, decadalPalace: ten.name }, rule: 'zw.decade', areas: PALACE_AREAS[ten.name],
@@ -193,7 +193,7 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
     if (index === null) {
       out.push({
         id, system: 'ziwei', ...span,
-        said: { zh: `${starName(star).zh}${HUA_NAME[hua].zh}（${table.zh}）;本盘未见此星落宫，不作宫位解读`, en: `${starName(star).en} takes ${HUA_NAME[hua].en} (${table.en}); its place in this chart is unknown, so no palace is read` },
+        said: { zh: `${starName(star).zh}${HUA_NAME[hua].zh}（${table.zh}）；本盘未见此星落宫，不作宫位解读`, en: `${starName(star).en} takes ${HUA_NAME[hua].en} (${table.en}); its place in this chart is unknown, so no palace is read` },
         fields: { star, transformation: hua, palace: 'unknown' }, rule: `zw.hua.${hua.slice(5).toLowerCase()}`, areas: [],
       });
       return;
@@ -202,7 +202,7 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
     out.push({
       id, system: 'ziwei', ...span,
       said: { zh: `${starName(star).zh}${HUA_NAME[hua].zh}，落本命${palaceName(p).zh}（${table.zh}）`, en: `${starName(star).en} takes ${HUA_NAME[hua].en} in the natal ${palaceName(p).en} (${table.en})` },
-      theme: { zh: `${starTheme(star).zh};${HUA_THEME[hua].zh}`, en: `${starTheme(star).en}; ${HUA_THEME[hua].en}` },
+      theme: { zh: `${starTheme(star).zh}；${HUA_THEME[hua].zh}`, en: `${starTheme(star).en}; ${HUA_THEME[hua].en}` },
       fields: { star, transformation: hua, palace: p }, rule: `zw.hua.${hua.slice(5).toLowerCase()}`, areas: PALACE_AREAS[p],
     });
   });
@@ -211,7 +211,7 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
     const mgz = ganzhiName(s.shot.monthly.stem, s.shot.monthly.branch);
     out.push({
       id: `zw.month.${s.from}`, system: 'ziwei', from: s.from, to: s.to,
-      said: { zh: `${mgz.zh}月(${s.from} 至 ${s.to}),流月命宫落在本命${palaceName(p).zh}`, en: `The ${mgz.en} month (${s.from} to ${s.to}): the month’s Life Palace sits on the natal ${palaceName(p).en}` },
+      said: { zh: `${mgz.zh}月（${s.from} 至 ${s.to}），流月命宫落在本命${palaceName(p).zh}`, en: `The ${mgz.en} month (${s.from} to ${s.to}): the month’s Life Palace sits on the natal ${palaceName(p).en}` },
       fields: { monthly: mgz.zh, monthlyPalace: p }, rule: school.horoscopeDivide === 'exact' ? 'zw.month-solar-term' : 'zw.month-lunar', areas: PALACE_AREAS[p], months: monthsOf(year, s.from, s.to),
     });
   }
@@ -243,12 +243,12 @@ function baziFacts(engine: ZiweiEngine, chart: Astrolabe, year: number, time: Ti
   const old = yearGod(year - 1);
   out.push({
     id: 'bz.year.before', system: 'bazi', from: ymd(year, 1, 1), to: spring.day,
-    said: { zh: `立春(${spring.at})之前仍是${old.gz.zh}年，流年天干为${TEN_GOD_NAME[old.god].zh}`, en: `Before the Start of Spring (${spring.at}) it is still the ${old.gz.en} year; its stem is your ${TEN_GOD_NAME[old.god].en}` },
+    said: { zh: `立春（${spring.at}）之前仍是${old.gz.zh}年，流年天干为${TEN_GOD_NAME[old.god].zh}`, en: `Before the Start of Spring (${spring.at}) it is still the ${old.gz.en} year; its stem is your ${TEN_GOD_NAME[old.god].en}` },
     fields: { yearly: old.gz.zh, tenGod: old.god }, rule: 'bz.year-lichun', areas: [], months: monthsOf(year, ymd(year, 1, 1), spring.day),
   });
   out.push({
     id: 'bz.year', system: 'bazi', from: spring.day, to: plus(solarDay(next), -1), at: spring.at,
-    said: { zh: `立春(${spring.at})起为${now.gz.zh}年，流年天干对日主${stemName(day).zh}为${TEN_GOD_NAME[now.god].zh}`, en: `From the Start of Spring (${spring.at}) it is the ${now.gz.en} year; its stem is ${TEN_GOD_NAME[now.god].en} to your ${stemName(day).en} Day Master` },
+    said: { zh: `立春（${spring.at}）起为${now.gz.zh}年，流年天干对日主${stemName(day).zh}为${TEN_GOD_NAME[now.god].zh}`, en: `From the Start of Spring (${spring.at}) it is the ${now.gz.en} year; its stem is ${TEN_GOD_NAME[now.god].en} to your ${stemName(day).en} Day Master` },
     theme: TEN_GOD_THEME[now.god], fields: { yearly: now.gz.zh, tenGod: now.god }, rule: `bz.ten-god.${now.god}`, areas: [...AREAS],
   });
   const dy = bazi.yun.daYun.find((d) => d.index === now.daYunIndex && d.index > 0);
@@ -256,7 +256,7 @@ function baziFacts(engine: ZiweiEngine, chart: Astrolabe, year: number, time: Ti
     const dgz = ganzhiName(dy.stem, dy.branch);
     out.push({
       id: 'bz.decade', system: 'bazi',
-      said: { zh: `大运${dgz.zh}(${dy.startYear}–${dy.endYear}),天干为${TEN_GOD_NAME[dy.stemTenGod].zh}`, en: `The ten-year cycle is ${dgz.en} (${dy.startYear}–${dy.endYear}); its stem is your ${TEN_GOD_NAME[dy.stemTenGod].en}` },
+      said: { zh: `大运${dgz.zh}（${dy.startYear}–${dy.endYear}），天干为${TEN_GOD_NAME[dy.stemTenGod].zh}`, en: `The ten-year cycle is ${dgz.en} (${dy.startYear}–${dy.endYear}); its stem is your ${TEN_GOD_NAME[dy.stemTenGod].en}` },
       theme: TEN_GOD_THEME[dy.stemTenGod], fields: { decade: dgz.zh, tenGod: dy.stemTenGod }, rule: `bz.ten-god.${dy.stemTenGod}`, areas: ['career', 'learning'],
     });
   }
@@ -268,7 +268,7 @@ function baziFacts(engine: ZiweiEngine, chart: Astrolabe, year: number, time: Ti
     const how = FLOW[h.kind]!;
     out.push({
       id: `bz.meet.${i + 1}`, system: 'bazi', from: spring.day, to: plus(solarDay(next), -1),
-      said: { zh: `流年${now.gz.zh}与${pos.zh}${ganzhiName(p.stem, p.branch).zh}:${how.zh}`, en: `The year’s ${now.gz.en} and your ${pos.en} ${ganzhiName(p.stem, p.branch).en}: ${how.en}` },
+      said: { zh: `流年${now.gz.zh}与${pos.zh}${ganzhiName(p.stem, p.branch).zh}：${how.zh}`, en: `The year’s ${now.gz.en} and your ${pos.en} ${ganzhiName(p.stem, p.branch).en}: ${how.en}` },
       theme: together.has(h.kind)
         ? { zh: `${pos.stands.zh}：有合，想一想可以和谁一起做`, en: `${pos.stands.en}: they join, so ask what could be done together` }
         : { zh: `${pos.stands.zh}：有动，想一想哪里需要重新安排`, en: `${pos.stands.en}: something shifts, so ask what may need rearranging` },
@@ -284,7 +284,7 @@ function baziFacts(engine: ZiweiEngine, chart: Astrolabe, year: number, time: Ti
     const name = ganzhiName(stem, branch);
     out.push({
       id: `bz.month.${i + 1}`, system: 'bazi', from: j.day, to, at: j.at,
-      said: { zh: `${JIE[i]!.zh}(${j.at})起为${name.zh}月，月干为${TEN_GOD_NAME[god].zh}`, en: `From ${JIE[i]!.en} (${j.at}) it is the ${name.en} month; its stem is your ${TEN_GOD_NAME[god].en}` },
+      said: { zh: `${JIE[i]!.zh}（${j.at}）起为${name.zh}月，月干为${TEN_GOD_NAME[god].zh}`, en: `From ${JIE[i]!.en} (${j.at}) it is the ${name.en} month; its stem is your ${TEN_GOD_NAME[god].en}` },
       theme: TEN_GOD_THEME[god], fields: { monthly: name.zh, monthlyEn: name.en, term: JIE[i]!.zh, termEn: JIE[i]!.en, tenGod: god }, rule: `bz.ten-god.${god}`, areas: [...AREAS], months: monthsOf(year, j.day, to),
     });
   });
@@ -304,7 +304,7 @@ function astroFacts(engine: ZiweiEngine, chart: Astrolabe, year: number, time: T
       return {
         id, system: 'astro', from, to,
         said: {
-          zh: `${from} 至 ${to}(${y.age} 周岁):小限行至第 ${house} 宫(${signName(sign).zh}),年主星${pointName(timeLord).zh}`,
+          zh: `${from} 至 ${to}（${y.age} 周岁）：小限行至第 ${house} 宫（${signName(sign).zh}），年主星${pointName(timeLord).zh}`,
           en: `${from} to ${to} (age ${y.age}): annual profection reaches house ${house} (${signName(sign).en}); lord of the year ${pointName(timeLord).en}`,
         },
         theme: houseTheme(house), fields: { age: y.age, house, sign, lord: timeLord }, rule: 'as.profection', areas: HOUSE_AREAS[house] ?? [], months: monthsOf(year, from, to),
@@ -320,7 +320,7 @@ function astroFacts(engine: ZiweiEngine, chart: Astrolabe, year: number, time: T
       out.push({
         id: `as.sky.${i + 1}`, system: 'astro', from: birthday, to: birthday,
         said: {
-          zh: `生日当刻(${after.transits.at})的天象：${pointName(a.transit).zh}与本命${pointName(a.natal).zh}${ASPECT_ZH[a.type]}（差 ${a.orb}°）;只代表这一刻`,
+          zh: `生日当刻（${after.transits.at}）的天象：${pointName(a.transit).zh}与本命${pointName(a.natal).zh}${ASPECT_ZH[a.type]}（差 ${a.orb}°）；只代表这一刻`,
           en: `The sky at the moment of your birthday (${after.transits.at}): ${pointName(a.transit).en} ${ASPECT_EN[a.type]} natal ${pointName(a.natal).en} (orb ${a.orb}°); this holds for that moment only`,
         },
         fields: { transit: a.transit, natal: a.natal, aspect: a.type, orb: a.orb }, rule: 'as.birthday-sky', areas: [], months: [Number(birthday.slice(5, 7))],
