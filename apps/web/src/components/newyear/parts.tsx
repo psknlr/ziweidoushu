@@ -426,11 +426,11 @@ export function Readings(p: ReadingsProps) {
   return (
     <div className="ny-readings">
       <p className="ny-balance">
-        <b>{p.unlimited ? line(lang, T.svip) : creditsLine(p.available, lang)}</b>
+        <b>{p.unlimited ? line(lang, T.svip) : (lang === 'zh' ? '赠送次数 · ' : 'Gift balance · ') + creditsLine(p.available, lang)}</b>
         {!p.unlimited && p.available === 0 && p.campaignOn && <span>{earnLine(p.perReferral, lang)}</span>}
         {!p.unlimited && p.available > 0 && <span>{line(lang, T.creditsNote)}</span>}
       </p>
-      {!p.unlimited && !ask && <ReadingPrices lang={lang} shop />}
+      {!p.unlimited && !ask && <ReadingPrices key={p.readings.length} lang={lang} shop />}
       {p.waiting}
       {p.saved && !ask && <button type="button" className="ny-ask saved" onClick={() => p.onAskChange(p.saved)}><small>{line(lang, T.savedQ)}</small>{p.saved.question}</button>}
       <h3>{line(lang, T.askTitle)}</h3>

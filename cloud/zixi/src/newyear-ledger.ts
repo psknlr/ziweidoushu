@@ -242,6 +242,8 @@ export class NewYearLedger {
   remove(user: string, id: string): boolean {
     const known = this.job(user, id);
     if (!known || known.kind !== 'report' || known.state !== 'completed') return false;
+    // A second device must not delete the parent report while settlement is locked.
+    if (this.count("user = ? AND report = ? AND basis = 'paid' AND state = 'pending' AND until = 0", user, id)) return false;
     this.sql.exec('UPDATE ny_jobs SET deleted = 1 WHERE user = ? AND id = ?', user, id);
     return true;
   }

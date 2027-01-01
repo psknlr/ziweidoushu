@@ -211,3 +211,15 @@ test('an interrupted queue acknowledgement keeps the same reservation recoverabl
   assert.equal((await f.view()).state, 'completed');
   assert.deepEqual(f.calls, [id]);
 });
+
+test('another device cannot delete the report while a paid reading is settling', async t => {
+  const f = await setup(t);
+  assert.equal((await f.read()).job.basis, 'paid');
+  f.deps.pay = async () => 'pending';
+  await f.jobs.run();
+  assert.equal(f.ledger.remove(user, report), false);
+  f.deps.pay = async () => 'ok';
+  await f.resume();
+  assert.equal((await f.view()).state, 'completed');
+  assert.equal(f.ledger.remove(user, report), true);
+});

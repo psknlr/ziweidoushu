@@ -205,7 +205,8 @@ export async function newYearJob(method: string, id: string, forGood: boolean, d
     const { job } = await deps.ledger<{ job: LedgerJob | null }>('newyear/find', { id });
     if (!job) return json({ error: 'not_found' }, 404);
     if (method === 'DELETE') {
-      if (forGood) await deps.ledger('newyear/remove', { id });
+      if (forGood && !(await deps.ledger<{ ok: boolean }>('newyear/remove', { id })).ok)
+        return json({ error: 'report_in_use' }, 409);
       const res = await deps.jobs('DELETE', id);
       if (!res.ok) throw new Error(`jobs ${res.status}`);
       return json({ ok: true });

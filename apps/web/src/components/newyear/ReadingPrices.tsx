@@ -3,6 +3,7 @@ import type { ReportLang } from '@ziwei/core';
 import { appKind } from '../../lib/app-enter.js';
 import { isNativeApp } from '../../lib/sw-lifecycle.js';
 import { getTaoAccount, useTaoAccount } from '../../lib/taochronos.js';
+import { shelf } from '../../lib/newyear.js';
 import { useNewYear } from '../../lib/newyear-status.js';
 import { READING_PRICES, readingStatus, purchaseReading, intentKey, readingIntent, reserveReading, updateIntent, type ReadingIntent, type ReadingStatus } from '../../lib/newyear-pay.js';
 import type { Checkout } from '../../lib/count-pack.js';
@@ -18,12 +19,37 @@ export function ReadingPrices({ lang, shop }: Props) {
   const { balance } = useNewYear();
   if (!web()) return null;
   if (state === 'in' && balance?.unlimited) return <Prices lang={lang} vip />;
-  if (shop && state === 'in' && me?.user && (!balance || balance.hasReport)) return <Wallet key={me.user} user={me.user} lang={lang} />;
+  if (shop && state === 'in' && me?.user && balance?.hasReport) return <WalletEntry key={me.user} user={me.user} lang={lang} />;
   return <Prices lang={lang} />;
 }
 
-function Prices({ lang, status, busy, buy, children, vip, closed }: Props & {
-  vip?: boolean; closed?: boolean;
+// A visit to the account page alone does not send a buyer ID to the provider.
+const remembered = (user: string) => {
+  try { return sessionStorage.getItem('ny-wallet') === user || !!readingIntent(user); }
+  catch { return false; }
+};
+type WalletProps = { user: string; lang: ReportLang; redeem?: { disabled: boolean; onUse: () => void } };
+function WalletEntry({ user, lang, redeem }: WalletProps) {
+  const [opened, setOpened] = useState(() => remembered(user));
+  const reports = shelf.use().reports;
+  const { balance } = useNewYear();
+  const ready = reports.some(r => r.user === user && r.chart && r.id === balance?.report);
+  const zh = lang === 'zh';
+  if (opened && ready) return <Wallet user={user} lang={lang} redeem={redeem} />;
+  const prompt = ready ? <>
+    <p>{zh ? '查询时会向支付宝发送商品编号和你的站内用户 ID，不含生日或解读内容。'
+      : 'Alipay receives the product IDs and your account ID. Your birth details and readings stay private.'}</p>
+    <button type="button" className="chip-btn" onClick={() => {
+      if (!current(user)) return;
+      try { sessionStorage.setItem('ny-wallet', user); } catch { /* optional */ }
+      setOpened(true);
+    }}>{zh ? '查看支付宝次数包与余额' : 'View Alipay packs and balance'}</button>
+  </> : <p>{zh ? '请先在本机打开年报并确认对应档案，再购买解读。' : 'Open your report and select the matching profile on this device before purchasing.'}</p>;
+  return redeem ? <div className="ny-fine">{prompt}</div> : <Prices lang={lang} eligible>{prompt}</Prices>;
+}
+
+function Prices({ lang, status, busy, buy, children, vip, closed, eligible }: Props & {
+  vip?: boolean; closed?: boolean; eligible?: boolean;
   status?: ReadingStatus | null; busy?: boolean; buy?: (n: number) => void; children?: React.ReactNode;
 }) {
   const zh = lang === 'zh';
@@ -32,7 +58,7 @@ function Prices({ lang, status, busy, buy, children, vip, closed }: Props & {
     <section className="ny-prices" aria-label={title} aria-busy={busy}>
       <div className="ny-prices-head">
         <h3>{title}</h3>
-        {!status?.sale && <span>{vip ? (zh ? 'SVIP 不限次数，无需购买' : 'Unlimited with SVIP. No purchase needed.')
+        {!eligible && !status?.sale && <span>{vip ? (zh ? 'SVIP 不限次数，无需购买' : 'Unlimited with SVIP. No purchase needed.')
           : closed || status ? (zh ? '暂不可购买' : 'Purchases temporarily unavailable')
           : (zh ? '领取免费年报后可查看可购档位' : 'Get your free annual report to see available packs.')}</span>}
       </div>
@@ -54,7 +80,7 @@ function Prices({ lang, status, busy, buy, children, vip, closed }: Props & {
   );
 }
 
-function Wallet({ user, lang }: { user: string; lang: ReportLang }) {
+function Wallet({ user, lang, redeem }: WalletProps) {
   const zh = lang === 'zh';
   const [status, setStatus] = useState<ReadingStatus | null>(null);
   const [held, setHeld] = useState<ReadingIntent | null>(null);
@@ -147,7 +173,17 @@ function Wallet({ user, lang }: { user: string; lang: ReportLang }) {
     return () => { clearTimeout(timer); dlg.close(); };
   }, [link, run]);
 
-  if (!status) return <Prices lang={lang} closed={!busy} />;
+  if (!status) return <Prices lang={lang} closed>
+    <button type="button" className="chip-btn" disabled={busy} onClick={() => void run()}>
+      {busy ? (zh ? '查询中…' : 'Checking…') : (zh ? '重新查询' : 'Check again')}
+    </button>
+  </Prices>;
+  if (redeem && status.remaining > 0 && !checking && !link) {
+    return <button type="button" className="ny-gold" disabled={busy || redeem.disabled} onClick={() => {
+      if (!current(user)) return;
+      if (window.confirm(zh ? '确认使用 1 次已购解读？交付后服务器保留结果 24 小时。' : 'Use 1 paid reading? The result is kept on the server for 24 hours after delivery.')) redeem.onUse();
+    }}>{zh ? `使用 1 次已购解读（剩余 ${status.remaining} 次）` : `Use 1 paid reading (${status.remaining} left)`}</button>;
+  }
   const buy = (amount: number, retry?: string) => {
     const price = READING_PRICES.find(p => p.readings === amount)?.price;
     if (!price || !status.sale || !current(user)) return;
@@ -186,16 +222,6 @@ function Wallet({ user, lang }: { user: string; lang: ReportLang }) {
 
 // No form submission, return URL, draft, or automatic retry may opt in to this action.
 export function PaidReading({ lang, user, disabled, onUse }: { lang: ReportLang; user: string; disabled: boolean; onUse: () => void }) {
-  const [remaining, setRemaining] = useState(0);
-  useEffect(() => {
-    if (!web() || !current(user)) return;
-    const ctl = new AbortController();
-    void readingStatus(user, ctl.signal).then(s => { if (!ctl.signal.aborted && current(user)) setRemaining(s?.remaining ?? 0); });
-    return () => ctl.abort();
-  }, [user]);
-  if (!remaining || !web() || !current(user)) return null;
-  const zh = lang === 'zh';
-  return <button type="button" className="ny-gold" disabled={disabled} onClick={() => {
-    if (window.confirm(zh ? '确认使用 1 次已购解读？交付后服务器保留结果 24 小时。' : 'Use 1 paid reading? The result is kept on the server for 24 hours after delivery.')) onUse();
-  }}>{zh ? `使用 1 次已购解读（剩余 ${remaining} 次）` : `Use 1 paid reading (${remaining} left)`}</button>;
+  if (!web() || !current(user)) return null;
+  return <WalletEntry key={user} user={user} lang={lang} redeem={{ disabled, onUse }} />;
 }

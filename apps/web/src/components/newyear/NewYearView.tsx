@@ -163,7 +163,9 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
     tasksStore.set((list) => [...list, newTaskOn(title, on)]);
     toast(T.added[lang], { tone: 'success' });
   };
+  const pendingPaid = waiting.some(w => w.usePaid && !w.ended);
   const remove = async () => {
+    if (pendingPaid || busy) return;
     setBusy(true);
     const ok = await deleteReport(report.id);
     setBusy(false);
@@ -195,7 +197,7 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
             lang={lang} report={report.report} focus={report.focus} readings={report.readings} ask={ask} onAskChange={put} saved={draft}
             available={balance?.available ?? 0} perReferral={balance?.perReferral ?? 0} campaignOn={balance?.campaignOn ?? false} unlimited={balance?.unlimited ?? false} generationOn={balance?.generationOn ?? false}
             busy={busy || !balance} problem={problem} rechoose={rechoose}
-            paid={balance?.hasReport && !waiting.some(w => w.usePaid && !w.ended) ? { user: report.user, onUse: () => void start(ask, true) } : undefined}
+            paid={balance?.hasReport && !pendingPaid ? { user: report.user, onUse: () => void start(ask, true) } : undefined}
             waiting={waiting.map((w) => (
               <Writing
                 key={w.id} lang={lang} kind="reading" paid={w.usePaid} ended={w.ended ? endedWords(w.ended.reason, lang) : null} picks={w.ended?.pickOne ?? []} onClose={() => dismiss(w.id)}
@@ -210,13 +212,13 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
       <div className="ny-row ny-tools">
         <button type="button" className="chip-btn" onClick={() => void saveTextFile('zixi-2027.md', reportText(report), 'text/markdown')}>{T.export[lang]}</button>
         {balance?.unlimited && balance.generationOn && <button type="button" className="chip-btn" onClick={onAnother}>{T.another[lang]}</button>}
-        <button type="button" className="chip-btn danger" disabled={busy || waiting.some(w => w.usePaid && !w.ended)} onClick={() => setRemoving(true)}>{T.remove[lang]}</button>
+        <button type="button" className="chip-btn danger" disabled={busy || pendingPaid} onClick={() => setRemoving(true)}>{T.remove[lang]}</button>
       </div>
       {removing && (
         <div className="ny-box" role="alertdialog" aria-label={T.remove[lang]}>
           <p>{T.removeAsk[lang]}</p>
           <div className="ny-row">
-            <button type="button" className="chip-btn danger" disabled={busy} onClick={() => void remove()}>{T.removeYes[lang]}</button>
+            <button type="button" className="chip-btn danger" disabled={busy || pendingPaid} onClick={() => void remove()}>{T.removeYes[lang]}</button>
             <button type="button" className="chip-btn" autoFocus onClick={() => setRemoving(false)}>{T.keep[lang]}</button>
           </div>
         </div>
