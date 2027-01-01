@@ -34,6 +34,7 @@ import { applyUpdate, parseLaunchView, usePwa } from './lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from './lib/runtime-instance.js';
 import { isNativeApp } from './lib/sw-lifecycle.js';
 import { loadTaoConfig, probeTao, taoHere } from './lib/taochronos.js';
+import { CastleGame } from './components/newyear/CastleGame.js';
 import { NewYearView } from './components/newyear/NewYearView.js';
 import { watchQuota } from './lib/quota-watch.js';
 import { toast } from './lib/toast.js';
@@ -112,7 +113,17 @@ const BOARD_ITEMS: { id: BoardView; label: string }[] = [
 const keepAlive = createKeepAlive();
 
 /** 主屏幕快捷方式(manifest shortcuts)用 ?view= 指定打开哪一页;默认是对话首页 */
-const LAUNCH_VIEW: View = parseLaunchView(typeof location === 'undefined' ? '' : location.href) ?? 'chat';
+function annualLaunch(url: string) {
+  try {
+    const key = new URL(url, 'https://app.invalid/').searchParams.get('view');
+    return key === 'castle' || key === 'newyear' ? key : null;
+  } catch {
+    return null;
+  }
+}
+const urlAtLaunch = typeof location === 'undefined' ? '' : location.href;
+const ANNUAL = annualLaunch(urlAtLaunch);
+const LAUNCH_VIEW: View = ANNUAL ? 'discover' : parseLaunchView(urlAtLaunch) ?? 'chat';
 
 interface LaunchQueue {
   setConsumer(consumer: (params: { targetURL?: string }) => void): void;
@@ -144,7 +155,8 @@ export function App() {
   }, [lang]);
   /** 对话页的两个工作区:紫析(通用)与命盘解读(需要先排盘) */
   const [chatDomain, setChatDomain] = useState<ChatDomain>('core');
-  const [discoverSection, setDiscoverSectionState] = useState<DiscoverSection>('profile');
+  const [castle, setCastle] = useState(ANNUAL === 'castle');
+  const [discoverSection, setDiscoverSectionState] = useState<DiscoverSection>(ANNUAL ? 'newyear' : 'profile');
   const setDiscoverSection = useCallback((next: DiscoverSection) => {
     setDiscoverSectionState(next);
     scrollMemo.current.discover = 0;
@@ -228,10 +240,20 @@ export function App() {
     // 应用已经开着时再点快捷方式:系统只把窗口切到前台(manifest 的 launch_handler),由这里切换页面,不重载
     const queue = (window as Window & { launchQueue?: LaunchQueue }).launchQueue;
     queue?.setConsumer((params) => {
-      const target = params.targetURL ? parseLaunchView(params.targetURL) : null;
-      if (target) setView(target);
+      const annual = annualLaunch(params.targetURL ?? '');
+      if (annual) {
+        setCastle(annual === 'castle');
+        setDiscoverSection('newyear');
+        setView('discover');
+      } else {
+        const target = params.targetURL ? parseLaunchView(params.targetURL) : null;
+        if (target) {
+          setCastle(false);
+          setView(target);
+        }
+      }
     });
-  }, [setView]);
+  }, [setView, setDiscoverSection]);
 
   /** 启用新版本会刷新页面:有解读在生成时先不动,免得打断 */
   const updateNow = useCallback(() => {
@@ -291,6 +313,10 @@ export function App() {
   /** 页面之间的跳转:滋养页的某一栏、对话页的命盘解读等 */
   const navigate = useCallback(
     (target: NavigateTarget) => {
+      if (target.castle) {
+        setCastle(true);
+        return;
+      }
       if (target.nourish) setNourishRequest({ section: target.nourish, nonce: Date.now() });
       if (target.discover) setDiscoverSection(target.discover);
       if (target.view === 'chat') setChatDomain(target.chartReading ? 'chart' : 'core');
@@ -742,6 +768,12 @@ export function App() {
       )}
       {installOpen && <InstallSheet onClose={() => setInstallOpen(false)} />}
       <Toaster />
+      {castle && (
+        <CastleGame lang={lang} onExit={() => setCastle(false)} onRead={() => {
+          setCastle(false);
+          navigate({ view: 'discover', discover: 'newyear' });
+        }} />
+      )}
     </div>
   );
 }

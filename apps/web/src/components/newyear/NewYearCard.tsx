@@ -8,6 +8,7 @@ import { tr, useLang } from '../../lib/i18n.js';
 import { useTaoAccount } from '../../lib/taochronos.js';
 import { readOffer, useNewYear } from '../../lib/newyear-status.js';
 import { shelf, shelfOf } from '../../lib/newyear.js';
+import { CastleEntry } from './CastleEntry.js';
 import { IconClose } from '../Icons.js';
 import type { NavigateTarget } from '../TodayView.js';
 import { T, monthName } from './words.js';
@@ -53,6 +54,7 @@ export function NewYearCard({ place, onNavigate }: { place: 'chat' | 'today' | '
         <h3>{month.observation}</h3>
         <p>{month.action}</p>
         <button type="button" className="ny-text gold" onClick={open}>{tr(report.lang, T.view)} ›</button>
+        <CastleEntry onNavigate={onNavigate} />
       </article>
     );
   }
@@ -75,6 +77,7 @@ export function NewYearCard({ place, onNavigate }: { place: 'chat' | 'today' | '
           <b>{title}</b>
           <i>{tr(lang, T.cardOpen)} ›</i>
         </button>
+        <CastleEntry compact onNavigate={onNavigate} />
         <button type="button" className="icon-btn sm" onClick={close} aria-label={tr(lang, T.cardClose)} title={tr(lang, T.cardClose)}>
           <IconClose size={16} />
         </button>
@@ -82,14 +85,17 @@ export function NewYearCard({ place, onNavigate }: { place: 'chat' | 'today' | '
     );
   }
   return (
-    <button type="button" className="ny-card lead" onClick={open}>
+    <article className="ny-card lead">
       <span className="ny-moon" aria-hidden="true" />
       <span className="ny-card-words">
         <span className="ny-kicker">{tr(lang, T.cardKicker)}</span>
         <b>{title}</b>
         {!report && <small>{tr(lang, writing ? T.cardWaitingSub : T.cardNewSub)}</small>}
       </span>
-      <span className="ny-gold" aria-hidden="true">{tr(lang, writing ? T.cardOpen : report ? T.view : T.cardStart)}</span>
-    </button>
+      <div className="ny-choices">
+        <button type="button" className="ny-gold" onClick={open}>{writing || report ? tr(lang, writing ? T.cardOpen : T.view) : lang === 'zh' ? '直接解读' : 'Open outlook'}</button>
+        <CastleEntry onNavigate={onNavigate} />
+      </div>
+    </article>
   );
 }

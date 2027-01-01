@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import type { NewYearReport } from '@ziwei/core';
 import { SAMPLE_ASK, SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from '../src/components/newyear/sample.js';
+import { CastleGame } from '../src/components/newyear/CastleGame.js';
 import { NewYearCard } from '../src/components/newyear/NewYearCard.js';
 import { TodayView } from '../src/components/TodayView.js';
 import { EMPTY_FORM, formReady, Readings, ReportView, REPORT_TABS, type ReadingsProps } from '../src/components/newyear/parts.js';
@@ -249,7 +250,12 @@ describe('the way in', () => {
     expect(card('chat') + card('today') + card('line')).toBe('');
     expect(today()).not.toContain('ny-card');
     on();
-    expect(today()).toMatch(/^<div class="view-stack z-page"><button type="button" class="ny-card lead"/);
+    expect(today()).toMatch(/^<div class="view-stack z-page"><article class="ny-card lead"/);
+    for (const place of ['chat', 'today'] as const) {
+      const entry = card(place);
+      expect(entry).toMatch(/class="ny-choices"><button type="button" class="ny-gold">[^<]+<\/button><button type="button" class="ny-enter"/);
+      expect(entry.match(/<button /g)).toHaveLength(2);
+    }
   });
 
   test('over an open conversation it is one line, hidden once closed on the same thing', () => {
@@ -277,4 +283,14 @@ test('New Year prices are informational before eligibility and separate from the
     expect(prices).not.toMatch(/<button|href=|<form|<input|TaoChronos|DIRECT_/);
   }
   expect(readings({ ask: null, unlimited: true })).not.toContain('ny-prices');
+});
+
+test('the castle opens straight on a playable board with an unconditional skip in both languages', () => {
+  for (const lang of ['zh', 'en'] as const) {
+    const screen = renderToStaticMarkup(createElement(CastleGame, { lang, onRead: () => {}, onExit: () => {} }));
+    expect(screen.match(/data-cell="/g)).toHaveLength(36);
+    expect(screen).toContain(lang === 'zh' ? '跳过游戏，直接解读' : 'Skip to outlook');
+    expect(screen).toContain(lang === 'zh' ? '游戏不扣次数' : 'No credits used');
+    expect(screen).not.toMatch(/DIRECT_|<form|<input|<a |支付宝|Alipay|💵|💰|🪙|\$/);
+  }
 });

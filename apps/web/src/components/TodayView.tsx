@@ -17,6 +17,8 @@ export interface NavigateTarget {
   view: View;
   nourish?: NourishSection;
   discover?: DiscoverSection;
+  /** Open the optional game over the current screen until the user goes to their report. */
+  castle?: boolean;
   chartReading?: boolean;
   /** a part of the view to bring into sight once it is open (its element id) */
   anchor?: 'invite';
