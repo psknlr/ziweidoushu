@@ -143,6 +143,32 @@ describe('asking, waiting and keeping', () => {
     expect(JSON.stringify(readingIntent(ANN))).not.toContain('alipay');
   });
 
+  test('a delayed or incomplete second frame cannot block or rewrite an Alipay link', async () => {
+    const order = { purchaseUrl: 'alipays://platformapi/startapp?appId=1', qrCode: 'https://mobilecodec.alipay.com/qr', expiresAt: Date.now() + 60000 };
+    const intent = { amount: 1, requestId: crypto.randomUUID(), initialTotal: 0 };
+    const headers = { 'Content-Type': 'application/x-ndjson; charset=utf-8' };
+    const encode = (s: string) => new TextEncoder().encode(s);
+    let out!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { out = controller; } });
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(stream, { headers }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(order) + '\n{', { headers }));
+    vi.stubGlobal('fetch', fetch);
+    const signal = new AbortController().signal;
+    out.enqueue(encode(JSON.stringify(order) + '\n'));
+    const link = await purchaseReading(ANN, signal, intent);
+    expect(link.purchaseUrl).toBe(order.purchaseUrl);
+    const qrImage = 'data:image/png;base64,AAAB';
+    const tail = JSON.stringify({ qrImage, purchaseUrl: 'https://other.invalid' }) + '\n';
+    out.enqueue(encode(tail.slice(0, 10)));
+    out.enqueue(encode(tail.slice(10)));
+    out.close();
+    expect(await link.picture).toEqual({ qrImage });
+    const interrupted = await purchaseReading(ANN, signal, intent);
+    expect(interrupted.purchaseUrl).toBe(order.purchaseUrl);
+    expect(await interrupted.picture).toEqual({ issue: 'network' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   test('credits that came are said once, and never for what was there before', () => {
     expect(lib.newCredits(ANN, 4)).toBe(0);
     expect(lib.newCredits(ANN, 6)).toBe(2);
