@@ -113,6 +113,31 @@
 .ny-reading { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; } .ny-reading > p { font-size: 15.5px; } .ny-reading .ny-text { align-self: flex-start; }
 .ny-page blockquote { margin: 0; padding: 12px 18px; border-left: 3px solid #eed9a9; border-radius: 0 14px 14px 0; background: rgb(var(--tint-rgb) / 0.06); line-height: 1.8; white-space: pre-line; font-size: 15px; }
 
+/* love and health, and the people of a group: what is asked */
+.ny-choice { padding: 14px 16px !important; border: 1px solid rgb(var(--gold-rgb) / 0.3) !important; border-radius: 16px; background: rgb(var(--gold-rgb) / 0.05); }
+.ny-choice legend { float: left; margin-bottom: 0; color: var(--gold-bright); font-size: 15px; font-weight: 700; } .ny-choice legend + * { clear: both; }
+.ny-chips > small { flex-basis: 100%; }
+.ny-who { align-self: center; }
+.ny-person { padding: 16px 18px !important; border: 1px solid rgb(var(--tint-rgb) / 0.16) !important; border-radius: 18px; gap: 14px !important; }
+.ny-person-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .ny-person-head b { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--text); }
+.ny-person-head i { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgb(var(--gold-rgb) / 0.6); color: var(--gold-bright); font: 700 14px/1 var(--font-display); }
+.ny-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .ny-form :is(input[type='date'], input[type='time']) { width: 100%; font-weight: 400; }
+.ny-check { line-height: 1.55; } .ny-check input { flex: 0 0 auto; }
+
+/* the finished sheet: its look, and what is beside it */
+.ny-sheet { display: flex; flex-direction: column; gap: 14px; }
+.ny-strip { padding: 4px 24px; } .ny-strip .ny-tabs { border: 0; }
+.ny-looks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 6px; font-size: 13px; color: var(--text-dim); }
+.ny-look { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 5px 15px 5px 7px; border-radius: 999px; border: 1px solid rgb(var(--tint-rgb) / 0.2); background: none; color: var(--text); font: 600 13.5px/1.3 var(--font-body); cursor: pointer; }
+.ny-look.active { border-color: #eed9a9; background: rgb(var(--gold-rgb) / 0.12); } .ny-look:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+.ny-look i { width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgb(0 0 0 / 0.35); background: #12132b; } .ny-look.parchment i { background: #ecdcb8; } .ny-look.bamboo i { background: repeating-linear-gradient(90deg, #dfc48d 0 6px, #b9965a 6px 7px); }
+.ny-basis { padding: 0 6px; font-size: 13.5px; } .ny-basis small { display: block; color: var(--text-faint); font-size: 12.5px; }
+.ny-voices { list-style: none; margin: 10px 0; padding: 10px 16px; border-radius: 14px; background: rgb(var(--tint-rgb) / 0.07); font-size: 14px; line-height: 1.8; } .ny-voices b { color: var(--gold-bright); } .ny-voices span { display: inline-block; min-width: 9.5em; color: var(--text-dim); } .ny-voices small { color: var(--text-faint); }
+.ny-chapter.sc { padding: 0; max-width: none; font-size: 16px; } .ny-chapter .sc-part { padding-top: 0; } .ny-chapter .sc-rule { display: none; } .ny-chapter .sc-part > header { text-align: left; } .ny-chapter .sc-lead { text-align: left; }
+.ny-areas > section > p { margin: 8px 0 0; font-size: 15.5px; line-height: 1.8; }
+.ny-upgrade { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; border-color: rgb(var(--gold-rgb) / 0.45); } .ny-upgrade > div { flex: 1 1 320px; } .ny-upgrade p { margin: 4px 0 0; color: var(--text-dim); }
+@media (max-width: 720px) { .ny-two { grid-template-columns: minmax(0, 1fr); } .ny-strip { padding: 2px 16px; } }
+
 /* the evidence behind a text */
 .ny-evidence { max-width: 600px; max-height: calc(100dvh - 56px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; }
 .ny-facts { display: grid; gap: 12px; margin-top: 12px; }

@@ -1,8 +1,8 @@
 /**
  * The New Year edition's routes (cloud/zixi/README.md, "The New Year edition"):
  *
- *   GET    /api/newyear              whether it is on, for anyone (no sign-in): { year, campaignOn, generationOn, perReferral }
- *   POST   /api/newyear/read         a report or a reading asked for → { outcome, job, balance }
+ *   GET    /api/newyear              whether it is on, for anyone (no sign-in): { year, campaignOn, generationOn, perReferral, combined, group }
+ *   POST   /api/newyear/read         a report, a reading or a group's reading asked for → { outcome, job, balance }
  *   GET    /api/newyear/jobs/{id}    the person's own job: pending, completed (with the result, for a day) or released
  *   DELETE /api/newyear/jobs/{id}    the server's copy dropped; with ?report=1, the report itself given up for good
  *
@@ -10,9 +10,9 @@
  * asked and the birth details; the tier, the balance, the chart and the price are the server's. The person's questions
  * a day are neither asked nor touched.
  */
-import { AREAS, PRESETS, outOfScope, type AreaId, type BirthInput, type NewYearFacts, type ReadingAsk, type ReadingKind } from '@ziwei/core';
+import { AREAS, GROUP_KINDS, GROUP_SIZE, LOVE_SITUATIONS, MEMBERS, PRESETS, ageAt, groupRefused, outOfScope, type AreaId, type BirthInput, type GroupKind, type GroupPerson, type LoveSituation, type NewYearFacts, type ReadingAsk, type ReadingKind, type TimeCertainty } from '@ziwei/core';
 import type { JobAsk, JobAuth, JobView } from './newyear-jobs.js';
-import { JOB_ID, NEW_YEAR_RULES, type LedgerJob, type NewYearRules, type NewYearStatus, type StartResult } from './newyear-ledger.js';
+import { JOB_ID, NEW_YEAR_RULES, priceOf, type LedgerJob, type NewYearRules, type NewYearStatus, type StartResult } from './newyear-ledger.js';
 
 export const NEW_YEAR = 2027;
 export const MOST_READ = 48 * 1024;
@@ -25,6 +25,9 @@ export interface NewYearEnv {
   NEWYEAR_GENERATION?: string;
   /** credits for each new person invited */
   NEWYEAR_PER_REFERRAL?: string;
+  /** what the two later editions cost: "free", "free:N" (the first free, then N earned credits each), "N", or off (newyear-ledger.ts) */
+  NEWYEAR_COMBINED?: string;
+  NEWYEAR_GROUP?: string;
 }
 
 export function newYearRules(env: NewYearEnv): NewYearRules {
@@ -36,6 +39,8 @@ export function newYearRules(env: NewYearEnv): NewYearRules {
     grantsOn: on(env.NEWYEAR_GRANTS),
     generationOn: on(env.NEWYEAR_GENERATION),
     perReferral: env.NEWYEAR_PER_REFERRAL && Number.isInteger(n) && n >= 0 && n <= 100 ? n : NEW_YEAR_RULES.perReferral,
+    combined: priceOf(env.NEWYEAR_COMBINED),
+    group: priceOf(env.NEWYEAR_GROUP),
   };
 }
 
@@ -72,28 +77,76 @@ export function birthOf(v: unknown): BirthInput | null {
 
 const isArea = (v: unknown): v is AreaId => (AREAS as readonly unknown[]).includes(v);
 
+const isTime = (v: unknown): v is TimeCertainty => v === 'exact' || v === 'approximate' || v === 'unknown';
+/** The minutes an approximate time may be off, or nothing for the usual two hours; null: not one of those offered. */
+const spreadOf = (time: TimeCertainty, v: unknown): { spread?: number } | null =>
+  v === undefined || v === 120 ? {} : time === 'approximate' && (v === 30 || v === 60) ? { spread: v } : null;
+
+/**
+ * The people of a group: two to six, their birth details and nothing that names them. The one who asks says of every
+ * other person that they agreed (for a child: that a parent or guardian did), one by one; without it nothing is read.
+ */
+function groupOf(v: unknown): { kind: GroupKind; people: GroupPerson[] } | { error: string } {
+  if (!isData(v) || !(GROUP_KINDS as unknown[]).includes(v.kind) || !Array.isArray(v.people)) return { error: 'group' };
+  if (v.people.length < GROUP_SIZE.least || v.people.length > GROUP_SIZE.most) return { error: 'size' };
+  const people: GroupPerson[] = [];
+  for (const [i, p] of (v.people as unknown[]).entries()) {
+    const input = isData(p) ? birthOf(p.input) : null;
+    if (!isData(p) || !input) return { error: 'birth' };
+    if (!isTime(p.time)) return { error: 'time' };
+    const spread = spreadOf(p.time, p.spread);
+    if (!spread) return { error: 'spread' };
+    if (i > 0 && p.agreed !== true) return { error: 'agreed' };
+    people.push({ input, time: p.time, ...spread, ...(p.health === true && ageAt(input, NEW_YEAR) >= 18 ? { health: true } : {}) });
+  }
+  const kind = v.kind as GroupKind;
+  const no = groupRefused(kind, people, NEW_YEAR);
+  return no ? { error: no } : { kind, people };
+}
+
 /** What the page asked, each part looked at; or the reason it is refused. */
 export function askOf(body: unknown): { id: string; ask: JobAsk } | { error: string; scope?: string } {
   if (!isData(body)) return { error: 'body' };
   const id = String(body.requestId ?? '');
   if (!JOB_ID.test(id)) return { error: 'request_id' };
   const kind = body.type;
-  if (kind !== 'report' && kind !== 'reading') return { error: 'type' };
-  const input = birthOf(body.input);
-  const restored = kind === 'reading' && body.input === undefined && isData(body.restoredFacts);
+  if (kind !== 'report' && kind !== 'reading' && kind !== 'group') return { error: 'type' };
+  const group = kind === 'group' ? groupOf(body.group) : null;
+  if (group && 'error' in group) return group;
+  // a group stands under its first person, who is the one who asks
+  const input = group ? group.people[0]!.input : birthOf(body.input);
+  const restored = kind === 'reading' && body.input === undefined && isData(body.restoredFacts) ? (body.restoredFacts as unknown as NewYearFacts) : null;
   if (!input && !restored) return { error: 'birth' };
   if (input && body.restoredFacts !== undefined) return { error: 'birth' };
   const preset = String(body.preset ?? '');
   if (!Object.hasOwn(PRESETS, preset)) return { error: 'preset' };
   if (body.lang !== 'en' && body.lang !== 'zh') return { error: 'lang' };
-  if (body.time !== 'exact' && body.time !== 'approximate' && body.time !== 'unknown') return { error: 'time' };
-  if (!isArea(body.focus)) return { error: 'focus' };
+  const time = group ? group.people[0]!.time : body.time;
+  if (!isTime(time)) return { error: 'time' };
+  const spread = group ? {} : spreadOf(time, body.spread);
+  if (!spread) return { error: 'spread' };
+  const focus = group ? 'family' : body.focus;
+  if (!isArea(focus)) return { error: 'focus' };
   const context = body.context === undefined ? '' : short(body.context, MOST.context);
   if (context === null) return { error: 'context' };
   // someone in danger is not written a letter about their year
   if (outOfScope(context) === 'crisis') return { error: 'out_of_scope', scope: 'crisis' };
-  const ask: JobAsk = { kind, year: NEW_YEAR, lang: body.lang, ...(input ? { input } : { restoredFacts: body.restoredFacts as NewYearFacts }), preset, time: body.time, focus: body.focus, ...(context ? { context } : {}) };
-  if (kind === 'report') return { id, ask };
+  const ask: JobAsk = { kind, year: NEW_YEAR, lang: body.lang, ...(input ? { input } : { restoredFacts: restored! }), preset, time, focus, ...(context ? { context } : {}), ...spread };
+  if (group) {
+    // braces are how a person is written here: one that stands for nobody would be a name or a mistake
+    const marks = [...context.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!);
+    if (marks.some((k) => !(MEMBERS.slice(0, group.people.length) as string[]).includes(k))) return { error: 'context' };
+    return { id, ask: { ...ask, group } };
+  }
+  // a restored report carries no birthday: its facts say whether the person is under 18, and where they are from before
+  // that was noted the reading is the plain one
+  const adult = input ? ageAt(input, NEW_YEAR) >= 18 : !restored?.minor;
+  const loveOf = (v: unknown): { love?: LoveSituation } | null => (v === undefined || (restored && !restored.minor && !restored.threads) ? {} : adult && (LOVE_SITUATIONS as unknown[]).includes(v) ? { love: v as LoveSituation } : null);
+  if (kind === 'report') {
+    const love = loveOf(body.love);
+    if (!love) return { error: adult ? 'love' : 'adults_only' };
+    return { id, ask: { ...ask, ...(body.combined === true ? { combined: true } : {}), ...love, ...(body.health === true ? { health: true } : {}) } };
+  }
 
   const report = String(body.reportId ?? '');
   if (!JOB_ID.test(report)) return { error: 'report_id' };
@@ -107,7 +160,9 @@ export function askOf(body: unknown): { id: string; ask: JobAsk } | { error: str
   if (r.kind === 'followup' && !passage) return { error: 'passage' };
   const scope = outOfScope(question);
   if (scope) return { error: 'out_of_scope', scope };
-  const reading: ReadingAsk = { kind: r.kind as ReadingKind, question, ...(isArea(r.area) ? { area: r.area } : {}), ...(whole(r.month, 1, 12) && r.kind === 'month' ? { month: r.month } : {}), ...(passage ? { passage } : {}) };
+  const love = r.kind === 'topic' && r.area === 'relationships' ? loveOf(r.love) : {};
+  if (!love) return { error: adult ? 'love' : 'adults_only' };
+  const reading: ReadingAsk = { kind: r.kind as ReadingKind, question, ...(isArea(r.area) ? { area: r.area } : {}), ...(whole(r.month, 1, 12) && r.kind === 'month' ? { month: r.month } : {}), ...(passage ? { passage } : {}), ...love };
   return { id, ask: { ...ask, report, reading } };
 }
 
@@ -117,9 +172,12 @@ const digest = async (value: unknown): Promise<string> => hex(await crypto.subtl
 /** The same details in the same order whatever order they came in: birthOf builds them so. */
 const proof = (id: string, facts: NewYearFacts, preset: string, time: string) =>
   digest(['report-facts-v1', NEW_YEAR, id, preset, time, facts]);
+/** A chart as it was given, an approximate time with its range. */
+const chartDigest = (input: BirthInput | undefined, preset: string, time: string, year: number, spread?: number, more: unknown[] = []): Promise<string> =>
+  digest([input, preset, time, year, ...(spread ? [spread] : []), ...more]);
 export const profileDigest = (ask: JobAsk): Promise<string> => ask.restoredFacts && ask.report
   ? proof(ask.report, ask.restoredFacts, ask.preset, ask.time)
-  : digest([ask.input, ask.preset, ask.time, ask.year]);
+  : chartDigest(ask.input, ask.preset, ask.time, ask.year, ask.spread, ask.group ? [ask.group] : []);
 export const askDigest = (ask: JobAsk): Promise<string> => digest(ask);
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}): Response =>
@@ -159,8 +217,10 @@ export async function matchReport(request: Request, deps: NewYearDeps): Promise<
     const input = birthOf(v.input);
     const restored = !input && isData(v.restoredFacts);
     if (!input && !restored) return json({ error: 'fields' }, 400);
+    const spread = input && isTime(v.time) ? spreadOf(v.time, v.spread) : {};
+    if (!spread) return json({ error: 'fields' }, 400);
     const hash = restored ? await proof(v.reportId, v.restoredFacts as NewYearFacts, v.preset, v.time)
-      : await digest([input, v.preset, v.time, NEW_YEAR]);
+      : await chartDigest(input!, v.preset, v.time, NEW_YEAR, spread.spread);
     const match = await deps.ledger<{ ok: boolean }>('newyear/matches', { id: v.reportId, digest: hash, restored });
     return json({ matched: match.ok });
   } catch (error) {
@@ -182,7 +242,7 @@ export async function newYearRead(request: Request, deps: NewYearDeps): Promise<
   const { id, ask } = asked;
   let started: StartResult;
   try {
-    const claim = { id, kind: ask.kind, digest: await askDigest(ask), profile: await profileDigest(ask), restored: !!ask.restoredFacts, ...(ask.report ? { report: ask.report } : {}) };
+    const claim = { id, kind: ask.kind, digest: await askDigest(ask), profile: await profileDigest(ask), restored: !!ask.restoredFacts, ...(ask.report ? { report: ask.report } : {}), ...(ask.combined ? { combined: true } : {}) };
     started = await deps.ledger<StartResult>('newyear/start', claim);
     if (started.outcome === 'invite_required' && ask.kind === 'reading' && !deps.unlimited &&
         isData(body) && body.usePaid === true && await deps.canPay?.() === true) {
@@ -269,8 +329,8 @@ export async function newYearJob(method: string, id: string, forGood: boolean, d
 }
 
 export const newYearPublic = (env: NewYearEnv): Response => {
-  const { campaignOn, generationOn, perReferral } = newYearRules(env);
-  return json({ year: NEW_YEAR, campaignOn, generationOn, perReferral });
+  const { campaignOn, generationOn, perReferral, combined, group } = newYearRules(env);
+  return json({ year: NEW_YEAR, campaignOn, generationOn, perReferral, combined, group });
 };
 
 export type { NewYearStatus };

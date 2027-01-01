@@ -18,7 +18,7 @@ export function sampleFacts(): NewYearFacts {
   return facts;
 }
 
-const month = (n: number, observation: string, action: string) => ({ month: n, observation, action, refs: [`bz.month.${n}`] });
+const month = (n: number, refs: string[], observation: string, action: string) => ({ month: n, observation, action, refs });
 
 export const SAMPLE_REPORT: Record<ReportLang, NewYearReport> = {
   en: {
@@ -34,6 +34,43 @@ export const SAMPLE_REPORT: Record<ReportLang, NewYearReport> = {
       { system: 'bazi', text: 'Your Day Master is Yi Wood. After the Start of Spring, the year’s stem is Ding Fire. Wood produces Fire, and both stems are yin. In the Ten Gods system, that relationship is called Eating God. Its link with creative expression suggests teaching what comes naturally to you. One symbol alone cannot tell you how the year will go.', refs: ['bz.day', 'bz.year'] },
       { system: 'astro', text: 'You turn 33 in September. Annual profections move from the ninth house to the tenth on your birthday. You might start with learning and teaching, then pull together examples of what others can now do. If the opportunity comes earlier, take it on its merits.', refs: ['as.before', 'as.after'] },
     ],
+    together: {
+      opening: 'Three traditions have read one birth date. When two of them point the same way, that isn’t extra proof, because all three start from the same moment. What you get is up to three different questions about the same part of life.',
+      threads: [
+        { id: 'career', text: 'Zi Wei Dou Shu has Ju Men with Hua Ji in your Career Palace, and asks you to slow down and say exactly what you mean. In BaZi the year’s stem opposes your month pillar, which tradition reads as work being rearranged. Western astrology reaches your tenth house in September, with Mercury as lord of the year, and asks what you can show. One voice holds back and two move on.', ask: 'Settle the wording first and the rearranging second. What has to be written down before the project starts, and what can wait until September?' },
+        { id: 'finances', text: 'Tian Tong with Hua Quan in your Wealth Palace is about who decides on resources. In BaZi a ten-year cycle of Indirect Wealth opens on May 16, a name linked with openings and favours. Both lean towards acting, for different reasons: one is about deciding, the other about what you agree to.', ask: 'Which extra work would you take on only once the terms are agreed?' },
+        { id: 'family', text: 'Only BaZi speaks here. The year’s branch rubs against your year pillar, which stands for family and where you come from. The other two say nothing, and that silence is no sign of trouble.', ask: 'Is there one family arrangement that everyone quietly finds awkward?' },
+        { id: 'learning', text: 'Tai Yin with Hua Lu points to something you already have, and Eating God to explaining it. Until your birthday the ninth house, with Venus as lord of the year, adds a steadier note: learn in company.', ask: 'Who would you like to learn with before you start teaching?' },
+      ],
+      dates: 'The year has no single first day. BaZi turns on February 4 and Zi Wei Dou Shu on February 6. Your ten-year cycle in BaZi changes on May 16, and the Western year on your birthday, September 16. Use them as four moments to look again. None of them is a lucky or an unlucky day.',
+    },
+    love: {
+      situation: 'together',
+      text: [
+        'None of the three traditions has anything special to say about love in this particular year, and that is neither a good sign nor a bad one. What they have is your birth chart, and there each of them asks a different question. In Zi Wei Dou Shu, Tai Yang stands in your Partner Palace, and the ten-year period you are in runs through the same palace. Tradition links this star with giving and looking out for others. You already look out for a whole team, so the question is a plain one: does your partner get the care you would choose to give first, or the care that is left over on Friday evening?',
+        'BaZi keeps a place for a partner in the day branch. In your chart it holds Hurting Officer, a name for questioning and improving. At work, an eye for what could be better is welcome. At home, the same remark can sound like a correction. Before you offer an idea, you could ask whether an idea is wanted just now, or an ear.',
+        'Western astrology has your natal Venus in Scorpio, which tradition links with honesty and trust, and house 7, the house of partners and agreements, in Pisces. So there are three subjects: giving, correcting and trusting. They do not add up to one answer, and they needn’t. Start with the one you recognise from last month.',
+      ],
+      notice: 'When a weekend has to change, who hears it first: your partner, or the person who called?',
+      say: 'I said yes to the project, and I don’t want us to pay for it. Which half-day matters most to you this month? I’ll keep that one free. If something breaks into it, I’ll tell you before I answer the call.',
+      tryThis: 'For two weeks, leave your phone in another room from dinner until bedtime. Then each of you writes down, separately, what was missed. Compare the two notes.',
+      dates: 'From May 6 the Zi Wei month sits on your Partner Palace, and on May 16 your ten-year cycle in BaZi changes, so the middle of May is a natural time to put two calendars side by side. Your birthday, September 16, is a good day to ask how the arrangement has felt. Both are reminders to talk. Neither says what will come of it.',
+      ask: 'When did you last ask a question at home that you didn’t already know the answer to?',
+      refs: ['zw.natal.3', 'zw.decade', 'bz.partner', 'as.venus', 'as.seventh'],
+    },
+    health: {
+      text: [
+        'Here the traditions are asked about rest and pace, and about nothing else. In Zi Wei Dou Shu, Qi Sha stands in the palace that tradition names after health, and its theme is deciding quickly and working alone. That describes a habit, not a body: people who decide alone often rest alone as well, and only once everything is done. Tai Yin takes Hua Lu in your Inner Life Palace, which points the other way, to quiet things that are already there to be used.',
+        'In BaZi the year’s stem is Eating God, a name linked with expression and also with ease. It asks whether teaching a colleague can lighten your week as well as fill it. Count the hours after the first lesson, and you will have your own answer.',
+        'Western astrology dates the question. Uranus squares your Ascendant from June 5 to July 11 and again from November 23, and asks which routine could be done another way. All three lean towards loosening something this year, each for a reason of its own, and that remains your choice.',
+      ],
+      rest: 'You have rested when you can sit down without reaching for the next thing. For some people that takes ten minutes and for others an afternoon. Notice which it is for you, on a working day and on a Sunday.',
+      energy: 'For one week, put a small plus or minus beside each thing in your calendar, according to how you felt an hour later. Look for the plus that costs the least time, and for the minus that nobody would miss.',
+      tryThis: 'Choose a fixed time to end the working day on two evenings a week, and do the same small thing each time you stop: close the laptop, open a window, walk around the block. Try it for two weeks.',
+      dates: 'June 5 to July 11 is a fitting stretch to try one habit another way, and November 23 a good day to ask whether it has lasted. Your birthday, September 16, falls in between and makes a natural halfway point. None of these days says anything about how you will feel.',
+      ask: 'What would you stop doing first if being tired were a good enough reason?',
+      refs: ['zw.rest', 'zw.hua.lu', 'bz.year', 'as.sixth', 'as.pass.3', 'as.pass.8'],
+    },
     areas: [
       { id: 'career', headline: 'Start with one milestone and a deputy you trust.', opportunity: 'A project lead can decide who answers which questions, and can agree it at the start.', constraint: 'If everything still comes to you, the title only adds calls.', action: 'At the kickoff, bring a real support request and let your deputy write down what they would do.', example: 'You and your deputy each write down an answer. If the two match, let them handle the next one. If they differ, find out what information was missing.', refs: ['zw.hua.ji', 'zw.natal.1'] },
       { id: 'finances', headline: 'Compare the new responsibilities with the rewards.', opportunity: 'Making the work visible in a portfolio is one way to express the Eating God theme.', constraint: 'Any change in pay depends on the agreement you reach, not on the chart.', action: 'Ask who will assess your contribution and when. Keep track of time spent coordinating and rework avoided.', refs: ['bz.year', 'zw.hua.quan'] },
@@ -44,18 +81,18 @@ export const SAMPLE_REPORT: Record<ReportLang, NewYearReport> = {
     ],
     seasons: ['Find something you can teach', 'Test how the team works when you step away', 'Turn experience into something others can use', 'Bring results to the review'],
     months: [
-      month(1, 'Trace the source of pressure.', 'Write down what prompted the last three requests to work overtime.'),
-      month(2, 'Someone has done this before you.', 'Ask a former project lead which task they wish they had handed over first.'),
-      month(3, 'Try a different method.', 'Let a newcomer handle one request using only your notes.'),
-      month(4, 'Compare commitments.', 'Ask each partner to list what they can take on.'),
-      month(5, 'Arrange backup with a peer.', 'Start by covering for each other for a short break.'),
-      month(6, 'Pick a clumsy process.', 'Explain what slows you down and suggest an alternative.'),
-      month(7, 'Six months of experience is enough for a short lesson.', 'Give the lesson and ask a listener what helped.'),
-      month(8, 'Check actual hours against promised resources.', 'Agree on the scope of the next phase.'),
-      month(9, 'An extra invitation has a cost.', 'Before accepting one, check your calendar and protect a full weekend.'),
-      month(10, 'A review goes better with evidence.', 'Bring two concrete results and ask your manager how they judge success.'),
-      month(11, 'Urgent work displaces something.', 'When an urgent request arrives, ask which existing task can move back.'),
-      month(12, 'Pass on what you’ve learned.', 'Tell a colleague one thing and write down what you’d like to learn next.'),
+      month(1, ['zw.month.2026-12-09', 'bz.year.before'], 'Until January 7 the Zi Wei month sits on your Career Palace, and BaZi is still in the old Bing-Wu year. Read January as the end of last year’s story.', 'Write down what prompted the last three requests to work overtime.'),
+      month(2, ['bz.year', 'zw.year'], 'BaZi turns the year on February 4 and Zi Wei Dou Shu on February 6. For two days the calendars disagree, and neither is wrong.', 'Ask a former project lead which task they wish they had handed over first.'),
+      month(3, ['zw.month.2027-03-08'], 'From March 8 the month’s Life Palace sits on your Wealth Palace. A handover costs hours before it saves any.', 'Let a newcomer handle one request using only your notes, and count the hours it took.'),
+      month(4, ['bz.month.4'], 'The Jia-Chen month opens on April 5 under Rob Wealth, BaZi’s name for sharing and splitting. Two teams can each assume the other has time.', 'Ask each partner to list what they can take on and what they cannot.'),
+      month(5, ['bz.decade.after', 'zw.month.2027-05-06'], 'On May 16 your ten-year cycle in BaZi moves on to Ji-Si. From May 6 the Zi Wei month sits on your Partner Palace, so home and work ask for attention in the same weeks.', 'Arrange cover with a peer first, then promise a Saturday.'),
+      month(6, ['as.pass.3', 'bz.month.6'], 'Uranus squares your Ascendant from June 5 to July 11, and the Bing-Wu month brings Hurting Officer. Two traditions put the same question: which routine no longer fits?', 'Pick a clumsy process, explain what slows you down and suggest an alternative.'),
+      month(7, ['bz.month.7', 'bz.year'], 'The Ding-Wei month repeats the year’s own pillar from July 7, with Eating God once more. Six months of experience is enough for a short lesson.', 'Give the lesson and ask a listener what helped.'),
+      month(8, ['as.pass.5', 'bz.month.8'], 'Jupiter squares your Midheaven from August 16 to August 25, while the Wu-Shen month brings Direct Wealth, a name for steady work.', 'Check actual hours against promised resources, and agree on the scope of the next phase.'),
+      month(9, ['as.before', 'as.after', 'zw.month.2027-09-01'], 'Your birthday on September 16 moves the annual profection from house 9 to house 10. Until September 29 the Zi Wei month still sits on your Inner Life Palace, so ask what the new role costs you as well as what it shows.', 'Pair one result the team can show with a count of the weekends you kept.'),
+      month(10, ['bz.month.10'], 'The Geng-Xu month opens on October 8 under Direct Officer, which BaZi links with how good work is judged.', 'Bring two concrete results and ask your manager how they judge success.'),
+      month(11, ['as.pass.7', 'bz.month.11'], 'Jupiter meets your natal Sun from November 10 to November 22. The Xin-Hai month, which opens on November 7, brings Seven Killings, a name for urgency.', 'When an urgent request arrives, ask which existing task can move back.'),
+      month(12, ['zw.month.2027-11-28'], 'From November 28 to December 27 the Zi Wei month sits on your Friends Palace. Think of who made a free afternoon possible.', 'Thank one person for something specific, and write down what you’d like to learn next.'),
     ],
     actions: [
       { title: 'Hand over one task only you could do', detail: 'In spring.' },
@@ -81,6 +118,43 @@ export const SAMPLE_REPORT: Record<ReportLang, NewYearReport> = {
       { system: 'bazi', text: '你的日主是乙木。立春之后，流年天干是丁火。木生火，两者同属阴，十神里把这种关系叫食神。它与表达、创作的联想，提示你可以把做得顺手的事教给别人。单凭一个符号，说不出这一年会怎样。', refs: ['bz.day', 'bz.year'] },
       { system: 'astro', text: '你九月满 33 岁。小限在生日当天从第九宫走到第十宫。可以先学、先教，之后再把别人已经能做的事整理成例子。机会若来得更早，就按机会本身来判断。', refs: ['as.before', 'as.after'] },
     ],
+    together: {
+      opening: '三种传统读的是同一个出生时刻。其中两家说法相近，并不等于多了一份证据，因为它们的起点本来就相同。它们能给你的，是对同一件事的几种不同问法。',
+      threads: [
+        { id: 'career', text: '紫微看到巨门在官禄宫化忌，提醒你慢一点，把话说清楚。八字里，流年天干与月柱相冲，传统上看作工作要重新安排。西方占星到九月走进第 10 宫，年主星是水星，问的是你能拿出什么给人看。一家要你稳一稳，两家要你往前走。', ask: '那就先定说法，再动安排。哪些话要在项目开始之前写下来，哪些可以等到九月？' },
+        { id: 'finances', text: '天同在财帛宫化权，说的是资源由谁来定。八字从 5 月 16 日起换到偏财大运，传统上联系到机会与人情往来。两家都偏向行动，理由却不一样：一个关于决定，一个关于答应什么。', ask: '哪些额外的事，要先谈好条件你才肯接？' },
+        { id: 'family', text: '这里只有八字开口：流年地支与年柱相刑，年柱代表家族与来处。另外两家没有说法，没有说法并不是坏兆头。', ask: '家里有没有一个安排，大家都觉得别扭却没人说？' },
+        { id: 'learning', text: '太阴化禄，指向你已经有的东西；食神，指向把它讲出来。生日之前，第 9 宫的年主星是金星，语气更稳：和别人一起学。', ask: '在开始教别人之前，你想先和谁一起学？' },
+      ],
+      dates: '这一年没有唯一的第一天。八字在 2 月 4 日换年，紫微在 2 月 6 日换年，八字大运在 5 月 16 日更替，西方的一年从 9 月 16 日生日算起。把它们当作四次回头看看的时机，没有哪一天是吉日或凶日。',
+    },
+    love: {
+      situation: 'together',
+      text: [
+        '今年这一年，三家对感情都没有特别的说法，这既不是好兆头，也不是坏兆头。它们有话说的是你的本命盘，而且各问各的。紫微斗数里，太阳落在本命夫妻宫，你现在走的大限也正好行到这一宫，传统上联系到付出与照应他人。你平时已经照应着一整个团队，所以问题很直接：伴侣得到的，是你最想先给的那一份，还是星期五晚上剩下的那一份？',
+        '八字把日支看作伴侣的位置，你这里的主气是伤官，说的是质疑与改进。工作上，一眼看出哪里能更好，是长处；回到家里，同一句话就可能听着像在挑毛病。开口之前，不妨先问一声：你现在是想听听办法，还是想有人听你说？',
+        '西方占星里，你的本命金星在天蝎座，传统上看重坦诚与信任；第 7 宫在双鱼座，说的是伴侣与合作。这样就有了三个题目：付出、纠正、信任。它们合不成一个答案，也不需要合成一个。从上个月里最眼熟的那一个开始就好。',
+      ],
+      notice: '周末的安排要变的时候，最先知道的是伴侣，还是打电话来的那个人？',
+      say: '项目我答应下来了，但我不想让我们俩来承担后果。这个月哪半天对你最要紧？那半天我空出来。要是临时有事，我先跟你说，再去接电话。',
+      tryThis: '试两个星期：从晚饭到睡前，把手机放到另一个房间。到时候两个人各写一句漏掉了什么，再对着看。',
+      dates: '5 月 6 日起，紫微的流月命宫落在夫妻宫；5 月 16 日，八字换一步大运。所以五月中旬正适合把两个人的日历摆到一起。9 月 16 日你生日，可以问一问这样安排下来感觉怎么样。这两天只是提醒你们聊一聊，不说明会聊出什么结果。',
+      ask: '上一次在家里问一个自己不知道答案的问题，是什么时候？',
+      refs: ['zw.natal.3', 'zw.decade', 'bz.partner', 'as.venus', 'as.seventh'],
+    },
+    health: {
+      text: [
+        '这里只向三家请教休息与节奏，别的一概不问。紫微斗数里，七杀落在传统上以健康命名的疾厄宫，说的是决断与独当一面。这说的是习惯，不是身体：习惯一个人拿主意的人，往往也一个人歇，而且要等所有事都做完才歇。太阴化禄落在本命福德宫，说的是另一面：有些安静的事，本来就在手边，可以先用起来。',
+        '八字里，流年天干是食神，说的是把会的东西讲给别人，传统上也带着从容的意思。它问的是：教会一位同事，能不能让你这一周轻一点，而不是更满。讲完第一次，数一数花了几个小时、省了几个小时，答案就在你自己手里。',
+        '西方占星给出了日子：6 月 5 日到 7 月 11 日，还有 11 月 23 日以后，行运天王星与本命上升成刑，问的是哪个习惯可以换一种做法。三家今年都偏向把什么松一松，理由各不相同，松不松、松哪里，由你决定。',
+      ],
+      rest: '能坐下来，不急着去够下一件事，就算真的歇下来了。有人要十分钟，有人要一个下午。留意一下你要多久，工作日和星期天各看一次。',
+      energy: '用一个星期，在日程里每件事旁边画个小加号或小减号，按做完一小时以后的感觉来画。找出最不花时间的那个加号，再找出没有人会想念的那个减号。',
+      tryThis: '每周选两个晚上，定一个收工的时间。收工时都做同一件小事：合上电脑，开一扇窗，或者下楼走一圈。先试两个星期。',
+      dates: '6 月 5 日到 7 月 11 日，适合把一个习惯换个做法；11 月 23 日，适合问一问它有没有留下来。9 月 16 日你生日，正好在中间，可以当作半程。这几天并不说明你那时会感觉怎么样。',
+      ask: '如果“累了”本身就是足够的理由，你会先停下哪一件事？',
+      refs: ['zw.rest', 'zw.hua.lu', 'bz.year', 'as.sixth', 'as.pass.3', 'as.pass.8'],
+    },
     areas: [
       { id: 'career', headline: '从一个里程碑和一位信得过的副手开始', opportunity: '牵头的人可以在一开始就约定，哪些问题由谁来答。', constraint: '如果什么都还是找你，头衔只会带来更多电话。', action: '启动会上带一个真实的支持请求，请副手写下会怎么处理。', example: '你和副手各写一份答案。两份一致，下一次就交给对方；不一致，就找出缺了哪条信息。', refs: ['zw.hua.ji', 'zw.natal.1'] },
       { id: 'finances', headline: '把新增的责任和回报放在一起看', opportunity: '把做过的事整理成作品集，是表达食神这个主题的一种方式。', constraint: '薪酬会不会变，取决于你们谈成什么，与命盘无关。', action: '问清楚由谁、在什么时候评估你的贡献，并记下花在协调上的时间和避免的返工。', refs: ['bz.year', 'zw.hua.quan'] },
@@ -91,18 +165,18 @@ export const SAMPLE_REPORT: Record<ReportLang, NewYearReport> = {
     ],
     seasons: ['找到一件可以教的事', '试试你不在时团队怎么运转', '把经验变成别人用得上的东西', '带着结果去谈'],
     months: [
-      month(1, '看看压力从哪里来。', '写下最近三次加班各是因为什么。'),
-      month(2, '有人走过这条路。', '请教一位做过项目负责人的同事：最希望早点交出去的是哪件事。'),
-      month(3, '换一种方法。', '请一位新人只看你的笔记，处理一个请求。'),
-      month(4, '对一对各自的承诺。', '请每个合作方列出自己能承担什么。'),
-      month(5, '和同伴互相照应。', '先从替对方顶一次短假开始。'),
-      month(6, '挑一个别扭的流程。', '说清楚它慢在哪里，并提出一个替代办法。'),
-      month(7, '半年的经验，够讲一堂短课。', '讲一次，再问听的人哪一点有用。'),
-      month(8, '把实际工时和承诺的资源对一对。', '谈定下一阶段的范围。'),
-      month(9, '多答应一件事，就有代价。', '答应之前先看日历，留出一个完整的周末。'),
-      month(10, '有依据，谈起来更顺。', '带两个具体的结果去谈，并问主管怎样算做得好。'),
-      month(11, '急事总会挤掉别的事。', '急活来的时候，问一句：哪件原有的工作可以往后放。'),
-      month(12, '把学到的传下去。', '告诉同事一个心得，也写下明年想学什么。'),
+      month(1, ['zw.month.2026-12-09', 'bz.year.before'], '1 月 7 日之前，紫微的流月命宫还在官禄宫，八字也仍是丙午年。一月更像去年的尾声。', '写下最近三次加班各是因为什么。'),
+      month(2, ['bz.year', 'zw.year'], '八字在 2 月 4 日换年，紫微在 2 月 6 日换年。中间两天，两种历法说法不同，谁也没有错。', '请教一位做过项目负责人的同事：最希望早点交出去的是哪件事。'),
+      month(3, ['zw.month.2027-03-08'], '3 月 8 日起，流月命宫落在财帛宫。交接一件事，总是先花时间，后省时间。', '请一位新人只看你的笔记处理一个请求，并记下用了几个小时。'),
+      month(4, ['bz.month.4'], '4 月 5 日进入甲辰月，月干为劫财，在八字里说的是分享与分担。两个团队都可能以为对方还有余力。', '请每个合作方列出能承担什么、不能承担什么。'),
+      month(5, ['bz.decade.after', 'zw.month.2027-05-06'], '5 月 16 日，八字大运换到己巳；5 月 6 日起，紫微流月命宫落在夫妻宫。家里和工作会在同几个星期里需要你。', '先和同伴约好谁来顶班，再许下一个周六。'),
+      month(6, ['as.pass.3', 'bz.month.6'], '6 月 5 日至 7 月 11 日，行运天王星与上升成刑；丙午月又带来伤官。两种传统问的是同一件事：哪个习惯已经不合用？', '挑一个别扭的流程，说清楚它慢在哪里，并提出一个替代办法。'),
+      month(7, ['bz.month.7', 'bz.year'], '7 月 7 日起的丁未月，与流年同一干支，食神再次出现。半年的经验，够讲一堂短课。', '讲一次，再问听的人哪一点有用。'),
+      month(8, ['as.pass.5', 'bz.month.8'], '8 月 16 日至 25 日，行运木星与天顶成刑；戊申月的月干是正财，说的是踏实经营。', '把实际工时和承诺的资源对一对，谈定下一阶段的范围。'),
+      month(9, ['as.before', 'as.after', 'zw.month.2027-09-01'], '9 月 16 日生日，小限从第 9 宫走到第 10 宫。9 月 29 日之前，紫微流月命宫仍在福德宫：新角色带来什么，也要问它占去什么。', '拿出一个团队可以展示的成果，同时数一数守住了几个周末。'),
+      month(10, ['bz.month.10'], '10 月 8 日进入庚戌月，月干为正官，八字里说的是怎样算做得好。', '带两个具体的结果去谈，并问主管怎么判断。'),
+      month(11, ['as.pass.7', 'bz.month.11'], '11 月 10 日至 22 日，行运木星与本命太阳相合；11 月 7 日起的辛亥月，月干为七杀，说的是紧迫。', '急活来的时候，问一句：哪件原有的工作可以往后放。'),
+      month(12, ['zw.month.2027-11-28'], '11 月 28 日至 12 月 27 日，紫微流月命宫落在仆役宫。想一想，是谁让你有过空闲的下午。', '为一件具体的事谢谢一个人，也写下明年想学什么。'),
     ],
     actions: [
       { title: '交出一件只有你会做的事', detail: '春天完成。' },

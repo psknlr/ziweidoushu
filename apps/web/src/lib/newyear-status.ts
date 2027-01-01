@@ -5,7 +5,10 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export interface NewYearJobRef { id: string; kind: 'report' | 'reading'; report: string | null; at: number }
+export interface NewYearJobRef { id: string; kind: 'report' | 'reading' | 'group'; report: string | null; at: number }
+/** One of the later editions: whether this person's free one is there, and the earned credits for one after it. */
+export interface Standing { free: 'ready' | 'held' | 'used' | 'never'; cost: number | null }
+export interface Price { free: boolean; cost: number | null }
 export interface NewYearBalance {
   campaignOn: boolean;
   generationOn: boolean;
@@ -18,10 +21,13 @@ export interface NewYearBalance {
   held: number;
   spent: number;
   available: number;
+  /** the three traditions read together, and a reading for several people; null: not offered here */
+  combined: Standing | null;
+  group: Standing | null;
   pending: NewYearJobRef[];
 }
 /** Known without signing in (GET /api/newyear). */
-export interface NewYearOffer { campaignOn: boolean; generationOn: boolean; perReferral: number }
+export interface NewYearOffer { campaignOn: boolean; generationOn: boolean; perReferral: number; combined: Price | null; group: Price | null }
 
 interface State { balance: NewYearBalance | null; offer: NewYearOffer | null }
 let state: State = { balance: null, offer: null };
@@ -39,6 +45,19 @@ export const useNewYear = (): State => useSyncExternalStore(subscribe, getNewYea
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 const id = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null);
+
+const cost = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null);
+const standing = (v: unknown): Standing | null => {
+  const s = v as Partial<Standing> | null | undefined;
+  return s && (s.free === 'ready' || s.free === 'held' || s.free === 'used' || s.free === 'never') ? { free: s.free, cost: cost(s.cost) } : null;
+};
+const price = (v: unknown): Price | null => {
+  const p = v as Partial<Price> | null | undefined;
+  return p && typeof p === 'object' && typeof p.free === 'boolean' ? { free: p.free, cost: cost(p.cost) } : null;
+};
+/** Whether someone can have one now, and for how many credits (0: free); null: not now, or not here. */
+export const priceNow = (s: Standing | null | undefined, balance: Pick<NewYearBalance, 'available' | 'unlimited'>): number | null =>
+  !s ? null : balance.unlimited || s.free === 'ready' ? 0 : s.free !== 'held' && s.cost !== null && balance.available >= s.cost ? s.cost : null;
 
 /** The `newYear` of GET /api/promo, or the `status` of a request for a report. Anything else is ignored. */
 export function noteNewYear(data: unknown): void {
@@ -59,9 +78,11 @@ export function noteNewYear(data: unknown): void {
       held: count(d.held),
       spent: count(d.spent),
       available: count(d.available),
-      pending: pending.flatMap((p) => (id(p.id) && (p.kind === 'report' || p.kind === 'reading') ? [{ id: p.id as string, kind: p.kind, report: id(p.report), at: count(p.at) }] : [])),
+      combined: standing(d.combined),
+      group: standing(d.group),
+      pending: pending.flatMap((p) => (id(p.id) && (p.kind === 'report' || p.kind === 'reading' || p.kind === 'group') ? [{ id: p.id as string, kind: p.kind, report: id(p.report), at: count(p.at) }] : [])),
     },
-    offer: { campaignOn: d.campaignOn === true, generationOn: d.generationOn === true, perReferral: count(d.perReferral) },
+    offer: { campaignOn: d.campaignOn === true, generationOn: d.generationOn === true, perReferral: count(d.perReferral), combined: offered(standing(d.combined)), group: offered(standing(d.group)) },
   });
 }
 
@@ -70,11 +91,13 @@ export async function readOffer(ask: typeof fetch = (...a) => fetch(...a)): Prom
   try {
     const res = await ask('/api/newyear', { headers: { Accept: 'application/json' }, credentials: 'omit' });
     const d = res.ok ? ((await res.json().catch(() => null)) as Record<string, unknown> | null) : null;
-    if (d && typeof d.generationOn === 'boolean') put({ offer: { campaignOn: d.campaignOn === true, generationOn: d.generationOn, perReferral: count(d.perReferral) } });
+    if (d && typeof d.generationOn === 'boolean') put({ offer: { campaignOn: d.campaignOn === true, generationOn: d.generationOn, perReferral: count(d.perReferral), combined: price(d.combined), group: price(d.group) } });
   } catch {
     /* offline, or no Worker here: nothing is shown */
   }
 }
+
+const offered = (s: Standing | null): Price | null => (s ? { free: s.free !== 'never', cost: s.cost } : null);
 
 /** Another person, or nobody: their balance goes; whether the edition is on stays. */
 export function resetNewYear(): void {

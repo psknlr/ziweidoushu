@@ -1,7 +1,7 @@
 /** Everything the New Year edition says, in both languages. */
-import type { AreaId, ReportLang } from '@ziwei/core';
+import type { AreaId, NewYearSystem, ReportLang } from '@ziwei/core';
 import type { Text } from '../../lib/i18n.js';
-import type { Asked, EndReason } from '../../lib/newyear.js';
+import { NOT_MEDICAL, type Asked, type EndReason } from '../../lib/newyear.js';
 
 export const T = {
   name: { en: 'My 2027 Outlook', zh: '我的 2027' },
@@ -44,7 +44,7 @@ export const T = {
   timeExact: { en: 'Yes, from a record', zh: '准确，有记录' },
   timeApprox: { en: 'Roughly', zh: '大概' },
   timeUnknown: { en: 'I don’t know it', zh: '不知道' },
-  timeApproxNote: { en: 'Within about two hours, the Life Palace, the hour pillar and the ascendant can all change. The report says which parts rest on the time.', zh: '相差两小时左右，命宫、时柱与上升都可能改变。报告会注明哪些部分取决于时间。' },
+  timeApproxNote: { en: 'The Life Palace, the hour pillar and the ascendant can all change within two hours. The report uses only what stays the same, and says what it left out.', zh: '两小时之内，命宫、时柱与上升都可能改变。报告只用不变的部分，并说明略去了什么。' },
   timeUnknownNote: { en: 'The report leaves out everything that needs the hour: Zi Wei Dou Shu, the hour pillar and the ascendant. It guesses nothing in their place.', zh: '报告会略去所有需要时辰的部分：紫微斗数、时柱与上升星座，不作猜测。' },
   context: { en: 'Anything you’d like it to know?', zh: '有什么想让它知道的' },
   contextNote: { en: 'Optional. For example: “I’m thinking of leading a project, and I want my weekends back.” Leave out other people’s names.', zh: '选填。例如：“我在考虑牵头一个项目，也想把周末找回来。”请不要写别人的姓名。' },
@@ -105,6 +105,137 @@ export const T = {
   used: { en: 'This account’s free report has been used.', zh: '这个账号的免费报告已经领取过。' },
   greetNone: { en: 'Happy New Year.', zh: '新年好。' },
 
+  // the sheet, and the three read together
+  edition: { en: '2027 · Year of Ding-Wei · A New Year outlook', zh: '二〇二七 · 丁未年 · 新年展望' },
+  togetherTitle: { en: 'Three charts, read together', zh: '三盘合参' },
+  togetherSub: { en: 'Zi Wei Dou Shu, BaZi and Western astrology', zh: '紫微斗数 · 八字 · 西方占星' },
+  tabTogether: { en: 'Together', zh: '合参' },
+  agree: { en: 'Same pace', zh: '步调一致' },
+  differs: { en: 'Different pace', zh: '步调不同' },
+  single: { en: 'One voice', zh: '一家之言' },
+  silent: { en: 'none of the three has anything particular to say this year. That is no bad sign.', zh: '三家今年都没有特别的说法，这不是坏兆头。' },
+  turnsTitle: { en: 'When each calendar turns', zh: '各家何时换年' },
+  turnYear: { en: 'the year begins', zh: '新的一年开始' },
+  turnDecade: { en: 'a ten-year period begins', zh: '换一个十年' },
+  turnBirthday: { en: 'your birthday, when the annual profection moves on', zh: '你的生日，小限前进一宫' },
+  leaningNote: { en: 'The directions above, such as “taking charge” or “steady building”, are ZiXi’s own plain words for comparing three vocabularies. No tradition uses this list. Three readings of one birth date are not three witnesses, so agreement does not make anything more likely.', zh: '上面的“担当”“积累”等方向，是紫析为了对照三种语汇而用的白话，任何一家传统都没有这张表。三家读的是同一个出生时刻，不是三个证人，说法一致并不表示更可能发生。' },
+  // love and health, where they were asked for
+  loveTitle: { en: 'Love', zh: '感情' },
+  loveSub: { en: 'The section you chose', zh: '你选的一章' },
+  loveQuiet: { en: 'None of the three says anything about love for this year in particular. What follows rests on the birth chart.', zh: '今年三家对感情都没有特别的说法，下面依据的是本命盘。' },
+  healthQuiet: { en: 'None of the three says anything about daily rhythm for this year in particular. What follows rests on the birth chart.', zh: '今年三家对作息都没有特别的说法，下面依据的是本命盘。' },
+  notice: { en: 'Worth noticing', zh: '留意一下' },
+  twoWeeks: { en: 'To try for two weeks', zh: '先试两个星期' },
+  goodDays: { en: 'Days to remember', zh: '可以记住的日子' },
+  forYourself: { en: 'A question to keep', zh: '留给自己的问题' },
+  healthTitle: { en: 'Health', zh: '健康' },
+  healthSub: { en: 'Rest, energy, pace and everyday habits', zh: '休息、精力、节奏与日常习惯' },
+  rested: { en: 'How to tell you have rested', zh: '怎样算歇下来了' },
+  energy: { en: 'What gives energy and what takes it', zh: '什么养神，什么耗神' },
+  notMedical: NOT_MEDICAL,
+  askLove: { en: 'Love', zh: '感情' },
+  askLoveNote: { en: 'Would you like a section on love? Say how things are, and it is written for that.', zh: '要不要专门写一章感情？告诉我你的情况，就按这个来写。' },
+  loveSingle: { en: 'I’m single', zh: '单身' },
+  loveTogether: { en: 'I have a partner', zh: '有伴侣' },
+  loveUnsaid: { en: 'Yes, but I’d rather not say', zh: '要写，但不说明' },
+  loveNone: { en: 'No love section', zh: '不写感情' },
+  loveNoPromise: { en: 'It won’t say whether or when you meet someone, marry or part.', zh: '不预言会不会、什么时候遇到谁、结婚或分手。' },
+  askHealth: { en: 'Health', zh: '健康' },
+  askHealthNote: { en: 'A section on rest, energy, pace and habits. It is not medical advice, so there is no need to write about illness or medicine here.', zh: '专写休息、精力、节奏与习惯。它不是医疗建议，这里不必写病情或用药。' },
+  healthYes: { en: 'Add a health section', zh: '加写一章健康' },
+  healthNo: { en: 'No health section', zh: '不写健康' },
+
+  // several people
+  groupTab: { en: 'For several people', zh: '多人合读' },
+  meTab: { en: 'For me', zh: '我的年报' },
+  groupTitle: { en: 'A 2027 reading for several people', zh: '2027 多人合读' },
+  groupLead: { en: 'Two to six people: a couple, a family, friends or a team. Each chart is read on its own, then side by side: who moves on this year, who holds steady, and what to agree on. Nobody is scored or ranked.', zh: '两到六个人：两口子、一家人、朋友或同事。先各看各的盘，再放在一起看：今年谁往前走，谁稳一稳，哪些事先说好。不打分，不排名。' },
+  groupNew: { en: 'Start a group reading', zh: '开始一份合读' },
+  groupOff: { en: 'Group readings are not offered just now. Here is what one looks like.', zh: '多人合读暂未开放，可以先看看示例。' },
+  groupFirstFree: { en: 'Your first group reading is free.', zh: '第一份合读免费。' },
+  groupNoCredit: { en: 'You have no earned credits left for a group reading. Each friend who joins through your invitation earns you some.', zh: '赠送的次数不够做一份合读。每有一位新朋友通过你的邀请加入，都会得到次数。' },
+  groupSamples: { en: 'Read a sample', zh: '先看示例' },
+  groupSampleFamily: { en: 'A family of three', zh: '一家三口人' },
+  groupSampleCouple: { en: 'A couple', zh: '两个人' },
+  groupSampleNote: { en: 'A sample. Everyone in it and their birth details are invented.', zh: '示例。其中的人物与出生资料均为虚构。' },
+  groupKind: { en: 'Who is it for?', zh: '是哪些人？' },
+  groupMe: { en: 'You', zh: '你自己' },
+  groupPerson: { en: 'Person', zh: '第' },
+  groupName: { en: 'Name or nickname', zh: '名字或称呼' },
+  groupNameNote: { en: 'Names stay on this device. ZiXi’s server and model see only A, B, C.', zh: '名字只留在这台设备上，紫析的服务器和模型只看到 A、B、C。' },
+  groupFrom: { en: 'Birth details', zh: '出生资料' },
+  groupTyped: { en: 'Enter them here', zh: '在这里填写' },
+  groupDate: { en: 'Date of birth', zh: '出生日期（公历）' },
+  groupHour: { en: 'Time of birth', zh: '出生时间' },
+  groupCity: { en: 'Birthplace', zh: '出生地' },
+  groupCityNote: { en: 'Optional. Without it there is no ascendant.', zh: '选填；不填就没有上升星座。' },
+  groupSex: { en: 'Chart drawn as', zh: '按哪种排盘' },
+  groupSexNote: { en: 'Tradition counts the ten-year periods differently for the two. Nothing else is taken from it.', zh: '传统上两者起运顺逆不同，除此之外不作他用。' },
+  female: { en: 'Female', zh: '女命' },
+  male: { en: 'Male', zh: '男命' },
+  groupAdd: { en: 'Add a person', zh: '再加一位' },
+  groupTake: { en: 'Take out', zh: '去掉' },
+  groupOwn: { en: 'These are my own birth details', zh: '这是我本人的出生资料' },
+  groupAgreed: { en: 'This person knows about the reading and agreed that I enter their birth details.', zh: '这位知道要做这份合读，也同意我填写其出生资料。' },
+  groupAgreedChild: { en: 'This person is under 18. I am their parent or guardian, or one of them agreed.', zh: '这位未满 18 岁。我是其父母或监护人，或已征得他们同意。' },
+  groupHealth: { en: 'Include a part on rest and pace for this person. Everyone in the group can read it.', zh: '为这位加一段“休息与节奏”。同组的人都看得到。' },
+  groupContext: { en: 'Anything the reading should know?', zh: '有什么想让它知道的' },
+  groupContextNote: { en: 'Optional. Names you gave above are replaced by letters before this is sent.', zh: '选填。上面填过的名字，发送前会换成字母。' },
+  groupStore: { en: 'Birth details are sent to ZiXi only to write the reading, and the server deletes them once it is written. The server keeps the text for 24 hours, for you alone. After that it is only on this device, where you can take one person out or delete all of it.', zh: '出生资料只为撰写而发送，写完后服务器即删除。正文在服务器保留 24 小时，只有你能取；此后只在这台设备上，可以随时去掉某个人，或整份删除。' },
+  groupChildren: { en: 'With someone under 18 in the family, the reading leaves out love and money, and says nothing about a child’s talent, marks or health.', zh: '家里有未满 18 岁的人时，合读不写感情与钱财，也不评价孩子的才能、成绩或健康。' },
+  groupAdults: { en: 'Someone under 18 can only be part of a family reading, and not as the first person.', zh: '未满 18 岁的人只能在“家人”里，且不能是第一位。' },
+  groupTeam: { en: 'For talking about how to work together. It may not be used for hiring, reviews, pay or who stays.', zh: '用来聊怎样合作。不得用于招聘、考核、薪酬或去留。' },
+  groupWait: { en: 'Writing your group reading', zh: '正在写这份合读' },
+  groupShow: { en: 'Show chart details', zh: '显示命盘依据' },
+  groupShowNote: { en: 'Chart details can give away someone’s birthday. They are left out unless you turn this on.', zh: '命盘依据可能透露生日，不打开就不会显示或导出。' },
+  groupRemoveOne: { en: 'Take one person out', zh: '去掉一个人' },
+  groupRemoveOneAsk: { en: 'Their part, their pairs and every sentence that names them go, here and on the server. This cannot be undone.', zh: '会删去写这个人的部分、与其相关的配对，以及提到其名字的每一句话，本机和服务器都删。不能恢复。' },
+  groupRemoveAsk: { en: 'Delete this group reading for good? It goes from this device and from the server.', zh: '永久删除这份合读？本机和服务器上的都会删除。' },
+  groupPeople: { en: 'Each of you', zh: '各人的这一年' },
+  groupPairs: { en: 'Between two', zh: '两两之间' },
+  groupAsk: { en: 'The others could ask', zh: '别人可以问一句' },
+  groupTry: { en: 'Try this month', zh: '这个月就能试' },
+  groupRest: { en: 'Rest and pace', zh: '休息与节奏' },
+  groupTogether: { en: 'Side by side', zh: '放在一起看' },
+  groupTogetherSub: { en: 'Who moves on, who holds steady', zh: '谁往前走，谁稳一稳' },
+  groupForward: { en: 'Move on', zh: '往前走' },
+  groupSteady: { en: 'Hold steady', zh: '稳一稳' },
+  groupBoth: { en: 'The traditions differ', zh: '几家说法不同' },
+  groupPlan: { en: 'How to share it', zh: '可以这样分' },
+  groupLoveSub: { en: 'The chapter for the two of you', zh: '写给你们俩的一章' },
+  closer: { en: 'What brings you closer', zh: '什么让你们靠近' },
+  careful: { en: 'Say this more softly', zh: '这里轻一点说' },
+  evening: { en: 'An evening to try', zh: '可以试试的一个晚上' },
+  groupQuarters: { en: 'Four quarters', zh: '四个季度' },
+  groupTodo: { en: 'Together', zh: '一起做' },
+  groupAgree: { en: 'Worth agreeing on', zh: '值得说定的事' },
+  groupTalk: { en: 'For the table', zh: '饭桌上聊聊' },
+  groupUnknown: { en: 'The birth time is not known, so Zi Wei Dou Shu, the hour pillar and the houses are left out.', zh: '出生时间不详，略去紫微斗数、时柱与宫位。' },
+  groupRough: { en: 'The birth time is approximate: only what holds across the range is used.', zh: '出生时间只是大概，只用在这段时间里始终不变的部分。' },
+
+  // the finished sheet
+  otherAreas: { en: 'The other parts of life', zh: '其他几个方面' },
+  tabScroll: { en: 'The whole scroll', zh: '全卷' },
+  tabLove: { en: 'Love', zh: '感情' },
+  tabHealth: { en: 'Health', zh: '健康' },
+  savePage: { en: 'Save as a page', zh: '保存为网页' },
+  savePrint: { en: 'Print or save as PDF', zh: '打印或存为 PDF' },
+  saveText: { en: 'Save as text', zh: '保存为文字' },
+  rangeTitle: { en: 'How far off might it be?', zh: '大概会差多少？' },
+  range30: { en: 'Half an hour', zh: '半小时内' },
+  range60: { en: 'An hour', zh: '一小时内' },
+  range120: { en: 'Two hours', zh: '两小时内' },
+  rangeNote: { en: 'Every chart in that range is compared, and only what all of them share is used.', zh: '会把这段时间里的命盘逐一比对，只用它们共有的部分。' },
+  upgrade: { en: 'The three charts can now be read together', zh: '现在可以把三张命盘合起来读' },
+  upgradeSub: { en: 'A new report compares Zi Wei Dou Shu, BaZi and Western astrology part by part, and can add love and health. This one stays as it is.', zh: '新的年报把紫微、八字、占星逐项对照，还可以加写感情与健康。原来这份照旧保留。' },
+  upgradeFree: { en: 'Create it free', zh: '免费创建' },
+
+  basisOf: { en: 'Chart details behind this', zh: '命盘依据' },
+  look: { en: 'Look', zh: '样式' },
+  lookParchment: { en: 'Parchment', zh: '羊皮纸' },
+  lookBamboo: { en: 'Bamboo scroll', zh: '竹简' },
+  lookNight: { en: 'Night sky', zh: '夜空' },
+
   // evidence
   evidence: { en: 'Chart details', zh: '命盘依据' },
   found: { en: 'What the chart shows', zh: '命盘所见' },
@@ -139,7 +270,7 @@ export const T = {
   again1: { en: 'Which birth details is this report about? Choose them again to ask from this device.', zh: '这份报告对应哪份出生资料？请重新选择，才能在这台设备上提问。' },
   pickOne: { en: 'Your question covers more than one topic. Nothing was charged. Pick one:', zh: '你的问题包含不止一个主题，没有扣除次数。请选一个：' },
   crisis: { en: 'This sounds serious, and a New Year reading is not the right help. If you might be in danger now, please call your local emergency number. In mainland China you can call 12356 for psychological support; in the US and Canada call or text 988; findahelpline.com lists other places. If you can, tell someone you trust how you are feeling.', zh: '听起来这件事很沉重，新年解读帮不上这样的忙。如果你此刻可能有危险，请拨打当地急救或报警电话。在中国大陆可拨打 12356 心理援助热线；在美国和加拿大可拨打或发短信到 988；其他地区可查看 findahelpline.com。如果可以，也告诉一位你信任的人你现在的感受。' },
-  health: { en: 'Readings don’t answer health questions. For general food and daily-life information open Nourish; for symptoms or treatment, please see a doctor.', zh: '解读不回答健康问题。一般的饮食与生活资料可看“滋养”；症状与治疗请咨询医生。' },
+  health: { en: 'Readings don’t answer questions about illness, medicine, pregnancy or weight. Please see a doctor for symptoms or treatment. You could ask about rest, pace or a daily habit instead.', zh: '解读不回答疾病、用药、怀孕或体重的问题，症状与治疗请咨询医生。可以换成休息、节奏或某个日常习惯。' },
   money: { en: 'Readings don’t give investment advice or predict returns. You could ask how to talk about money, or how to plan a decision.', zh: '解读不提供投资建议，也不预测收益。可以换成怎么谈钱，或怎么安排一个决定。' },
   fate: { en: 'Readings don’t predict dates or what another person will do. You could ask what you can say or try yourself.', zh: '解读不预言日期，也不预言别人会怎么做。可以换成自己能说什么、做什么。' },
 
@@ -155,19 +286,26 @@ export const T = {
   refresh: { en: 'Refresh', zh: '刷新' },
 } satisfies Record<string, Text>;
 
+export const SYSTEM: Record<NewYearSystem, Text> = {
+  ziwei: { en: 'Zi Wei Dou Shu', zh: '紫微斗数' }, bazi: { en: 'BaZi', zh: '八字' }, astro: { en: 'Western astrology', zh: '西方占星' },
+};
+
 const AREA_ASK: Record<AreaId, Text> = {
-  career: { en: 'a career', zh: '事业' }, finances: { en: 'a finances', zh: '财务' }, relationships: { en: 'a relationships', zh: '关系' },
-  family: { en: 'a family', zh: '家人朋友' }, learning: { en: 'a learning', zh: '学习' }, routines: { en: 'a daily routines', zh: '日常' },
+  career: { en: 'a career', zh: '事业' }, finances: { en: 'a finances', zh: '财务' }, relationships: { en: 'a love', zh: '感情' },
+  family: { en: 'a family', zh: '家人朋友' }, learning: { en: 'a learning', zh: '学习' }, routines: { en: 'a health', zh: '健康' },
 };
 const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const monthName = (m: number, lang: ReportLang): string => (lang === 'zh' ? `${m} 月` : (MONTH_EN[m - 1] ?? ''));
 
 /** The words on the button that uses a credit: what is bought, and for how much. */
-export function buyWords(ask: { kind: string; area?: AreaId | undefined; month?: number | undefined }, lang: ReportLang): string {
+export function buyWords(ask: { kind: string; area?: AreaId | undefined; month?: number | undefined }, lang: ReportLang, minor = false): string {
+  if (minor && ask.kind === 'topic' && ask.area === 'relationships') return lang === 'zh' ? '用 1 次，解读与人相处' : 'Get a reading on getting along for 1 credit';
   if (ask.kind === 'month' && ask.month) return lang === 'zh' ? `用 1 次，解读 ${ask.month} 月` : `Get ${[4, 8, 10].includes(ask.month) ? 'an' : 'a'} ${monthName(ask.month, 'en')} reading for 1 credit`;
   if (ask.kind === 'topic' && ask.area) return lang === 'zh' ? `用 1 次，解读${AREA_ASK[ask.area].zh}` : `Get ${AREA_ASK[ask.area].en} reading for 1 credit`;
   return lang === 'zh' ? '用 1 次，解读这段话' : 'Get a follow-up reading for 1 credit';
 }
+
+export const costWords = (cost: number, lang: ReportLang): string => (lang === 'zh' ? `用 ${cost} 次创建` : `Create it for ${cost} credit${cost === 1 ? '' : 's'}`);
 
 export const creditsLine = (available: number, lang: ReportLang): string =>
   lang === 'zh' ? `剩余 ${available} 次解读` : available === 1 ? '1 credit left' : `${available} credits left`;

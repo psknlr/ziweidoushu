@@ -25,6 +25,15 @@ export const AREA_NAME: Record<AreaId, Bi> = {
   learning: { zh: '学习', en: 'Learning' },
   routines: { zh: '日常节奏', en: 'Daily routines' },
 };
+/**
+ * The same part of life under the name that fits who reads it. It is called love, or health, only where the reader asked
+ * for that section; with someone under eighteen, or among people who are not a couple, `relationships` is getting along.
+ */
+export type Called = Partial<Record<AreaId, Bi>>;
+export const LOVE_NAME: Bi = { zh: '感情', en: 'Love' };
+export const HEALTH_NAME: Bi = { zh: '健康', en: 'Health' };
+export const ALONG_NAME: Bi = { zh: '与人相处', en: 'Getting along' };
+export const areaName = (id: AreaId, called?: Called): Bi => called?.[id] ?? AREA_NAME[id];
 
 const STEM_EN: Record<StemKey, string> = {
   jiaHeavenly: 'Jia', yiHeavenly: 'Yi', bingHeavenly: 'Bing', dingHeavenly: 'Ding', wuHeavenly: 'Wu',
@@ -107,6 +116,21 @@ const SIGN_EN: Record<SignKey, string> = {
   sagittarius: 'Sagittarius', capricorn: 'Capricorn', aquarius: 'Aquarius', pisces: 'Pisces',
 };
 export const signName = (s: SignKey): Bi => ({ zh: SIGN_ZH[s], en: SIGN_EN[s] });
+/** Venus by sign, as a question about how closeness is shown. */
+export const VENUS_THEME: Record<SignKey, Bi> = {
+  aries: { zh: '喜欢直接开口：想一想哪句话可以先说', en: 'being direct: ask which sentence could go first' },
+  taurus: { zh: '看重安稳与踏实的陪伴：想一想什么让你安心', en: 'calm and steady company: ask what puts you at ease' },
+  gemini: { zh: '看重说话与好奇：想一想最近有没有真的聊过', en: 'talk and curiosity: ask when you last really talked' },
+  cancer: { zh: '看重照应：想一想你希望怎样被照顾', en: 'looking after each other: ask how you like to be cared for' },
+  leo: { zh: '看重被看见：想一想哪句欣赏的话还没说出口', en: 'being seen: ask which kind word has not been said yet' },
+  virgo: { zh: '把心意放在小事里：想一想哪件小事其实是在表达', en: 'care shown in small things: ask which small thing is really a way of saying it' },
+  libra: { zh: '看重有来有往：想一想你们怎样做决定', en: 'give and take: ask how decisions are made between you' },
+  scorpio: { zh: '看重坦诚与信任：想一想哪些事要慢慢说', en: 'honesty and trust: ask what needs time to be said' },
+  sagittarius: { zh: '看重空间与一起见识：想一想哪里需要自由', en: 'room and seeing things together: ask where you need freedom' },
+  capricorn: { zh: '看重说到做到：想一想哪个约定最要紧', en: 'keeping one’s word: ask which promise matters most' },
+  aquarius: { zh: '看重各自的样子：想一想什么不必一样', en: 'being oneself: ask what need not be the same' },
+  pisces: { zh: '看重体贴与想象：想一想哪里要把话说明白', en: 'tenderness and imagination: ask what should be said plainly' },
+};
 const POINT_EN: Record<PointKey, string> = {
   sun: 'Sun', moon: 'Moon', mercury: 'Mercury', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune', pluto: 'Pluto',
   ascendant: 'Ascendant', midheaven: 'Midheaven', northNode: 'North Node',
@@ -132,3 +156,40 @@ export const JIE: Bi[] = [
   { zh: '立夏', en: 'Start of Summer' }, { zh: '芒种', en: 'Grain in Ear' }, { zh: '小暑', en: 'Minor Heat' }, { zh: '立秋', en: 'Start of Autumn' },
   { zh: '白露', en: 'White Dew' }, { zh: '寒露', en: 'Cold Dew' }, { zh: '立冬', en: 'Start of Winter' }, { zh: '大雪', en: 'Major Snow' },
 ];
+
+// ---------------------------------------------------------------- what the three traditions are compared by
+
+/**
+ * Eight plain directions a symbol can point in. No tradition uses this list: it is ZiXi's own, made so that three
+ * vocabularies can be laid side by side. The page says so where it compares them, and a comparison is never a score.
+ */
+export const LEANINGS = ['open', 'lead', 'show', 'care', 'share', 'build', 'learn', 'change'] as const;
+export type Leaning = (typeof LEANINGS)[number];
+export const LEANING: Record<Leaning, Bi> = {
+  open: { zh: '顺势', en: 'an opening to use' }, lead: { zh: '担当', en: 'taking charge' }, show: { zh: '表达', en: 'putting it into words' }, care: { zh: '放慢、说清', en: 'slowing down and being clear' },
+  share: { zh: '协力', en: 'doing it with others' }, build: { zh: '积累', en: 'steady building' }, learn: { zh: '请教', en: 'learning from someone' }, change: { zh: '重新安排', en: 'rearranging' },
+};
+/** Four of them move things along, four hold them steady: the one question every tradition can be asked about a part of life. */
+export type Pace = 'forward' | 'steady';
+export const PACE: Record<Leaning, Pace> = { open: 'forward', lead: 'forward', show: 'forward', change: 'forward', care: 'steady', share: 'steady', build: 'steady', learn: 'steady' };
+export const PACE_NAME: Record<Pace, Bi> = { forward: { zh: '往前走', en: 'move things along' }, steady: { zh: '稳一稳', en: 'hold steady' } };
+
+export const HUA_LEAN: Record<MutagenKey, Leaning> = { sihuaLu: 'open', sihuaQuan: 'lead', sihuaKe: 'show', sihuaJi: 'care' };
+export const TEN_GOD_LEAN: Record<TenGodKey, Leaning> = {
+  biJian: 'share', jieCai: 'share', shiShen: 'show', shangGuan: 'change', pianCai: 'open', zhengCai: 'build', qiSha: 'care', zhengGuan: 'lead', pianYin: 'learn', zhengYin: 'learn',
+};
+/** The part of life a ten god is first read for. Who a partner or a child is, is never read from one here. */
+export const TEN_GOD_AREAS: Record<TenGodKey, AreaId[]> = {
+  biJian: ['family', 'relationships'], jieCai: ['family', 'finances'], shiShen: ['learning', 'routines'], shangGuan: ['career', 'learning'], pianCai: ['finances'], zhengCai: ['finances', 'routines'],
+  qiSha: ['career'], zhengGuan: ['career'], pianYin: ['learning'], zhengYin: ['learning', 'family'],
+};
+export const PLANET_LEAN: Partial<Record<PlanetKey, Leaning>> = { sun: 'lead', moon: 'care', mercury: 'show', venus: 'share', mars: 'change', jupiter: 'open', saturn: 'build' };
+export const PASS_LEAN: Partial<Record<PlanetKey, Leaning>> = { jupiter: 'open', saturn: 'care', uranus: 'change', neptune: 'care', pluto: 'change' };
+export const PASS_THEME: Partial<Record<PlanetKey, Bi>> = {
+  jupiter: { zh: '传统上联系到“放宽与展开”：想一想哪里可以多给一点空间', en: 'Traditionally linked with room and growth: ask where a little more space would help' },
+  saturn: { zh: '传统上联系到“界限与耐心”：想一想哪件事需要更长的时间', en: 'Traditionally linked with limits and patience: ask what needs longer than you had planned' },
+  uranus: { zh: '传统上联系到“打破惯例”：想一想哪个习惯可以换一种做法', en: 'Traditionally linked with breaking a habit: ask which routine could be done another way' },
+  neptune: { zh: '传统上联系到“朦胧与想象”：想一想哪里需要先核实再答应', en: 'Traditionally linked with haze and imagination: ask what should be checked before you agree' },
+  pluto: { zh: '传统上联系到“放下与重来”：想一想什么已经不必再留', en: 'Traditionally linked with letting go: ask what no longer needs to be kept' },
+};
+export const POINT_AREAS: Partial<Record<PointKey, AreaId[]>> = { sun: ['career'], midheaven: ['career'], ascendant: ['routines'], moon: ['family', 'routines'], venus: ['relationships'], mercury: ['learning'] };

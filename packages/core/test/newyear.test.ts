@@ -81,7 +81,7 @@ test('there is no most to a text, and nothing of it is left out', () => {
     const more = (lang === 'en' ? ' Say it again in your own words, and keep what still holds.' : '用自己的话再说一遍，留下仍然成立的部分。').repeat(400).trim();
     const r = SAMPLE_REPORT[lang];
     const long = { ...r, letter: [...r.letter, more, more], actions: [...r.actions, { title: 'A', detail: more }] };
-    expect(checkReport(long, LIN, { lang, focus: 'career' })).toEqual({ ok: long, problems: [] });
+    expect(checkReport(long, LIN, { lang, focus: 'career', combined: true, love: 'together', health: true })).toEqual({ ok: long, problems: [] });
     const x = SAMPLE_READING[lang];
     const reading = { ...x, answer: [...x.answer, more], situations: [...x.situations, ...x.situations, ...x.situations] };
     expect(checkReading(reading, LIN, { ...SAMPLE_ASK[lang], lang })).toEqual({ ok: reading, problems: [] });
@@ -124,7 +124,7 @@ describe('what is accepted', () => {
   test('a month’s reading keeps to its month', () => {
     const month = { kind: 'month', month: 3, question: 'How should I prepare for a March kickoff?', lang: 'en' } as const;
     expect(checkReading({ ...SAMPLE_READING.en, basis: { ...SAMPLE_READING.en.basis, refs: ['bz.month.9'] } }, LIN, month).ok).toBeNull();
-    expect(checkReading({ ...SAMPLE_READING.en, basis: { ...SAMPLE_READING.en.basis, refs: ['bz.month.3', 'bz.year'] } }, LIN, month).ok).not.toBeNull();
+    expect(checkReading({ ...SAMPLE_READING.en, basis: { text: 'The Gui-Mao month opens under Indirect Resource, a name for looking from a different side. Before the kickoff, ask each team how it would start, and write the differences down.', refs: ['bz.month.3', 'bz.year'] } }, LIN, month).ok).not.toBeNull();
   });
 });
 

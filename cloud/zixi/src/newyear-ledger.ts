@@ -7,6 +7,11 @@
  * buys one in-depth reading and does not expire with the month. A super VIP generates without a limit; what they have
  * not used stays as it was.
  *
+ * Two editions came later, each with a price of its own that is a setting (wrangler.toml: NEWYEAR_COMBINED, NEWYEAR_GROUP)
+ * and not a rule of this code: the three traditions read together in the annual report, and a reading for several people.
+ * A price says whether an account's first one is free and how many earned credits one costs after that. Credits that were
+ * bought are never drawn on for either: they buy in-depth readings only, as they did when they were sold.
+ *
  * It lives in the same object and database as the invitations (worker.ts: ZixiPromo), so that an invitation and its
  * credits are one transaction. It keeps account ids, job ids, digests of what was asked, and what each job drew on.
  * Never a birth date, a question or a report: those are in the person's own object (./newyear-jobs.ts).
@@ -33,12 +38,24 @@ export interface NewYearRules {
   jobMs: number;
   /** jobs of one account under way at once */
   atOnce: number;
+  /** the annual report with the three traditions read together; null: not offered, and the report is the one it was */
+  combined: Price | null;
+  /** a reading for several people; null: not offered */
+  group: Price | null;
 }
-export const NEW_YEAR_RULES: NewYearRules = { campaign: 'ny2027', campaignOn: false, grantsOn: false, generationOn: false, perReferral: 2, jobMs: 45 * 60_000, atOnce: 3 };
+/** An account's first one free or not, and the credits for one after that; cost null: there is no other. */
+export interface Price { free: boolean; cost: number | null }
+/** "free", "free:2", "2" or "off"; anything else is off. */
+export function priceOf(v: string | undefined): Price | null {
+  const m = /^(?:(free)(?::(\d{1,2}))?|(\d{1,2}))$/.exec((v ?? '').trim().toLowerCase());
+  const cost = Number(m?.[2] ?? m?.[3] ?? NaN);
+  return !m || cost === 0 ? null : { free: !!m[1], cost: Number.isNaN(cost) ? null : cost };
+}
+export const NEW_YEAR_RULES: NewYearRules = { campaign: 'ny2027', campaignOn: false, grantsOn: false, generationOn: false, perReferral: 2, jobMs: 45 * 60_000, atOnce: 3, combined: null, group: null };
 
-export type JobKind = 'report' | 'reading';
+export type JobKind = 'report' | 'reading' | 'group';
 /** The paid balance is held by the payment provider, separate from invitation credits. */
-export type JobBasis = 'gift' | 'credit' | 'vip' | 'paid';
+export type JobBasis = 'gift' | 'credit' | 'vip' | 'paid' | 'upgrade' | 'group-gift';
 export type JobState = 'pending' | 'completed' | 'released';
 export interface LedgerJob {
   id: string;
@@ -64,9 +81,15 @@ export interface NewYearStatus {
   held: number;
   spent: number;
   available: number;
+  /** how the two later editions stand for this person; null: not offered */
+  combined: Standing | null;
+  group: Standing | null;
   /** jobs under way, oldest first */
   pending: LedgerJob[];
 }
+
+/** `free`: this person's free one is there to be taken, being written, or gone (never, where there is none). */
+export interface Standing { free: 'ready' | 'held' | 'used' | 'never'; cost: number | null }
 
 export type StartOutcome = 'ok' | 'reuse' | 'id_conflict' | 'gift_unavailable' | 'report_required' | 'invite_required' | 'profile_changed' | 'busy' | 'generation_off';
 export interface StartResult { outcome: StartOutcome; job: LedgerJob | null; status: NewYearStatus }
@@ -81,6 +104,8 @@ export interface StartAsk {
   report?: string;
   /** A verified snapshot is submitted instead of birth details. */
   restored?: boolean;
+  /** for a report: the three traditions read together */
+  combined?: boolean;
   /** Internal authorization after a balance check, never copied from the page. */
   paid?: boolean;
 }
@@ -101,6 +126,10 @@ export class NewYearLedger {
     sql.exec('CREATE TABLE IF NOT EXISTS ny_report_proof (user TEXT NOT NULL, id TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (user,id))');
     // the rule itself, kept by the database: one free report an account, reserved or used
     sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ny_one_gift ON ny_jobs (user) WHERE basis = 'gift' AND state <> 'released'");
+    sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ny_one_upgrade ON ny_jobs (user) WHERE basis = 'upgrade' AND state <> 'released'");
+    sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ny_one_group ON ny_jobs (user) WHERE basis = 'group-gift' AND state <> 'released'");
+    // beside the table that is there, so that nothing in it changes: a job not in here cost one credit and was not combined
+    sql.exec('CREATE TABLE IF NOT EXISTS ny_more (user TEXT NOT NULL, id TEXT NOT NULL, cost INTEGER NOT NULL, combined INTEGER NOT NULL, PRIMARY KEY (user, id))');
     sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ny_one_paid ON ny_jobs (user) WHERE basis = 'paid' AND state = 'pending'");
   }
 
@@ -112,6 +141,10 @@ export class NewYearLedger {
 
   private count(where: string, ...args: unknown[]): number {
     return num(this.sql.exec(`SELECT COUNT(*) AS n FROM ny_jobs WHERE ${where}`, ...args).toArray()[0]?.n);
+  }
+
+  private credits(user: string, state: JobState): number {
+    return num(this.sql.exec("SELECT SUM(COALESCE(m.cost, 1)) AS n FROM ny_jobs j LEFT JOIN ny_more m ON m.user = j.user AND m.id = j.id WHERE j.user = ? AND j.basis = 'credit' AND j.state = ?", user, state).toArray()[0]?.n);
   }
 
   private job(user: string, id: string): (LedgerJob & { digest: string; profile: string; deleted: boolean }) | null {
@@ -128,9 +161,18 @@ export class NewYearLedger {
 
   private view(user: string, unlimited: boolean): NewYearStatus {
     const earned = num(this.sql.exec('SELECT SUM(credits) AS n FROM ny_awards WHERE referrer = ?', user).toArray()[0]?.n);
-    const held = this.count("user = ? AND basis = 'credit' AND state = 'pending'", user);
-    const spent = this.count("user = ? AND basis = 'credit' AND state = 'completed'", user);
+    const held = this.credits(user, 'pending');
+    const spent = this.credits(user, 'completed');
     const gift = this.sql.exec("SELECT state FROM ny_jobs WHERE user = ? AND basis = 'gift' AND state <> 'released'", user).toArray()[0]?.state;
+    const taken = (basis: JobBasis): 'ready' | 'held' | 'used' => {
+      const s = this.sql.exec("SELECT state FROM ny_jobs WHERE user = ? AND basis = ? AND state <> 'released'", user, basis).toArray()[0]?.state;
+      return s === 'pending' ? 'held' : s === 'completed' ? 'used' : 'ready';
+    };
+    // the free report is the combined one where that is free; whoever had the earlier one may have it written anew, once
+    const gave = this.sql.exec("SELECT m.combined AS c FROM ny_jobs j JOIN ny_more m ON m.user = j.user AND m.id = j.id WHERE j.user = ? AND j.basis = 'gift' AND j.state <> 'released'", user).toArray()[0]?.c;
+    const first = taken('gift');
+    const combined = !this.rules.combined ? null : { free: !this.rules.combined.free ? ('never' as const) : first === 'ready' ? ('ready' as const) : num(gave) === 1 ? first : taken('upgrade'), cost: this.rules.combined.cost };
+    const group = !this.rules.group ? null : { free: !this.rules.group.free ? ('never' as const) : taken('group-gift'), cost: this.rules.group.cost };
     const report = this.sql.exec("SELECT id FROM ny_jobs WHERE user = ? AND kind = 'report' AND state = 'completed' AND deleted = 0 ORDER BY done DESC, at DESC LIMIT 1", user).toArray()[0];
     const pending = this.sql.exec("SELECT id, kind, basis, state, report, at FROM ny_jobs WHERE user = ? AND state = 'pending' ORDER BY at", user).toArray();
     return {
@@ -146,6 +188,8 @@ export class NewYearLedger {
       held,
       spent,
       available: earned - spent - held,
+      combined,
+      group,
       pending: pending.map((r) => ({ id: String(r.id), kind: r.kind as JobKind, basis: r.basis as JobBasis, state: 'pending', report: r.report === null ? null : String(r.report), at: num(r.at) })),
     };
   }
@@ -172,7 +216,25 @@ export class NewYearLedger {
       let basis: JobBasis = 'vip';
       let report: string | null = null;
       let profile = ask.profile;
-      if (ask.kind === 'report') {
+      let cost = 1;
+      // one of the later editions: the free one if it is there, and earned credits after that
+      const later = (own: Standing | null, free: JobBasis): StartOutcome | null => {
+        if (!own) return 'generation_off';
+        if (unlimited) return null;
+        if (own.free === 'ready') return void (basis = free), null;
+        if (own.free === 'held') return 'gift_unavailable';
+        if (own.cost === null) return 'gift_unavailable';
+        if (now_.available < own.cost) return 'invite_required';
+        basis = 'credit';
+        cost = own.cost;
+        return null;
+      };
+      if (ask.kind === 'group' || (ask.kind === 'report' && ask.combined)) {
+        const no = ask.kind === 'group' ? later(now_.group, 'group-gift') : later(now_.combined, now_.gift === 'ready' ? 'gift' : 'upgrade');
+        // whoever asks for a second free one is told of the first
+        const first = no === 'gift_unavailable' ? this.sql.exec(`SELECT id FROM ny_jobs WHERE user = ? AND basis IN (${ask.kind === 'group' ? "'group-gift'" : "'gift', 'upgrade'"}) AND state <> 'released' ORDER BY at DESC LIMIT 1`, user).toArray()[0] : undefined;
+        if (no) return end(no, first ? this.job(user, String(first.id)) : null);
+      } else if (ask.kind === 'report') {
         if (!unlimited) {
           if (now_.gift !== 'ready') {
             // the report asked for second is the one that is there, or on its way
@@ -199,6 +261,7 @@ export class NewYearLedger {
       }
       if (now_.pending.length >= this.rules.atOnce) return end('busy');
       this.sql.exec("INSERT INTO ny_jobs (user, id, kind, basis, state, digest, profile, report, at, until) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)", user, ask.id, ask.kind, basis, ask.digest, profile, report, now, now + this.rules.jobMs);
+      if (cost !== 1 || ask.combined) this.sql.exec('INSERT INTO ny_more (user, id, cost, combined) VALUES (?, ?, ?, ?)', user, ask.id, cost, ask.combined ? 1 : 0);
       return end('ok', this.job(user, ask.id));
     });
   }
@@ -263,10 +326,10 @@ export class NewYearLedger {
     return this.sql.exec('SELECT digest FROM ny_report_proof WHERE user = ? AND id = ?', user, id).toArray()[0]?.digest === digest;
   }
 
-  /** The person deleted a report: it can no longer be read from, and the free one does not come back. */
+  /** The person deleted a report, or a group's reading: it can no longer be read from, and the free one does not come back. */
   remove(user: string, id: string): boolean {
     const known = this.job(user, id);
-    if (!known || known.kind !== 'report' || known.state !== 'completed') return false;
+    if (!known || known.kind === 'reading' || known.state !== 'completed') return false;
     // A second device must not delete the parent report while settlement is locked.
     if (this.count("user = ? AND report = ? AND basis = 'paid' AND state = 'pending' AND until = 0", user, id)) return false;
     this.sql.exec('DELETE FROM ny_report_proof WHERE user = ? AND id = ?', user, id);
@@ -280,7 +343,7 @@ export class NewYearLedger {
    */
   audit(): { negative: string[]; orphans: string[] } {
     const negative = this.sql
-      .exec("SELECT j.user AS user, COUNT(*) AS used, (SELECT COALESCE(SUM(credits), 0) FROM ny_awards a WHERE a.referrer = j.user) AS earned FROM ny_jobs j WHERE j.basis = 'credit' AND j.state <> 'released' GROUP BY j.user")
+      .exec("SELECT j.user AS user, SUM(COALESCE(m.cost, 1)) AS used, (SELECT COALESCE(SUM(credits), 0) FROM ny_awards a WHERE a.referrer = j.user) AS earned FROM ny_jobs j LEFT JOIN ny_more m ON m.user = j.user AND m.id = j.id WHERE j.basis = 'credit' AND j.state <> 'released' GROUP BY j.user")
       .toArray().filter((r) => num(r.used) > num(r.earned)).map((r) => String(r.user));
     const orphans = this.sql.exec('SELECT invitee FROM ny_awards a WHERE NOT EXISTS (SELECT 1 FROM referrals r WHERE r.referee = a.invitee AND r.referrer = a.referrer)').toArray().map((r) => String(r.invitee));
     return { negative, orphans };
@@ -298,7 +361,7 @@ const DIGEST = /^[0-9a-f]{64}$/;
  * reached only by the Worker and by the person's own job object:
  *
  *   POST /newyear/status { user, unlimited }                                      → NewYearStatus
- *   POST /newyear/start  { user, unlimited, id, kind, digest, profile, report?, paid? } → StartResult
+ *   POST /newyear/start  { user, unlimited, id, kind, digest, profile, report?, combined?, paid? } → StartResult
  *   POST /newyear/lock-paid { user, id }                                          → { outcome }
  *   POST /newyear/settle { user, id, state }                                      → { outcome }
  *   POST /newyear/find   { user, id }                                             → { job }
@@ -322,8 +385,8 @@ export function newYearApi(path: string, body: Record<string, unknown>, ledger: 
       const digest = String(body.digest ?? '');
       const profile = String(body.profile ?? '');
       const report = body.report === undefined ? undefined : String(body.report);
-      if ((kind !== 'report' && kind !== 'reading') || !DIGEST.test(digest) || !DIGEST.test(profile) || (report !== undefined && !JOB_ID.test(report))) return json({ error: 'body' }, 400);
-      return json(ledger.start(user, { id, kind, digest, profile, ...(report ? { report } : {}), paid: body.paid === true, restored: body.restored === true && kind === 'reading' }, unlimited, now));
+      if ((kind !== 'report' && kind !== 'reading' && kind !== 'group') || !DIGEST.test(digest) || !DIGEST.test(profile) || (report !== undefined && !JOB_ID.test(report))) return json({ error: 'body' }, 400);
+      return json(ledger.start(user, { id, kind, digest, profile, ...(report ? { report } : {}), ...(kind === 'report' && body.combined === true ? { combined: true } : {}), paid: body.paid === true, restored: body.restored === true && kind === 'reading' }, unlimited, now));
     }
     case '/newyear/lock-paid':
       return json({ outcome: ledger.lockPaid(user, id, now) });

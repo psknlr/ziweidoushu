@@ -161,7 +161,9 @@ free report and the credits for later. None of it touches the questions a day.
 **How one is written.** The page sends birth details and a question, never a placement. The Worker checks who asks and
 their tier (asked of the console afresh), the ledger reserves the report or a credit, and the person's own object writes
 it in its alarm, so that a closed page changes nothing: the engine's facts (`packages/core/src/newyear/facts.ts`) → Tao-R1
-over the relay → the check (`report.ts`), with two more tries when the check finds something. The result is stored first and
+over the relay → the check (`report.ts`). An answer with a part missing is written again, twice at most. One that is whole
+but for single sentences is kept: the model puts those places right, twice at most, and what is then still wrong is taken
+out, so that a strict check never costs anyone a long text. The result is stored first and
 charged second. Whatever fails, takes over 45 minutes or does not hold against the chart is given back.
 
 **How long it may be.** As long as it needs: the prompt and the check set no most, only a least that catches a stub. One
@@ -171,14 +173,40 @@ in the next alarm when this one has run for 8 minutes. A reply that was all thin
 the relay's pass ends first, the text waits for the page's next look at the job, which brings a new one. A text that is
 still unfinished is never delivered as if it were whole.
 
+**What is checked of a sentence** (`packages/core/src/newyear/claims.ts`). The stars, palaces, transformations, ten gods,
+pillars, houses, signs and dates it names are in the evidence cited beside it, and named together only where one fact
+holds them together. What it says of the reader's life comes from the reader. It promises nothing, calls no agreement
+between the traditions likelier, and says nothing of a body, an illness, a treatment or a diet (a sentence that sends the
+reader to a doctor may).
+
+**The three read together** (`combined: true`; `threads.ts`). Each tradition is read on its own, by its own calendar. For
+each of six parts of life the engine lays side by side which way each one points, in eight plain directions that are
+ZiXi's own and said to be so, and whether they keep the same pace. The model explains that and never judges it; it is
+never counted or scored. An approximate time is computed across its range (30, 60 or 120 minutes either side), and only
+what every chart in it shares is used.
+
+**Love and health** are sections for whoever asks for them (`love: "single" | "together" | "unsaid"`, `health: true`), and
+the names those two parts of life then go by (`relationships`, `routines`). Love asks how things are and never who; it
+promises no meeting, marriage or parting, and is neither offered to nor accepted for someone under 18. Health keeps to
+rest, energy, pace and habits; the page itself, not the model, says that it is no medical advice. Questions about illness,
+medicine, weight or danger are turned away as before (`outOfScope`).
+
+**Several people** (`type: "group"`; `group.ts`): a couple, a family, friends or a team, two to six. The request holds a
+letter and birth details for each, never a name, and `agreed: true` for everyone but the first, who is the one who asks; a
+request without it is refused. Someone under 18 has a place in a family only, never the first, and is not read for work,
+money or love. Nobody is scored or ranked. Love is a chapter of a couple's reading; at work, and wherever someone under 18
+reads along, there is no word of it. A part on rest is there only for a person whose own box was ticked, since everyone
+reads it. The birth details go when the text is written, the text after 24 hours, and one person can be taken out of it
+later (`withoutMember`; the page drops the server's copy first).
+
 **Where it is kept.** The ledger is in `ZixiPromo` beside the invitations (`src/newyear-ledger.ts`: account ids, job ids,
 digests; no birth date, question or text). The job is in `ZixiNewYear` (binding `NEWYEAR`, migration `v4`), one object a
 person: the birth details until the job ends, the result for 24 hours. The lasting copy is the person's, in their browser.
 
 | Request | Answer |
 |---|---|
-| `GET /api/newyear` | `{ year, campaignOn, generationOn, perReferral }`, for anyone |
-| `GET /api/promo` | as above, and `newYear: { gift, report, hasReport, unlimited, earned, held, spent, available, pending, … }` |
+| `GET /api/newyear` | `{ year, campaignOn, generationOn, perReferral, combined, group }`, for anyone |
+| `GET /api/promo` | as above, and `newYear: { gift, report, hasReport, unlimited, earned, held, spent, available, combined, group, pending, … }` |
 | `POST /api/newyear/read` | `{ outcome, job, balance }`: 202 `ok`; 200 `reuse`, `gift_unavailable`, `report_required`, `invite_required`; 409 `id_conflict`, `profile_changed`; 429 `busy`; 503 `generation_off`; 422 `out_of_scope` |
 | `GET /api/newyear/jobs/{id}` | `pending`, `completed` (with the result for a day, then `gone`) or `released` with the reason; 404 for anyone else |
 | `DELETE /api/newyear/jobs/{id}` | drops the server's copy; `?report=1` gives the report up for good |
@@ -186,6 +214,12 @@ person: the birth details until the job ends, the result for 24 hours. The lasti
 **The switches** are variables in `wrangler.toml`, each `"on"` or off: `NEWYEAR_CAMPAIGN` (new invitations earn credits),
 `NEWYEAR_GRANTS` (credits are written), `NEWYEAR_GENERATION` (reports and readings are written). Turning any of them off
 keeps every balance and saved report.
+
+**What the later editions cost** is a setting too: `NEWYEAR_COMBINED` and `NEWYEAR_GROUP`, each `"free"`, `"free:N"` (the
+first free, then N earned credits each), `"N"` or `"off"`. With `NEWYEAR_COMBINED = "free"` the free annual report is the
+combined one, and an account that already had the earlier one may have it written anew, once. Readings bought with money
+buy in-depth readings only, whatever these say. What a job cost is in `ny_more`, beside the table that was there; no row of
+an existing ledger changes. The rules are held by `test/newyear-editions.test.ts`.
 
 **If something looks wrong**, turn `NEWYEAR_GRANTS` and `NEWYEAR_GENERATION` off, deploy, and look at the ledger:
 `NewYearLedger.audit()` names balances below zero and awards without their invitation. Both lists are empty when it is right.
