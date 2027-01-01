@@ -39,12 +39,18 @@ dialog.ny-castle {
   position: relative; width: min(100%, 474px, max(272px, calc(100dvh - 268px - env(safe-area-inset-bottom) - env(safe-area-inset-top))));
   min-width: 0; text-align: center; text-shadow: 0 2px 12px #050819, 0 0 25px #0d102e;
 }
+.ny-table::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  inset: -36px 0 auto; height: 194px;
+  background: radial-gradient(ellipse, #071328cb 2%, #08132c8c 40%, transparent 72%);
+}
 .ny-dedication { color: var(--champagne); font: 500 12px/1.2 Georgia,serif; letter-spacing: .32em; margin-left: .32em; }
 .ny-dedication span { font-size: 10px; vertical-align: .07em; }
 .ny-table h1 {
   font: 500 clamp(28px, 4.9vh, 46px)/1.15 'Songti SC','STSong','Noto Serif SC',Georgia,serif;
   letter-spacing: .15em; margin: 6px 0 0 .15em; color: #fff5e3;
 }
+.ny-table:lang(en) .ny-rule { min-height: 2.9em; display: grid; align-items: center; }
 .ny-table:lang(en) h1 { font-size: clamp(23px, 4vh, 36px); letter-spacing: .025em; }
 .ny-rule { color: #fff6e8; font-size: 14px; font-weight: 500; margin: 10px -10px 16px; text-wrap: balance; }
 .ny-glass {
@@ -105,6 +111,7 @@ dialog.ny-castle {
   .ny-room-nav button { padding: 0 13px; font-size: 13px; }
   .ny-table { width: min(100%, 446px, max(250px, calc(100dvh - 277px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))); }
   .ny-rule { font-size: 13px; margin: 9px -4px 13px; }
+  .ny-table::before { inset: -48px 0 auto; }
   .ny-game-actions button { font-size: 13px; padding: 0 6px; }
   .ny-game-actions > span { font-size: 11px; }
 }
@@ -123,6 +130,7 @@ dialog.ny-castle {
   .ny-table { width: min(100%, 690px); display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px; }
   .ny-glass { grid-area: 1/2/3/3; width: min(56vw, calc(100dvh - 76px)); }
   .ny-rule { align-self: start; margin: 0; }
+  .ny-table::before { inset: 15% auto auto -16px; width: 54%; height: 70%; }
   .ny-table h1 { font-size: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {

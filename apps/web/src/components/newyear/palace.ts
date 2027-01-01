@@ -70,13 +70,14 @@ export function drawPalace(c: CanvasRenderingContext2D, w: number, h: number, ey
     }
     // A crescent over distant ridges. The narrow brass bars sit in front of the view.
     const lake=bottom*.56;
-    const west = Math.abs(a + (w > h * 1.28 ? 6.2 : 3.1)) < .1;
-    const moonX = r*.22, moonY = r*.18;
+    // Use the inner bay so the foreground colonnade cannot split the crescent.
+    const west = Math.abs(a + 3.1) < .1;
+    const moonX = -r*.23, moonY = -r*.52;
     if (west) {
       glow(moonX,moonY,r*1.1,'#ffe6b655');
       c.beginPath();
-      c.arc(moonX,moonY,r*.33,-.82,2.88);
-      c.bezierCurveTo(moonX-.126*r,moonY+.13*r,moonX+.16*r,moonY-.02*r,moonX+.225*r,moonY-.241*r);
+      c.arc(moonX,moonY,r*.29,-1.23,2.24);
+      c.bezierCurveTo(moonX+.069*r,moonY+.19*r,moonX+.17*r,moonY-.036*r,moonX+.097*r,moonY-.274*r);
       c.fillStyle='#ffedc8'; c.fill();
     }
     for (let j=0;j<3;j++) {

@@ -30,15 +30,15 @@ function Hall() {
         el.width = width;
         el.height = height;
       }
-      x += (toX - x) * .23;
-      y += (toY - y) * .23;
+      x += (toX - x) * .32;
+      y += (toY - y) * .32;
       c.setTransform(d, 0, 0, d, 0, 0);
       drawPalace(c, w, h, x, y);
       if (Math.abs(x - toX) + Math.abs(y - toY) > .003) frame = requestAnimationFrame(paint);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
     const follow = (e: globalThis.PointerEvent) => {
-      if (still() || e.pointerType === 'touch') return;
+      if (e.buttons || e.pointerType === 'touch' || still()) return;
       toX = (e.clientX / window.innerWidth - .5) * .48;
       toY = (e.clientY / window.innerHeight - .5) * .21;
       schedule();
@@ -175,7 +175,7 @@ export function CastleGame({ lang, onExit, onRead }: Props) {
     light(hint(board) ?? []);
     say(zh ? '交换发光的两颗宝石' : 'Swap the two glowing gems');
   };
-  const directions = zh ? '交换相邻宝石，横竖连成三颗，集满 12 颗看年报' : 'Swap neighbors to match three in a row. Clear 12 to see your outlook.';
+  const directions = zh ? '交换相邻宝石，同色三连，集满 12 颗看年报' : 'Swap neighbors to match three in a row. Clear 12 to see your outlook.';
   const title = zh ? '星愿城堡' : 'Castle of Wishes';
 
   return (
