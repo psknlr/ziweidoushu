@@ -27,16 +27,31 @@
 
 .sc p { margin: 0; }
 .sc h1, .sc h2, .sc h3 { font-family: var(--sc-title); color: var(--sc-ink); margin: 0; font-weight: 700; text-wrap: balance; }
-.sc h1 { font-size: 2.35rem; line-height: 1.25; letter-spacing: 0.005em; }
+.sc h1 { font-size: 2.95rem; line-height: 1.18; letter-spacing: 0; }
 .sc h2 { font-size: 1.7rem; line-height: 1.3; }
 .sc h3 { font-size: 1.25rem; line-height: 1.45; }
-.sc:lang(zh) h1 { font-size: 2.3rem; line-height: 1.4; letter-spacing: 0.04em; }
+.sc:lang(zh) h1 { font-size: 2.8rem; line-height: 1.36; letter-spacing: 0.03em; }
 .sc-kicker { font-size: 0.86rem; line-height: 1.6; letter-spacing: 0.06em; color: var(--sc-mark); font-weight: 700; }
 .sc-fine, .sc-foot { font-size: 0.86rem; line-height: 1.7; color: var(--sc-ink-2); }
 
 .sc-head { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.9rem; text-align: center; padding-bottom: 1.6rem; }
 .sc-emblem { display: block; color: var(--sc-mark); }
 .sc-for { font-style: italic; color: var(--sc-ink-2); } .sc:lang(zh) .sc-for { font-style: normal; font-family: var(--sc-title); }
+/* a Chinese title turns at its commas, and inside a clause only where it must */
+.sc:lang(zh) h1 { word-break: keep-all; }
+/* the year in four lines, and the ways to every part */
+.sc-glance { padding: 1.5rem 0 0.4rem; } .sc-glance h2 { font-size: 1.25rem; text-align: center; margin-bottom: 1rem; }
+.sc-glance ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1.5px solid var(--sc-mark); border-bottom: 1px solid var(--sc-line); }
+.sc-glance li { position: relative; padding: 1.1rem 0.9rem 1rem; line-height: 1.5; font-size: 1rem; text-wrap: pretty; } .sc-glance li + li { border-left: 1px solid var(--sc-line); }
+.sc-glance li::before { content: ''; position: absolute; top: -5px; left: 0.95rem; width: 8px; height: 8px; background: var(--sc-mark); transform: rotate(45deg); }
+.sc-glance li.now { background: var(--sc-wash); } .sc-glance b { display: block; margin-bottom: 0.3rem; font-size: 0.86rem; color: var(--sc-mark); }
+.sc-contents { margin: 1.3rem 0 2.2rem; text-align: center; font-size: 0.98rem; line-height: 1.6; } .sc-contents > b { display: block; margin-bottom: 0.3rem; font-size: 0.86rem; color: var(--sc-mark); }
+.sc-contents ol { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.5rem; margin: 0; padding: 0; } .sc-contents a { display: inline-block; padding: 0.35rem 0; color: var(--sc-ink); text-decoration: underline; text-decoration-color: var(--sc-line); text-decoration-thickness: 1.5px; text-underline-offset: 0.3em; }
+.sc-contents a:hover { color: var(--sc-mark); text-decoration-color: currentColor; } .sc-contents a:focus-visible { outline: 2px solid var(--sc-mark); outline-offset: 3px; }
+.sc-stop { scroll-margin-top: 84px; } .sc-stop:focus { outline: none; }
+.sc .sc-spot { margin: 0.7rem 0 0; } .sc-old .sc-spot, .sc-head .sc-spot { text-align: center; }
+.sc-spot button { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0.3rem 1rem 0.3rem 0.8rem; border: 1px solid var(--sc-mark); border-radius: 999px; background: none; color: var(--sc-mark); font: 600 0.9rem/1.3 var(--sc-text); cursor: pointer; } .sc-spot button:hover { background: var(--sc-wash); }
+.sc-season dl > div.now { margin-left: -0.8rem; margin-right: -0.8rem; padding: 0.7rem 0.8rem; background: var(--sc-wash); } .sc-season dt small { display: block; font-size: 0.86rem; color: var(--sc-ink-2); }
 /* the title slip of a Chinese scroll, read downwards */
 .sc-label { position: absolute; top: 0; right: 0; display: flex; flex-direction: column; align-items: center; padding: 0.7rem 0.5rem; border: 1.5px solid var(--sc-mark); outline: 1px solid var(--sc-line); outline-offset: 3px; color: var(--sc-mark); font: 700 1.3rem/1.35 var(--sc-title); background: var(--sc-wash); }
 .sc-label span { display: block; }
@@ -62,7 +77,7 @@
 /* an old book's own words, set apart from everything written about them */
 .sc-old { padding-top: 1.7rem; } .sc-old + .sc-old { margin-top: 1.7rem; border-top: 1px solid var(--sc-line); }
 .sc-old figure { margin: 0; text-align: center; } .sc-old h3 + figure { margin-top: 0.8rem; }
-.sc .sc-quote { margin: 0; padding: 1.1rem 1.2rem; border: solid var(--sc-mark); border-width: 1.5px 0; background: var(--sc-wash); font-size: 1.14em; line-height: 1.7; color: var(--sc-ink); text-wrap: balance; }
+.sc .sc-quote { margin: 0; border-radius: 0; padding: 1.1rem 1.2rem; border: solid var(--sc-mark); border-width: 1.5px 0; background: var(--sc-wash); font-size: 1.14em; line-height: 1.7; color: var(--sc-ink); text-wrap: balance; }
 .sc .sc-quote:lang(zh) { font-family: 'Kaiti SC', STKaiti, KaiTi, 'LXGW WenKai', 'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC', serif; font-size: 1.32em; line-height: 1.8; letter-spacing: 0.06em; }
 .sc-old figcaption { margin-top: 0.6rem; font-size: 0.95rem; line-height: 1.6; color: var(--sc-mark); } .sc-old cite { font-style: normal; font-weight: 700; } .sc-old figcaption small { display: block; font-size: 0.86rem; color: var(--sc-ink-2); } .sc-old figcaption a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
 .sc-old dd .sc-basis { margin-top: 0.4rem; }
@@ -93,10 +108,12 @@
 
 @media (max-width: 640px) {
   .sc { padding: 2.4rem 1.3rem 2rem; font-size: 1.0625rem; } .sc:lang(zh) { font-size: 1.0625rem; line-height: 1.9; }
-  .sc h1, .sc:lang(zh) h1 { font-size: 1.85rem; } .sc h2 { font-size: 1.5rem; }
+  .sc h1, .sc:lang(zh) h1 { font-size: 2.15rem; } .sc h2 { font-size: 1.5rem; }
   .sc-parchment { border-width: 12px; border-image-width: 36px; padding: 1.9rem 0.9rem 1.6rem; }
   .sc-bamboo { padding: 4.4rem 1.6rem 4rem; background-size: 13px 480px, 13px 480px, 432px 360px; } .sc-bamboo::before, .sc-bamboo::after { left: 8px; right: 8px; } .sc-bamboo .sc-rule { margin: 0 -1.1rem 1.6rem; }
   .sc-label { display: none; }
+  .sc-glance ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-glance li { padding: 0.9rem 0.6rem 0.8rem; } .sc-glance li:nth-child(3) { border-left: 0; } .sc-glance li:nth-child(n + 3) { border-top: 1px solid var(--sc-line); } .sc-glance li:nth-child(n + 3)::before { display: none; }
+  .sc-contents ol { gap: 0 1.1rem; }
   .sc-season dl > div, .sc:lang(zh) .sc-season dl > div { grid-template-columns: minmax(0, 1fr); } .sc-voices b, .sc:lang(zh) .sc-voices b { min-width: 0; margin-right: 0.3rem; } .sc-voices { padding: 0.6rem 0.8rem; }
 }
 @media print {

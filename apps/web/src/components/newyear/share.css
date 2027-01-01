@@ -1,0 +1,50 @@
+/* The share step, the pictures at the end of a sheet, and the bar that goes with a long one. */
+.sh.modal.panel { max-width: 940px; max-height: calc(100dvh - 40px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; display: grid; grid-template-columns: minmax(260px, 400px) minmax(0, 1fr); gap: 16px 30px; align-items: start; padding-bottom: 0; }
+.sh > header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sh h2 { margin: 0; font: 700 22px/1.3 var(--font-display); } .sh h2:focus { outline: none; }
+.sh-see { position: sticky; top: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; padding-bottom: 18px; }
+.sh-frame { width: 100%; max-height: min(66dvh, 620px); max-width: 100%; display: grid; place-items: center; border-radius: 10px; background: rgb(var(--well-rgb) / 0.4); overflow: hidden; }
+.sh-frame.story { width: auto; height: min(66dvh, 620px); }
+.sh-frame img { display: block; width: 100%; height: 100%; object-fit: contain; transition: opacity var(--dur-fast); -webkit-touch-callout: default; user-select: auto; }
+.sh-frame.busy img { opacity: 0.45; }
+/* until its reader has said that the line may be seen, the picture is looked at and not taken */
+.sh-frame.held img { pointer-events: none; -webkit-touch-callout: none; user-select: none; }
+.sh-form { display: flex; flex-direction: column; gap: 18px; min-width: 0; padding-bottom: 8px; }
+.sh-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .sh-form legend, .sh-name { padding: 0; margin-bottom: 8px; font-size: 13.5px; font-weight: 600; color: var(--text-dim); }
+.sh-form small { display: block; font-size: 12.5px; line-height: 1.6; font-weight: 400; color: var(--text-faint); }
+.sh-lines { display: grid; gap: 8px; }
+.sh-lines label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border: 1px solid rgb(var(--tint-rgb) / 0.16); border-radius: 14px; cursor: pointer; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.sh-lines label.on { border-color: #eed9a9; background: rgb(var(--gold-rgb) / 0.1); } .sh-lines label:focus-within { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
+.sh-lines input { accent-color: #eed9a9; margin-top: 5px; min-height: 0; flex: 0 0 auto; } .sh-lines small { color: var(--gold-bright); }
+.sh .ny-check { align-items: flex-start; } .sh .ny-check input { margin-top: 2px; } .sh-seen { padding: 10px 14px; border: 1px dashed rgb(var(--gold-rgb) / 0.55); border-radius: 14px; }
+.sh .ny-looks { padding: 0; } .sh-name input { display: block; width: 100%; margin: 8px 0 4px; font-weight: 400; }
+.sh-sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sh-sizes button { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid rgb(var(--tint-rgb) / 0.16); border-radius: 14px; background: none; color: var(--text); font: 600 13.5px/1.4 var(--font-body); text-align: left; cursor: pointer; }
+.sh-sizes button.on { border-color: #eed9a9; background: rgb(var(--gold-rgb) / 0.1); } .sh-sizes i { flex: 0 0 auto; height: 30px; border: 1.5px solid currentColor; border-radius: 3px; opacity: 0.7; } .sh-sizes b { display: block; }
+.sh > footer { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; margin: 0 -24px; padding: 14px 24px calc(14px + var(--safe-bottom)); border-top: 1px solid var(--line); background: var(--elevated); }
+.sh > footer p { margin: 0 auto 0 0; font-weight: 600; color: var(--gold-bright); }
+:is(.sh, .ny-guide, .sh-peek, .sc-spot) button:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+@media (max-width: 720px) {
+  .sh-mask { padding: calc(8px + var(--safe-top)) 0 0; }
+  .sh.modal.panel { grid-template-columns: minmax(0, 1fr); max-height: calc(100dvh - 8px - var(--safe-top)); padding-bottom: 0; gap: 14px; }
+  .sh-see { position: static; padding: 0; } .sh-frame { width: auto; height: 46dvh; } .sh-frame.story { height: 52dvh; } .sh-frame.square { height: auto; width: min(100%, 46dvh); }
+  .sh-sizes button { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .sh > footer { margin: 0 -18px; padding: 12px 18px calc(12px + var(--safe-bottom)); } .sh > footer .ny-gold { flex: 1 1 100%; } .sh > footer .ny-text { margin: 0 auto; }
+}
+
+.sh-end { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 28px; align-items: center; border-color: rgb(var(--gold-rgb) / 0.35); }
+.sh-end h3 { margin: 0; font: 700 21px/1.4 var(--font-display); } .sh-end p { margin: 6px 0 14px; color: var(--text-dim); } .sh-end svg, .chip-btn svg { flex: 0 0 auto; } .sh-end .ny-gold { gap: 8px; }
+.sh-peek { display: flex; gap: 12px; } .sh-peek button { flex: 0 1 148px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text-dim); font: 500 12.5px/1.5 var(--font-body); text-align: center; cursor: pointer; }
+.sh-peek span { display: block; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: rgb(var(--well-rgb) / 0.5); margin-bottom: 6px; } .sh-peek canvas { display: block; width: 100%; height: 100%; }
+@media (max-width: 860px) { .sh-end { grid-template-columns: minmax(0, 1fr); } .sh-peek button { flex: 1 1 0; } }
+
+.ny-guide { position: sticky; bottom: 16px; z-index: 20; align-self: center; display: flex; align-items: center; gap: 4px; width: min(100%, 460px); padding: 5px 6px 5px 8px; border: 1px solid rgb(var(--gold-rgb) / 0.4); border-radius: 999px; background: #1b1a3df2; box-shadow: 0 14px 34px -14px #000c; }
+.ny-guide > i { position: absolute; left: 26px; right: 26px; top: -1px; height: 2px; } .ny-guide > i b { display: block; height: 100%; background: #eed9a9; border-radius: 2px; }
+.ny-guide-here, .ny-guide-share { display: inline-flex; align-items: center; gap: 9px; min-height: 42px; border: 0; border-radius: 999px; font: 600 14px/1.3 var(--font-body); cursor: pointer; }
+.ny-guide-here { flex: 1; min-width: 0; padding: 0 10px; background: none; color: var(--text); text-align: left; } .ny-guide-here span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ny-guide-share { flex: 0 0 auto; padding: 0 16px 0 13px; background: #eed9a9; color: #17152e; }
+.ny-guide ol { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); margin: 0; padding: 8px; list-style: none; max-height: min(60dvh, 480px); overflow-y: auto; border: 1px solid rgb(var(--gold-rgb) / 0.35); border-radius: 18px; background: #1b1a3d; box-shadow: 0 18px 44px -14px #000c; }
+.ny-guide ol button { display: block; width: 100%; min-height: 42px; padding: 8px 14px; border: 0; border-radius: 12px; background: none; color: var(--text-dim); font: 500 15px/1.45 var(--font-body); text-align: left; cursor: pointer; }
+.ny-guide ol button:hover { background: rgb(var(--tint-rgb) / 0.08); } .ny-guide ol button[aria-current] { color: var(--gold-bright); font-weight: 700; }
+@media (max-width: 920px) { .ny-guide { bottom: calc(var(--nav-h) + var(--safe-bottom) + 10px); } }
+@media print { .ny-guide { display: none; } }

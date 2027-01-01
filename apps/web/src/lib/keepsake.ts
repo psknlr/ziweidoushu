@@ -48,8 +48,16 @@ ${css}</style></head><body>${sheet}</body></html>
 `;
 }
 
+/** A copy of the sheet without what only works on the page: its buttons and its mark for today. */
+export function sheetAlone(sheet: HTMLElement): HTMLElement {
+  const copy = sheet.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[data-page-only]').forEach((el) => el.remove());
+  copy.querySelectorAll('.now').forEach((el) => el.classList.remove('now'));
+  return copy;
+}
+
 export async function saveSheet(sheet: HTMLElement, name: string, of: { title: string; lang: 'en' | 'zh'; look: Look }): Promise<SaveResult> {
-  return saveTextFile(`${name}.html`, await keepsake(sheet.outerHTML, of), 'text/html');
+  return saveTextFile(`${name}.html`, await keepsake(sheetAlone(sheet).outerHTML, of), 'text/html');
 }
 
 /** An app's own page cannot open the system's print window; a browser's can. */
@@ -57,7 +65,7 @@ export const canPrint = (): boolean => typeof window !== 'undefined' && typeof w
 /** Print the sheet and nothing around it (scroll.css: html.sc-print). From there the system saves a PDF as well. */
 export function printSheet(sheet: HTMLElement): void {
   const root = document.documentElement;
-  const copy = sheet.cloneNode(true) as HTMLElement;
+  const copy = sheetAlone(sheet);
   copy.classList.add('sc-printed');
   document.body.appendChild(copy);
   root.classList.add('sc-print');
