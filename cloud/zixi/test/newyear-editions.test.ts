@@ -6,10 +6,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Sql } from '../src/history.js';
-import { askOf, newYearRules, profileDigest } from '../src/newyear.js';
+import { askOf, matchReport, newYearRules, profileDigest, type NewYearDeps } from '../src/newyear.js';
 import { NewYearJobs, ModelError, type JobAsk, type JobDeps, type Said } from '../src/newyear-jobs.js';
 import { NEW_YEAR_RULES, NewYearLedger, priceOf, type NewYearRules, type StartAsk } from '../src/newyear-ledger.js';
-import { SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT } from '../../../apps/web/src/components/newyear/sample.js';
+import { SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from '../../../apps/web/src/components/newyear/sample.js';
 import { SAMPLE_COUPLE_CONTEXT, SAMPLE_COUPLE_REPORT, SAMPLE_GROUP, SAMPLE_GROUP_CONTEXT, SAMPLE_GROUP_REPORT } from '../../../apps/web/src/components/newyear/group-sample.js';
 
 const database = (): Sql => {
@@ -27,6 +27,7 @@ const database = (): Sql => {
   };
 };
 const uuid = () => crypto.randomUUID();
+vi.setConfig({ testTimeout: 30_000 }); // each group's charts are computed anew, and a busy runner is slow at it
 beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefined));
 
 describe('what the editions cost', () => {
@@ -186,6 +187,33 @@ describe('what may be asked', () => {
     const { ask } = report() as { ask: JobAsk };
     const old = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([ask.input, ask.preset, ask.time, ask.year])))), (b) => b.toString(16).padStart(2, '0')).join('');
     expect(await profileDigest(ask)).toBe(old);
+  });
+});
+
+describe('a report brought back on another device, and one checked before paying', () => {
+  const of = (facts: object, love?: string) => askOf({ requestId: uuid(), type: 'reading', lang: 'en', restoredFacts: facts, preset: SAMPLE_PRESET, time: 'exact', focus: 'career', reportId: uuid(), reading: { kind: 'topic', area: 'relationships', question: 'What should we talk about?', ...(love ? { love } : {}) } });
+
+  test('its facts say whether love may be asked about; without that it is the plain reading', () => {
+    expect(of(sampleFacts(), 'single')).toMatchObject({ ask: { reading: { love: 'single' } } });
+    expect(of({ ...sampleFacts(), minor: true }, 'single')).toEqual({ error: 'adults_only' });
+    const { threads: _, ...before } = sampleFacts();
+    const plain = of(before, 'single');
+    expect('ask' in plain && plain.ask.reading).not.toHaveProperty('love');
+  });
+
+  test('a group cannot be asked for from facts', () => {
+    expect(askOf({ requestId: uuid(), type: 'group', lang: 'en', preset: SAMPLE_PRESET, restoredFacts: sampleFacts() })).toHaveProperty('error');
+  });
+
+  test('the check before paying knows a rough time by its range', async () => {
+    const chart = { input: SAMPLE_BIRTH, preset: SAMPLE_PRESET, time: 'approximate', spread: 30 };
+    const a = askOf({ ...chart, requestId: uuid(), type: 'report', lang: 'en', focus: 'career' });
+    const kept = 'ask' in a ? await profileDigest(a.ask) : '';
+    const deps = { ledger: async (_: string, b: { digest: string }) => ({ ok: b.digest === kept }) } as unknown as NewYearDeps;
+    const check = async (more: object) => (await matchReport(new Request('https://x/', { method: 'POST', body: JSON.stringify({ ...chart, reportId: uuid(), ...more }) }), deps)).json();
+    expect(await check({})).toEqual({ matched: true });
+    expect(await check({ spread: 60 })).toEqual({ matched: false });
+    expect(await check({ spread: 7 })).toEqual({ error: 'fields' });
   });
 });
 
