@@ -6,6 +6,7 @@
 import { BOOKS, SOURCES, SOURCE_GROUP, passageOf, type NewYearFact, type OldBook, type Passage, type ReportLang, type SourceGroup } from '@ziwei/core';
 import type { ReactNode } from 'react';
 import { shownQuote } from '../../lib/newyear-classics.js';
+import { ShareSpot } from './Share.js';
 import { T } from './words.js';
 
 const TONGUE: Record<Passage['in'], string> = { zh: 'zh-CN', en: 'en', la: 'la', el: 'el' };
@@ -26,6 +27,7 @@ function OldPassage({ book, lang, head, say, rests }: { book: OldBook; lang: Rep
           <small>{from.by[lang]}{lang === 'zh' ? '。' : '. '}<a className="sc-from" href={p.url} target="_blank" rel="noopener noreferrer">{T.classicsSeen[lang]}{from.copy[lang]}</a></small>
         </figcaption>
       </figure>
+      <ShareSpot id={`old:${book.passage}`} />
       <dl>
         <div><dt>{T.classicsSays[lang]}</dt><dd>{p.plain[lang]}{note && <small>{note}</small>}</dd></div>
         <div><dt>{T.classicsYear[lang]}</dt><dd>{say(book.year)}{rests(book.refs)}</dd></div>

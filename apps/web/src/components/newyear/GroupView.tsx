@@ -12,6 +12,7 @@ import { askGroup, deleteGroup, dropWaiting, groupText, groups, groupsOf, takeOu
 import { toast } from '../../lib/toast.js';
 import { Chip, OrbitArt, TimeChoice, Writing, type ProfileChoice } from './parts.js';
 import { GroupScroll } from './Scroll.js';
+import { groupHasMinor, groupLinesOf, type ShareSource } from '../../lib/share-lines.js';
 import { Kept } from './SheetTools.js';
 import { SAMPLE_COUPLE_REPORT, SAMPLE_GROUP_REPORT, SAMPLE_NAMES, sampleCoupleFacts, sampleGroupFacts } from './group-sample.js';
 import { SourceList } from './Classics.js';
@@ -137,13 +138,20 @@ export function GroupSheet({ group, mine, busy, onTakeOut, onDelete }: { group: 
   const [basis, setBasis] = useState(false);
   const [out, setOut] = useState<MemberKey | 'all' | null>(null);
   const say = (t: string): string => namesPut(t, group.names);
+  const share = useMemo<ShareSource>(() => ({
+    lang, ...(mine ? {} : { sample: true }), ...(groupHasMinor(group.facts) ? { noNames: true } : {}),
+    members: group.facts.members.flatMap((m) => (group.names[m.key]?.trim() ? [{ key: m.key, name: group.names[m.key]!.trim() }] : [])),
+    lines: (agreed) => groupLinesOf(group.report, group.facts, lang, group.names, agreed),
+  }), [lang, mine, group.facts, group.names, group.report]);
+  const now = new Date().getFullYear() === 2027 ? new Date().getMonth() + 1 : 0;
   return (
     <div className="ny-sheet">
       <Kept
         lang={lang} title={say(group.report.title)} file="zixi-2027-group" text={() => void saveTextFile('zixi-2027-group.md', groupText({ at: 0, ...group }, basis), 'text/markdown')}
         extra={<label className="ny-check ny-basis"><input type="checkbox" checked={basis} onChange={(e) => setBasis(e.target.checked)} /><span>{T.groupShow[lang]}<small>{T.groupShowNote[lang]}</small></span></label>}
+        share={share}
       >
-        {(look) => <GroupScroll lang={lang} look={look} report={group.report} facts={group.facts} names={group.names} basis={basis} {...(group.at ? { at: group.at } : {})} />}
+        {(look) => <GroupScroll lang={lang} look={look} now={now} report={group.report} facts={group.facts} names={group.names} basis={basis} {...(group.at ? { at: group.at } : {})} />}
       </Kept>
       {group.report.classics && <div className="ny-page ny-strip"><SourceList lang={lang} /></div>}
       {mine && (

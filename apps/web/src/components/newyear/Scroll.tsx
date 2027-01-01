@@ -6,11 +6,14 @@
  * Everything drawn is original (scripts/new-year-art.py) or plain SVG, and hidden from a screen reader: with the
  * pictures gone, what is left is headings, paragraphs and lists in reading order.
  */
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { LEANING, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
 import type { SavedReading } from '../../lib/newyear.js';
 import type { Look } from '../../lib/keepsake.js';
 import { OldPassages } from './Classics.js';
+import { goTo } from './Guide.js';
+import { ShareSpot } from './Share.js';
+import { S } from './share-words.js';
 import { SYSTEM, T, monthName } from './words.js';
 import './scroll.css';
 import './scroll-art.css';
@@ -57,7 +60,7 @@ const Rule = () => (
 
 export function Part({ title, kicker, id, children, apart }: { title: string; kicker?: string | undefined; id?: string; children: ReactNode; apart?: boolean }) {
   return (
-    <section className={apart ? 'sc-part sc-apart' : 'sc-part'} id={id}>
+    <section className={`sc-part${apart ? ' sc-apart' : ''}${id ? ' sc-stop' : ''}`} id={id}>
       <Rule />
       <header>
         {kicker && <p className="sc-kicker">{kicker}</p>}
@@ -68,17 +71,48 @@ export function Part({ title, kicker, id, children, apart }: { title: string; ki
   );
 }
 
+/** The parts of a sheet, by name, each a way to it. In a saved page these are ordinary links. */
+function Contents({ lang, of }: { lang: ReportLang; of: (readonly [string, string] | false | null | undefined)[] }) {
+  const to = (id: string) => (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    goTo(e.currentTarget.closest('.sc'), id);
+  };
+  return (
+    <nav className="sc-contents" aria-label={S.contents[lang]}>
+      <b>{S.contents[lang]}</b>
+      <ol>{of.filter((x) => !!x).map(([id, title]) => <li key={id}><a href={`#${id}`} onClick={to(id)}>{title}</a></li>)}</ol>
+    </nav>
+  );
+}
+/** The four quarters in a line each: the whole year before the first long paragraph. */
+function Glance({ lang, quarters, now }: { lang: ReportLang; quarters: string[]; /** the month now, 1 to 12; 0 outside the year */ now: number }) {
+  return (
+    <section className="sc-glance">
+      <h2>{S.glance[lang]}</h2>
+      <ol>
+        {quarters.map((q, i) => (
+          <li key={i} className={now && Math.ceil(now / 3) === i + 1 ? 'now' : undefined}>
+            <b>{lang === 'zh' ? `${i * 3 + 1} 至 ${i * 3 + 3} 月` : `${monthName(i * 3 + 1, 'en').slice(0, 3)} to ${monthName(i * 3 + 3, 'en').slice(0, 3)}`}</b>
+            <span>{q}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** The sheet itself: the head with the emblem, whatever it holds, and the foot with the seal. */
 export function Sheet({ lang, look, title, over, under, children, foot }: { lang: ReportLang; look: Look; title: string; over: string; under?: ReactNode; children: ReactNode; foot: ReactNode }) {
   const zh = lang === 'zh';
   return (
     <article className={`sc sc-${look}`} lang={zh ? 'zh-CN' : 'en'}>
-      <header className="sc-head">
+      <header className="sc-head sc-stop" id="sc-top" data-title={S.top[lang]}>
         {zh && <p className="sc-label" aria-hidden="true">{[...'丁未新年'].map((c) => <span key={c}>{c}</span>)}</p>}
         <Emblem />
         <p className="sc-kicker">{over}</p>
         <h1>{title}</h1>
         {under}
+        <ShareSpot id="title" />
       </header>
       {children}
       <footer className="sc-foot">
@@ -127,9 +161,11 @@ export interface YearScrollProps {
   at?: number;
   /** under each text, the chart facts it rests on */
   basis: boolean;
+  /** the month now in the year of the report, 1 to 12; 0 or absent: outside it */
+  now?: number;
 }
 
-export function YearScroll({ lang, look, name, report, facts, focus, readings = [], at, basis }: YearScrollProps) {
+export function YearScroll({ lang, look, name, report, facts, focus, readings = [], at, basis, now = 0 }: YearScrollProps) {
   const zh = lang === 'zh';
   const by = new Map(facts.facts.map((f) => [f.id, f]));
   const rests = (refs: string[]) => basis && <Basis lang={lang} facts={refs.flatMap((id) => by.get(id) ?? [])} />;
@@ -150,7 +186,16 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
         </>
       )}
     >
-      <section className="sc-letter">
+      <Glance lang={lang} quarters={report.seasons} now={now} />
+      <Contents
+        lang={lang}
+        of={[
+          ['sc-letter', S.letter[lang]], !!report.together && ['sc-together', T.togetherTitle[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]], !!report.love && ['sc-love', T.loveTitle[lang]],
+          !!report.health && ['sc-health', T.healthTitle[lang]], ['sc-areas', (own.size ? T.otherAreas : T.tabAreas)[lang]], ['sc-months', T.tabMonths[lang]], ['sc-charts', T.tabCharts[lang]], ['sc-actions', T.yourActions[lang]],
+          ...readings.map((r) => [`sc-r-${r.id}`, r.ask.question] as const),
+        ]}
+      />
+      <section className="sc-letter sc-stop" id="sc-letter" data-title={S.letter[lang]}>
         <p className="sc-hello">{zh ? `${name ? `${name}，` : ''}新年好。` : `Happy New Year${name ? `, ${name}` : ''}.`}</p>
         <Lines of={report.letter} />
         <aside><b>{T.overlooked[lang]}</b><p>{report.overlooked}</p></aside>
@@ -209,8 +254,8 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
             <h3><span>{zh ? `第${'一二三四'[q]}季度` : `Q${q + 1}`}</span> {season}</h3>
             <dl>
               {report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => (
-                <div key={m.month}>
-                  <dt>{monthName(m.month, lang)}</dt>
+                <div key={m.month} className={m.month === now ? 'sc-stop now' : undefined} {...(m.month === now ? { id: 'sc-month', 'data-title': `${S.month[lang]}${zh ? '：' : ': '}${monthName(m.month, lang)}` } : {})}>
+                  <dt>{monthName(m.month, lang)}{m.month === now && <small data-page-only="">{S.now[lang]}</small>}</dt>
                   <dd><p>{m.observation}</p><p className="sc-ask">{m.action}</p>{rests(m.refs)}</dd>
                 </div>
               ))}
@@ -225,11 +270,11 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
       </Part>
 
       <Part title={T.yourActions[lang]} id="sc-actions">
-        <ol className="sc-actions">{report.actions.map((a) => <li key={a.title}><b>{a.title}</b><p>{a.detail}</p></li>)}</ol>
+        <ol className="sc-actions">{report.actions.map((a, i) => <li key={a.title}><b>{a.title}</b><p>{a.detail}</p><ShareSpot id={`try:${i}`} /></li>)}</ol>
       </Part>
 
       {readings.map((r) => (
-        <Part key={r.id} title={r.ask.question} kicker={T.tabReadings[lang]} apart>
+        <Part key={r.id} id={`sc-r-${r.id}`} title={r.ask.question} kicker={T.tabReadings[lang]} apart>
           <Lines of={r.reading.answer} />
           <h3>{T.basis[lang]}</h3>
           <p>{r.reading.basis.text}</p>
@@ -290,9 +335,10 @@ export interface GroupScrollProps {
   at?: number;
   /** the chart details, which can give away a birthday */
   basis: boolean;
+  now?: number;
 }
 
-export function GroupScroll({ lang, look, report, facts, names, at, basis }: GroupScrollProps) {
+export function GroupScroll({ lang, look, report, facts, names, at, basis, now = 0 }: GroupScrollProps) {
   const zh = lang === 'zh';
   const say = (t: string): string => namesPut(t, names);
   const list = (keys: MemberKey[]): string => keys.map((k) => say(`{${k}}`)).join(zh ? '、' : ', ');
@@ -327,7 +373,15 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis }: Gro
         </>
       )}
     >
-      <section className="sc-letter">
+      <Glance lang={lang} quarters={report.quarters.map((q) => say(q.theme))} now={now} />
+      <Contents
+        lang={lang}
+        of={[
+          ['sc-letter', S.letter[lang]], ['sc-people', T.groupPeople[lang]], report.love ? ['sc-love', T.loveTitle[lang]] : ['sc-pairs', T.groupPairs[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]],
+          ['sc-together', T.groupTogether[lang]], ['sc-quarters', T.groupQuarters[lang]], ['sc-agree', T.groupAgree[lang]], ['sc-talk', T.groupTalk[lang]],
+        ]}
+      />
+      <section className="sc-letter sc-stop" id="sc-letter" data-title={S.letter[lang]}>
         <p className="sc-hello">{zh ? '新年好。' : 'Happy New Year.'}</p>
         <Lines of={report.letter.map(say)} />
         <aside><b>{T.overlooked[lang]}</b><p>{say(report.overlooked)}</p></aside>
@@ -395,7 +449,7 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis }: Gro
       </Part>
 
       <Part title={T.groupAgree[lang]} id="sc-agree">
-        <ol className="sc-actions">{report.agreements.map((a) => <li key={a.title}><b>{say(a.title)}</b><p>{say(a.detail)}</p></li>)}</ol>
+        <ol className="sc-actions">{report.agreements.map((a, i) => <li key={a.title}><b>{say(a.title)}</b><p>{say(a.detail)}</p><ShareSpot id={`try:${i}`} /></li>)}</ol>
       </Part>
       <Part title={T.groupTalk[lang]} id="sc-talk">
         <ol className="sc-actions">{report.talk.map((t) => <li key={t}><p>{say(t)}</p></li>)}</ol>

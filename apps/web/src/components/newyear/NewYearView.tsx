@@ -20,6 +20,7 @@ import { SAMPLE_ASK, SAMPLE_NAME, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } f
 import { CastleEntry } from './CastleEntry.js';
 import { GroupView } from './GroupView.js';
 import { YearScroll } from './Scroll.js';
+import { linesOf, type ShareSource } from '../../lib/share-lines.js';
 import { Kept } from './SheetTools.js';
 import { ReadingPrices } from './ReadingPrices.js';
 import { T, costWords, endedWords, refusedWords } from './words.js';
@@ -224,6 +225,12 @@ function MyReport({ report, upgrade, waiting, draft, choices, contact, onNavigat
     setRemoving(false);
     if (!ok) toast(T.removeFailed[lang], { tone: 'error' });
   };
+  // what they told it about their life is known only where the report was asked for; elsewhere each line is looked at first
+  const share = useMemo<ShareSource>(() => {
+    const told = report.chart && !report.chart.again ? (report.chart.context ?? '') : undefined;
+    const lines = linesOf(report.report, report.facts, lang, told);
+    return { lang, lines: () => lines };
+  }, [report.report, report.facts, report.chart, lang]);
   const rechoose = report.chart || report.restorable ? undefined : (
     <label>
       {T.again1[lang]}
@@ -231,7 +238,7 @@ function MyReport({ report, upgrade, waiting, draft, choices, contact, onNavigat
         value=""
         onChange={(e) => {
           const c = choices.find((x) => x.id === e.target.value);
-          if (c) attachChart(report.id, { input: c.input, preset: report.facts.school.preset, time: report.facts.time, focus: report.focus });
+          if (c) attachChart(report.id, { input: c.input, preset: report.facts.school.preset, time: report.facts.time, focus: report.focus, again: true });
         }}
       >
         <option value="" disabled>{T.choose[lang]}</option>
@@ -254,8 +261,8 @@ function MyReport({ report, upgrade, waiting, draft, choices, contact, onNavigat
         lang={lang} name={report.name} report={report.report} facts={report.facts} focus={report.focus} tab={tab} onTab={setTab} expert={expert} onExpert={setExpert}
         onEvidence={setRefs} onAsk={put} onAction={addAction} checkIn={inAMonth()} now={monthNow()}
         scroll={(
-          <Kept lang={lang} title={report.report.title} file="zixi-2027" text={() => void saveTextFile('zixi-2027.md', reportText(report), 'text/markdown')} extra={<Details lang={lang} on={expert} onChange={setExpert} />}>
-            {(look) => <YearScroll lang={lang} look={look} name={report.name} report={report.report} facts={report.facts} focus={report.focus} readings={report.readings} at={report.at} basis={expert} />}
+          <Kept lang={lang} title={report.report.title} file="zixi-2027" text={() => void saveTextFile('zixi-2027.md', reportText(report), 'text/markdown')} extra={<Details lang={lang} on={expert} onChange={setExpert} />} share={share}>
+            {(look) => <YearScroll lang={lang} look={look} now={monthNow()} name={report.name} report={report.report} facts={report.facts} focus={report.focus} readings={report.readings} at={report.at} basis={expert} />}
           </Kept>
         )}
         readings={
@@ -305,14 +312,15 @@ function Sample({ onBack }: { onBack: () => void }) {
   const [tab, setTab] = useState<ReportTab>('scroll');
   const [expert, setExpert] = useState(false);
   const [refs, setRefs] = useState<string[] | null>(null);
+  const share = useMemo<ShareSource>(() => { const lines = linesOf(SAMPLE_REPORT[lang], facts, lang, ''); return { lang, sample: true, lines: () => lines }; }, [lang, facts]);
   return (
     <div className="ny-wrap">
       <div className="ny-row ny-sample"><button type="button" className="chip-btn" onClick={onBack}>‹ {T.sampleBack[lang]}</button><span>{T.sampleNote[lang]}</span></div>
       <ReportView
         lang={lang} name={SAMPLE_NAME[lang]} report={SAMPLE_REPORT[lang]} facts={facts} focus="career" tab={tab} onTab={setTab} expert={expert} onExpert={setExpert} onEvidence={setRefs} checkIn="" now={0}
         scroll={(
-          <Kept lang={lang} title={SAMPLE_REPORT[lang].title} file="zixi-2027-sample" extra={<Details lang={lang} on={expert} onChange={setExpert} />}>
-            {(look) => <YearScroll lang={lang} look={look} name={SAMPLE_NAME[lang]} report={SAMPLE_REPORT[lang]} facts={facts} focus="career" basis={expert} />}
+          <Kept lang={lang} title={SAMPLE_REPORT[lang].title} file="zixi-2027-sample" extra={<Details lang={lang} on={expert} onChange={setExpert} />} share={share}>
+            {(look) => <YearScroll lang={lang} look={look} now={monthNow()} name={SAMPLE_NAME[lang]} report={SAMPLE_REPORT[lang]} facts={facts} focus="career" basis={expert} />}
           </Kept>
         )}
         readings={<div className="ny-readings"><section className="ny-box"><h4>{SAMPLE_ASK[lang].question}</h4><ReadingText lang={lang} reading={SAMPLE_READING[lang]} onEvidence={setRefs} /></section></div>}

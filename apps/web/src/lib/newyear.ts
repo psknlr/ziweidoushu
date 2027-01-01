@@ -18,7 +18,9 @@ export interface SavedReading { id: string; at: number; lang: ReportLang; ask: R
 export interface ReportChart { input: BirthInput; preset: string; time: TimeCertainty; focus: AreaId; context?: string;
   /** minutes either side of an approximate time, where it is not the usual two hours */
   spread?: number;
-  combined?: true; love?: LoveSituation; health?: true }
+  combined?: true; love?: LoveSituation; health?: true;
+  /** the birth details were chosen again for a report from another device: what was told with it is not known here */
+  again?: true }
 export interface SavedReport {
   id: string;
   /** the account it belongs to */
