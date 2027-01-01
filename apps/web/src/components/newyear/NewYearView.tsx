@@ -17,6 +17,7 @@ import { askReading, askReport, attachChart, deleteReport, dismiss, fetchReport,
 import type { NavigateTarget } from '../TodayView.js';
 import { Confirm, EMPTY_FORM, Evidence, ReadingText, Readings, ReportView, Welcome, Writing, type ConfirmForm, type ReportTab } from './parts.js';
 import { SAMPLE_ASK, SAMPLE_NAME, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from './sample.js';
+import { CastleEntry } from './CastleEntry.js';
 import { ReadingPrices } from './ReadingPrices.js';
 import { T, endedWords, refusedWords } from './words.js';
 import './newyear.css';
@@ -34,7 +35,20 @@ const born = (i: BirthInput): string => `${i.year}-${String(i.month).padStart(2,
 const same = (a: BirthInput, b: BirthInput): boolean => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 const CURRENT = 'current';
 
-export function NewYearView({ profiles, lastInput, preset, contact, onNavigate }: NewYearViewProps) {
+export function NewYearView(props: NewYearViewProps) {
+  const zh = useLang() === 'zh';
+  return (
+    <div className="ny-wrap">
+      <aside className="ny-alternate">
+        <span>{zh ? '也可以先玩一局，再看年报' : 'Play a round before your outlook'}</span>
+        <CastleEntry onNavigate={props.onNavigate} />
+      </aside>
+      <YearContent {...props} />
+    </div>
+  );
+}
+
+function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYearViewProps) {
   const lang = useLang();
   const { state, me } = useTaoAccount();
   const user = state === 'in' ? (me?.user ?? null) : null;
