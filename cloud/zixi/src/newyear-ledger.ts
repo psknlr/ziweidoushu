@@ -79,6 +79,8 @@ export interface StartAsk {
   profile: string;
   /** for a reading: the report it belongs to (absent: the newest) */
   report?: string;
+  /** A verified snapshot is submitted instead of birth details. */
+  restored?: boolean;
   /** Internal authorization after a balance check, never copied from the page. */
   paid?: boolean;
 }
@@ -95,6 +97,8 @@ export class NewYearLedger {
     sql.exec('CREATE INDEX IF NOT EXISTS ny_awards_by ON ny_awards (referrer)');
     sql.exec('CREATE TABLE IF NOT EXISTS ny_jobs (user TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, basis TEXT NOT NULL, state TEXT NOT NULL, digest TEXT NOT NULL, profile TEXT NOT NULL, report TEXT, deleted INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, until INTEGER NOT NULL, done INTEGER, PRIMARY KEY (user, id))');
     sql.exec('CREATE INDEX IF NOT EXISTS ny_jobs_live ON ny_jobs (user, state)');
+    // Only a digest of the server-produced facts survives expiry of the report.
+    sql.exec('CREATE TABLE IF NOT EXISTS ny_report_proof (user TEXT NOT NULL, id TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (user,id))');
     // the rule itself, kept by the database: one free report an account, reserved or used
     sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ny_one_gift ON ny_jobs (user) WHERE basis = 'gift' AND state <> 'released'");
     sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ny_one_paid ON ny_jobs (user) WHERE basis = 'paid' AND state = 'pending'");
@@ -167,6 +171,7 @@ export class NewYearLedger {
       const now_ = this.view(user, unlimited);
       let basis: JobBasis = 'vip';
       let report: string | null = null;
+      let profile = ask.profile;
       if (ask.kind === 'report') {
         if (!unlimited) {
           if (now_.gift !== 'ready') {
@@ -181,7 +186,8 @@ export class NewYearLedger {
         const of = report ? this.job(user, report) : null;
         if (!of || of.kind !== 'report' || of.state !== 'completed' || of.deleted) return end('report_required');
         // a reading is of the chart its report was of, and of no other
-        if (of.profile !== ask.profile) return end('profile_changed');
+        if (ask.restored ? !this.hasProof(user, report!, ask.profile) : of.profile !== ask.profile) return end('profile_changed');
+        profile = of.profile; // settlement always locks against the original report
         if (!unlimited) {
           if (now_.available > 0) basis = 'credit';
           else {
@@ -192,7 +198,7 @@ export class NewYearLedger {
         }
       }
       if (now_.pending.length >= this.rules.atOnce) return end('busy');
-      this.sql.exec("INSERT INTO ny_jobs (user, id, kind, basis, state, digest, profile, report, at, until) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)", user, ask.id, ask.kind, basis, ask.digest, ask.profile, report, now, now + this.rules.jobMs);
+      this.sql.exec("INSERT INTO ny_jobs (user, id, kind, basis, state, digest, profile, report, at, until) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)", user, ask.id, ask.kind, basis, ask.digest, profile, report, now, now + this.rules.jobMs);
       return end('ok', this.job(user, ask.id));
     });
   }
@@ -238,12 +244,32 @@ export class NewYearLedger {
     });
   }
 
+  /** Called internally only when serving a completed result from the owner's object. */
+  bind(user: string, id: string, digest: string): boolean {
+    const report = this.job(user, id);
+    if (!report || report.kind !== 'report' || report.deleted || report.state !== 'completed') return false;
+    this.sql.exec('INSERT INTO ny_report_proof (user, id, digest) VALUES (?, ?, ?) ON CONFLICT(user,id) DO NOTHING', user, id, digest);
+    return this.matches(user, id, digest, true);
+  }
+
+  matches(user: string, id: string, digest: string, restored: boolean): boolean {
+    const report = this.job(user, id);
+    if (!report || report.kind !== 'report' || report.deleted || report.state !== 'completed') return false;
+    return restored ? this.hasProof(user, id, digest)
+      : report.profile === digest;
+  }
+
+  private hasProof(user: string, id: string, digest: string): boolean {
+    return this.sql.exec('SELECT digest FROM ny_report_proof WHERE user = ? AND id = ?', user, id).toArray()[0]?.digest === digest;
+  }
+
   /** The person deleted a report: it can no longer be read from, and the free one does not come back. */
   remove(user: string, id: string): boolean {
     const known = this.job(user, id);
     if (!known || known.kind !== 'report' || known.state !== 'completed') return false;
     // A second device must not delete the parent report while settlement is locked.
     if (this.count("user = ? AND report = ? AND basis = 'paid' AND state = 'pending' AND until = 0", user, id)) return false;
+    this.sql.exec('DELETE FROM ny_report_proof WHERE user = ? AND id = ?', user, id);
     this.sql.exec('UPDATE ny_jobs SET deleted = 1 WHERE user = ? AND id = ?', user, id);
     return true;
   }
@@ -286,13 +312,18 @@ export function newYearApi(path: string, body: Record<string, unknown>, ledger: 
   const id = String(body.id ?? '');
   if (!JOB_ID.test(id)) return json({ error: 'id' }, 400);
   switch (path) {
+    case '/newyear/bind':
+    case '/newyear/matches': {
+      if (typeof body.digest !== 'string' || !DIGEST.test(body.digest)) return json({ error: 'digest' }, 400);
+      return json({ ok: path === '/newyear/bind' ? ledger.bind(user, id, body.digest) : ledger.matches(user, id, body.digest, body.restored === true) });
+    }
     case '/newyear/start': {
       const kind = body.kind;
       const digest = String(body.digest ?? '');
       const profile = String(body.profile ?? '');
       const report = body.report === undefined ? undefined : String(body.report);
       if ((kind !== 'report' && kind !== 'reading') || !DIGEST.test(digest) || !DIGEST.test(profile) || (report !== undefined && !JOB_ID.test(report))) return json({ error: 'body' }, 400);
-      return json(ledger.start(user, { id, kind, digest, profile, ...(report ? { report } : {}), paid: body.paid === true }, unlimited, now));
+      return json(ledger.start(user, { id, kind, digest, profile, ...(report ? { report } : {}), paid: body.paid === true, restored: body.restored === true && kind === 'reading' }, unlimited, now));
     }
     case '/newyear/lock-paid':
       return json({ outcome: ledger.lockPaid(user, id, now) });

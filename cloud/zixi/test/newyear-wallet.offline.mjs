@@ -49,6 +49,7 @@ async function setup(t, mode='live') {
     const action=method.slice('alipay.aipay.nowpaydirect.'.length);
     assert.equal(data.external_buyer_id,action==='charge.query'?undefined:user);
     log.push({action,i,data});
+    if (settings.transient===action) { settings.transient=''; throw new Error('temporary'); }
     let body={code:'10000'};
     if(action==='charge.query'){
       const sku={sku_id:'test-'+i,display_name:'example',quota_amount:amounts[i],price:prices[i],...settings.sku};
@@ -92,6 +93,29 @@ test('four signed checkout requests use server-selected tier, buyer and callback
   assert.equal((await (await s.api()).json()).remaining,0);
   assert.equal(await s.use(crypto.randomUUID()),'failed');
   assert.equal(s.calls('quota.verify').length,0);
+});
+test('one transient link error retries the same journal entry after just one catalogue read',async t=>{
+  const s=await setup(t);
+  s.settings.transient='purchase.create';
+  const order=await s.api({amount:5,requestId:crypto.randomUUID()});
+  assert.equal(order.status,200);
+  assert.equal(s.calls('charge.query').length,1);
+  const tries=s.calls('purchase.create');
+  assert.equal(tries.length,2);
+  assert.deepEqual(tries[0].data,tries[1].data);
+  assert.equal(s.calls('quota.verify').length,0);
+});
+test('concurrent refreshes share a live read and recover one network failure without caching balances',async t=>{
+  const s=await setup(t);
+  s.settings.transient='quota.query';
+  const results=await Promise.all([s.api(),s.api()]);
+  for (const r of results) assert.equal((await r.json()).options.length,4);
+  assert.equal(s.calls('quota.query').length,5);
+  assert.equal(s.calls('charge.query').length,4);
+  s.balance[2]=5;
+  assert.equal((await (await s.api()).json()).remaining,5);
+  assert.equal(s.calls('quota.query').length,9);
+  assert.equal(s.calls('charge.query').length,4);
 });
 test('duplicate purchase keeps the same request number; reusing its ID for another tier fails',async t=>{
   const s=await setup(t); const input={amount:3,requestId:crypto.randomUUID()};

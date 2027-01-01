@@ -414,6 +414,7 @@ export interface ReadingsProps {
   open: string | null;
   onOpen: (id: string | null) => void;
   onStart: () => void;
+  shopAbove?: boolean;
   paid?: { user: string; onUse: () => void };
   onSaveQuestion: () => void;
   onInvite: () => void;
@@ -430,7 +431,7 @@ export function Readings(p: ReadingsProps) {
         {!p.unlimited && p.available === 0 && p.campaignOn && <span>{earnLine(p.perReferral, lang)}</span>}
         {!p.unlimited && p.available > 0 && <span>{line(lang, T.creditsNote)}</span>}
       </p>
-      {!p.unlimited && !ask && <ReadingPrices key={p.readings.length} lang={lang} shop />}
+      {!p.shopAbove && !p.unlimited && !ask && <ReadingPrices key={p.readings.length} lang={lang} shop />}
       {p.waiting}
       {p.saved && !ask && <button type="button" className="ny-ask saved" onClick={() => p.onAskChange(p.saved)}><small>{line(lang, T.savedQ)}</small>{p.saved.question}</button>}
       <h3>{line(lang, T.askTitle)}</h3>

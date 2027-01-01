@@ -23,8 +23,23 @@
 .ny-prices .ny-checkout {
   box-sizing: border-box; width: min(380px, 90vw); max-height: 90dvh; text-align: center;
   border: 1px solid var(--line-strong); border-radius: 20px; padding: 22px;
-  color: var(--text); background: var(--surface-1); overflow: auto;
+  color: #faf7ff; background: #191830; overflow: auto; box-shadow: 0 20px 80px #0009;
 }
 .ny-checkout::backdrop { background: rgb(0 0 0 / .65); }
-.ny-checkout img { width: min(190px, 80%); padding: 8px; background: white; border-radius: 10px; }
+.ny-checkout h3 { font: 600 18px/1.4 var(--font-display); margin: 0 0 14px; }
+.ny-prices .ny-checkout p { color: #d5d1e6; margin: 10px 0; }
+.ny-code { position: relative; display: grid; justify-items: center; align-content: center; min-height: 190px; font-size: 14px; }
+.ny-code img.pending { position: absolute; visibility: hidden; width: 1px; height: 1px; }
+.ny-code img.ready, .ny-code svg {
+  display: block; box-sizing: border-box; width: min(236px, 100%); height: auto; aspect-ratio: 1;
+  object-fit: contain; padding: 10px; background: white; border-radius: 10px; image-rendering: pixelated;
+}
+.ny-checkout a.btn { background: #1872e3; color: white; border: 0; border-radius: 24px; padding: 12px; font-weight: 600; }
+.ny-checkout button.chip-btn { min-height: 42px; color: #eee9ff; border-color: #767194; }
+.ny-prices .ny-pack-buy { box-sizing: border-box; min-height: 42px; width: min(100%, 106px); padding: 6px; font-size: 15px; }
+.ny-prices .ny-packs-open, .ny-fine .ny-packs-open { width: 100%; margin: 14px auto 0; padding: 9px 14px; }
+.ny-prices p[role="alert"] { color: var(--gold-bright); }
+.ny-prices p:last-child { margin-bottom: 0; }
+.ny-wallet .chip-btn { min-height: 42px; }
+#ny-shop { scroll-margin-top: 16px; }
 .ny-checkout a, .ny-checkout button { display: block; margin: 12px auto 0; text-decoration: none; }

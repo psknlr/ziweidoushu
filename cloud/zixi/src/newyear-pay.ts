@@ -1,7 +1,7 @@
 /** One independent paid-reading wallet per ZixiNewYear object. Alipay holds every balance.
  * No public endpoint for consumption, no client-chosen product, SKU, buyer, refund or settlement.
  */
-import { callAlipay, type AlipayAction } from './alipay.js';
+import { callAlipay, GatewayError, type AlipayAction } from './alipay.js';
 import { catalogue, CountLedger, type PackConfig, type PackEnv } from './count-pack.js';
 import type { Sql } from './history.js';
 import type { Fetcher } from './worker.js';
@@ -20,6 +20,21 @@ type Data = Record<string, unknown>;
 type Provider = (cfg: PackConfig, action: AlipayAction, biz: Data) => Promise<Data>;
 type Resolution = 'ok' | 'pending' | 'failed';
 type Intent = { requestId: string; amount: number };
+
+// Retry only reads and the already-journalled link request. A purchase retry uses
+// the exact same beneficiary, SKU, callback and out_request_no. Never retry a debit.
+export async function reliableCall(provider: Provider, cfg: PackConfig, action: AlipayAction, biz: Data): Promise<Data> {
+  const link = action === 'purchase.create' && typeof biz.out_request_no === 'string';
+  if (!(link || action === 'charge.query' || action === 'quota.query')) return provider(cfg, action, biz);
+  try {
+    const r = await provider(cfg, action, biz);
+    if (r.code !== '20000' && !(link && r.sub_code === 'NOW_PAY_PURCHASE_LINK_CREATING')) return r;
+  } catch (e) {
+    if (!(e instanceof GatewayError) || !/^(?:timeout|network|http_(?:408|502|503|504|500))$/.test(e.stage)) throw e;
+  }
+  await new Promise<void>(resolve => setTimeout(resolve, 220 + Math.floor(Math.random() * 180)));
+  return provider(cfg, action, biz);
+}
 
 export async function readingConfig(env: PackEnv): Promise<PackConfig[] | null> {
   const { ZIXI_NY_PAY_MODE: mode, ALIPAY_APP_ID, ALIPAY_PUBLIC_KEY, ALIPAY_PRIVATE_KEY } = env;
@@ -45,14 +60,28 @@ export async function readingConfig(env: PackEnv): Promise<PackConfig[] | null> 
 export class ReadingWallet {
   private readonly entries;
   private activeBuy?: { id: string; amount: number; work: Promise<{ body: Data; status: number }> };
+  private inStatus?: Promise<Response>;
   private activeUse?: { id: string; work: Promise<Resolution> };
   private since = 0;
   private hits = 0;
 
   constructor(private readonly sql: Sql, configs: PackConfig[], schedule: (due: number) => Promise<void>, provider: Provider = callAlipay) {
     this.entries = configs.map(cfg => {
-      const call = (action: AlipayAction, biz: Data) => provider(cfg, action, biz);
-      return { cfg, call, tier: cfg.tiers[0]!, ledger: new CountLedger(sql, cfg, call, schedule) };
+      const call = (action: AlipayAction, biz: Data) => reliableCall(provider, cfg, action, biz);
+      // Only cache a positive display option. Purchases always query Alipay afresh.
+      let displayUntil = 0;
+      const options = async () => {
+        if (cfg.mode !== 'live') return [];
+        if (Date.now() < displayUntil) return cfg.tiers;
+        try {
+          if ((await catalogue(call, cfg)).sale) {
+            displayUntil = Date.now() + 30_000;
+            return cfg.tiers;
+          }
+        } catch { /* unconfirmed tiers are excluded, never advertised as verified */ }
+        return [];
+      };
+      return { cfg, options, ledger: new CountLedger(sql, cfg, call, schedule) };
     });
   }
 
@@ -72,23 +101,16 @@ export class ReadingWallet {
     const balances = await this.balances(user);
     const total = balances.reduce((n, q) => n + q.total, 0);
     const remaining = balances.reduce((n, q) => n + q.remaining, 0);
-    const options = (await Promise.all(this.entries.map(async ({ cfg, tier, call }) => {
-      if (cfg.mode !== 'live') return [];
-      try { return (await catalogue(call, cfg)).sale ? [tier] : []; }
-      catch { return []; } // still show verified balances when new sales are unavailable
-    }))).flat();
+    const options = (await Promise.all(this.entries.map(entry => entry.options()))).flat();
     return reply({ total, remaining, options, sale: options.length > 0 });
   }
 
   private async order(user: string, { requestId, amount }: Intent) {
-    const entry = this.entries.find(e => e.tier.amount === amount);
+    const entry = this.entries.find(e => e.cfg.tiers[0]!.amount === amount);
     if (!entry || entry.cfg.mode !== 'live') return { status: 409, body: { error: 'unavailable' } };
     const prior = this.bound('p:' + requestId);
     if (prior && prior !== entry.cfg.outProductId) return { status: 409, body: { error: 'conflict' } };
-    const catalog = await catalogue(entry.call, entry.cfg);
-    if (!catalog.sale || !catalog.options[0]) return { status: 409, body: { error: 'sku_unavailable' } };
-    // CountLedger checks the exact SKU and price again immediately before creating the purchase link.
-    return entry.ledger.run('purchase', user, { requestId, skuId: catalog.options[0].skuId });
+    return entry.ledger.run('purchase', user, { requestId });
   }
 
   async handle(user: string, intent?: Intent): Promise<Response> {
@@ -96,7 +118,12 @@ export class ReadingWallet {
     if (Date.now() - this.since > 60000) { this.since = Date.now(); this.hits = 0; }
     if (++this.hits > 20) return reply({ error: 'rate_limited' }, 429);
     try {
-      if (!intent) return await this.status(user);
+      if (!intent) {
+        // The Durable Object is scoped to one authenticated user. Never retain a balance.
+        const op = this.inStatus ??= this.status(user);
+        try { return (await op).clone(); }
+        finally { if (op === this.inStatus) this.inStatus = undefined; }
+      }
       const { amount, requestId: id } = intent;
       if (!uuid.test(id) || !tiers.some(t => t.amount === amount)) return reply({ error: 'fields' }, 400);
       if (this.activeBuy && (this.activeBuy.amount !== amount || this.activeBuy.id !== id)) return reply({ error: 'conflict' }, 409);

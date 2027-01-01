@@ -27,6 +27,8 @@ export interface SavedReport {
   model: string;
   /** null: fetched on another device, where the birth details were not */
   chart: ReportChart | null;
+  /** A server-matched copy can be used without transferring birth details. */
+  restorable?: boolean;
   facts: NewYearFacts;
   report: NewYearReport;
   readings: SavedReading[];
@@ -39,7 +41,8 @@ export interface Waiting {
   at: number;
   name: string;
   lang: ReportLang;
-  chart: ReportChart;
+  chart: ReportChart | null;
+  restoredFacts?: NewYearFacts;
   report?: string;
   ask?: ReadingAsk;
   /** Records the explicit opt-in for this request only. The watcher only ever reads a job. */
@@ -60,7 +63,7 @@ export function parseShelf(raw: string | null): NewYearShelf {
     const d = JSON.parse(raw) as Partial<NewYearShelf>;
     return {
       reports: (Array.isArray(d.reports) ? d.reports : []).filter((r) => r && typeof r.id === 'string' && r.report && Array.isArray(r.report.months) && Array.isArray(r.report.areas) && r.facts && Array.isArray(r.facts.facts)).map((r) => ({ ...r, readings: Array.isArray(r.readings) ? r.readings : [] })),
-      waiting: (Array.isArray(d.waiting) ? d.waiting : []).filter((w) => w && typeof w.id === 'string' && w.chart),
+      waiting: (Array.isArray(d.waiting) ? d.waiting : []).filter((w) => w && typeof w.id === 'string' && (w.chart || (w.kind === 'reading' && w.restoredFacts))),
       draft: d.draft && typeof d.draft.report === 'string' && d.draft.ask ? d.draft : null,
       told: d.told && typeof d.told === 'object' ? d.told : {},
     };
@@ -84,8 +87,10 @@ export type Asked =
 const me = (): string | null => (getTaoAccount().state === 'in' ? (getTaoAccount().me?.user ?? null) : null);
 
 const bodyOf = (w: Waiting): unknown => ({
-  requestId: w.id, type: w.kind, lang: w.lang, input: w.chart.input, preset: w.chart.preset, time: w.chart.time, focus: w.chart.focus,
-  ...(w.chart.context ? { context: w.chart.context } : {}),
+  requestId: w.id, type: w.kind, lang: w.lang,
+  ...(w.chart ? { input: w.chart.input, preset: w.chart.preset, time: w.chart.time, focus: w.chart.focus }
+    : { restoredFacts: w.restoredFacts, preset: w.restoredFacts?.school.preset, time: w.restoredFacts?.time, focus: w.ask?.area ?? 'career' }),
+  ...(w.chart?.context ? { context: w.chart.context } : {}),
   ...(w.kind === 'reading' ? { reportId: w.report, reading: w.ask, ...(w.usePaid === true && { usePaid: true }) } : {}),
 });
 
@@ -136,8 +141,8 @@ export async function askReading(of: SavedReport, reading: ReadingAsk, lang: Rep
   if (usePaid && (!balance?.generationOn || !balance.hasReport)) return { ok: false, why: 'unavailable' };
   const paid = usePaid === true && balance?.available === 0 && !balance.unlimited;
   if (paid && shelf.get().waiting.some(w => w.user === user && w.usePaid && !w.ended)) return { ok: false, why: 'busy' };
-  if (!of.chart) return { ok: false, why: 'profile_changed' };
-  const r = await ask({ id: crypto.randomUUID(), user, kind: 'reading', at: Date.now(), name: of.name, lang, chart: of.chart, report: of.id, ask: reading, ...(paid && { usePaid: true as const }) });
+  if (!of.chart && !of.restorable) return { ok: false, why: 'profile_changed' };
+  const r = await ask({ id: crypto.randomUUID(), user, kind: 'reading', at: Date.now(), name: of.name, lang, chart: of.chart, ...(!of.chart && { restoredFacts: of.facts }), report: of.id, ask: reading, ...(paid && { usePaid: true as const }) });
   if (me() !== user) return { ok: false, why: 'sign_in' };
   if (r.ok) keepDraft(null);
   else if (r.why === 'invite_required') keepDraft({ user, report: of.id, ask: reading });
@@ -146,7 +151,7 @@ export async function askReading(of: SavedReport, reading: ReadingAsk, lang: Rep
 
 export const keepDraft = (draft: Draft | null): void => shelf.set((s) => ({ ...s, draft }));
 
-interface JobAnswer { state?: string; reason?: EndReason; pickOne?: string[]; gone?: boolean; result?: { kind: string; facts: NewYearFacts; report?: NewYearReport; reading?: NewYearReading; ask?: ReadingAsk; lang: ReportLang; focus?: AreaId; model: string; at: number } }
+interface JobAnswer { restorable?: boolean; state?: string; reason?: EndReason; pickOne?: string[]; gone?: boolean; result?: { kind: string; facts: NewYearFacts; report?: NewYearReport; reading?: NewYearReading; ask?: ReadingAsk; lang: ReportLang; focus?: AreaId; model: string; at: number } }
 
 /** Look once at a job: its result is put on the shelf. Whether it is still under way. */
 async function look(w: Waiting): Promise<boolean> {
@@ -165,8 +170,8 @@ async function look(w: Waiting): Promise<boolean> {
     const { result } = j;
     shelf.set((s) => {
       const waiting = s.waiting.filter((x) => x.id !== w.id);
-      if (result.report) {
-        const saved: SavedReport = { id: w.id, user: w.user, name: w.name, at: result.at, lang: result.lang, focus: result.focus ?? w.chart.focus, model: result.model, chart: w.chart, facts: result.facts, report: result.report, readings: [] };
+      if (result.report && w.chart) {
+        const saved: SavedReport = { id: w.id, user: w.user, name: w.name, at: result.at, lang: result.lang, focus: result.focus ?? w.chart.focus, model: result.model, chart: w.chart, restorable: j.restorable, facts: result.facts, report: result.report, readings: [] };
         return { ...s, waiting, reports: [saved, ...s.reports.filter((x) => x.id !== w.id)] };
       }
       if (!result.reading || !w.ask) return { ...s, waiting };
@@ -204,15 +209,30 @@ export async function fetchReport(id: string): Promise<'ok' | 'gone' | 'unavaila
   const user = me();
   if (!user) return 'unavailable';
   const r = await zixiApi('GET', `/api/newyear/jobs/${id}`);
+  if (user !== me()) return 'unavailable';
   const j = r as unknown as JobAnswer;
   if (!r.ok) return r.status === 404 ? 'gone' : 'unavailable';
   if (!j.result?.report) return 'gone';
   const { result } = j;
   shelf.set((s) => ({
     ...s,
-    reports: [{ id, user, name: '', at: result.at, lang: result.lang, focus: result.focus ?? 'career', model: result.model, chart: null, facts: result.facts, report: result.report!, readings: [] }, ...s.reports.filter((x) => x.id !== id)],
+    reports: [{ id, user, name: s.reports.find(x => x.user === user && x.id === id)?.name ?? '', at: result.at,
+      lang: result.lang, focus: result.focus ?? 'career', model: result.model, chart: null, restorable: j.restorable === true,
+      facts: result.facts, report: result.report!, readings: s.reports.find(x => x.user === user && x.id === id)?.readings ?? [] },
+      ...s.reports.filter(x => x.user !== user || x.id !== id)],
   }));
   return 'ok';
+}
+
+// Check the association with ZiXi only. Never put birth data or chart facts into payment requests.
+export async function matchesReport(report: SavedReport): Promise<'ok' | 'mismatch' | 'unavailable'> {
+  if (me() !== report.user) return 'unavailable';
+  const data = report.chart
+    ? { input: report.chart.input, preset: report.chart.preset, time: report.chart.time }
+    : { restoredFacts: report.facts, preset: report.facts.school.preset, time: report.facts.time };
+  const r = await zixiApi('POST', '/api/newyear/match', { reportId: report.id, ...data });
+  if (!r.ok || me() !== report.user) return 'unavailable';
+  return r.matched === true ? 'ok' : 'mismatch';
 }
 
 /** The report given up: here, and what the site holds of it. False when the site could not be told; then nothing is deleted. */

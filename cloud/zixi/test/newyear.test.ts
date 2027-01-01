@@ -182,8 +182,13 @@ test('web reading checkout: confirmed balance, explicit use, one delivery, no Ta
   const id = uuid();
   const paid = readingAsk(id, report, { usePaid: true });
   expect((await submit(paid)).body.outcome).toBe('invite_required');
-  const order = await s.call(ANN, 'POST', '/api/pay/newyear/purchase', { requestId: uuid(), amount: 3 });
-  expect(order).toMatchObject({ status: 200, body: { purchaseUrl: 'https://alipay.com/mock' } });
+  const image = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('temporary', { status: 503 }));
+  try {
+    const order = await s.call(ANN, 'POST', '/api/pay/newyear/purchase', { requestId: uuid(), amount: 3 });
+    expect(order).toMatchObject({ status: 200, body: { purchaseUrl: 'https://alipay.com/mock', qrCode: 'https://mobilecodec.alipay.com/mock' } });
+    expect(order.body.qrImage).toBeUndefined();
+    expect(image).toHaveBeenCalledTimes(1);
+  } finally { image.mockRestore(); }
   expect((await status()).body.remaining).toBe(0);
   purchased = 3; // Only the provider's next balance query confirms the simulated payment.
   expect((await status()).body.remaining).toBe(3);
@@ -315,6 +320,32 @@ describe('a report', () => {
     expect(await balance(s, ANN)).toMatchObject({ gift: 'used', hasReport: false, report: null });
     expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body).toMatchObject({ state: 'completed', gone: true });
     expect((await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(uuid()))).body.outcome).toBe('gift_unavailable');
+  });
+
+  test('a restored report works after expiry only for its owner with unchanged facts', async () => {
+    const s = site();
+    const reportId = await withReport(s);
+    const report = (await s.call(ANN, 'GET', '/api/newyear/jobs/' + reportId)).body;
+    expect(report.restorable).toBe(true);
+    const facts = report.result.facts;
+    const restore = { input: undefined, restoredFacts: facts, preset: facts.school.preset, time: facts.time };
+    const check = (user: string, data: unknown) => s.call(user, 'POST', '/api/newyear/match', data);
+    expect((await check(ANN, { ...reportAsk(uuid()), reportId })).body.matched).toBe(true);
+    expect((await check(BEN, { ...restore, reportId })).body.matched).toBe(false);
+    const changed = { ...restore, restoredFacts: { ...facts, changed: true } };
+    expect((await check(ANN, { ...changed, reportId })).body.matched).toBe(false);
+    expect((await s.call(ANN, 'POST', '/api/newyear/read', readingAsk(uuid(), reportId, changed))).body.outcome).toBe('profile_changed');
+    expect((await balance(s, ANN)).available).toBe(2);
+    s.store(ANN).sql.exec('UPDATE ny_work SET until = 1');
+    await s.write(ANN);
+    expect((await check(ANN, { ...restore, reportId })).body.matched).toBe(true);
+    const id = uuid();
+    expect((await s.call(ANN, 'POST', '/api/newyear/read', readingAsk(id, reportId, restore))).status).toBe(202);
+    await s.write(ANN);
+    expect((await s.call(ANN, 'GET', '/api/newyear/jobs/' + id)).body.state).toBe('completed');
+    expect((await balance(s, ANN)).available).toBe(1);
+    expect((await s.call(ANN, 'DELETE', '/api/newyear/jobs/' + reportId + '?report=1')).status).toBe(200);
+    expect((await check(ANN, { ...restore, reportId })).body.matched).toBe(false);
   });
 
   test('the server’s copy goes after a day', async () => {

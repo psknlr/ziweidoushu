@@ -46,7 +46,9 @@ export interface JobAsk {
   kind: JobKind;
   year: number;
   lang: ReportLang;
-  input: BirthInput;
+  input?: BirthInput;
+  /** Used for a restored reading only after an exact match to this user's report proof. */
+  restoredFacts?: NewYearFacts;
   preset: string;
   time: TimeCertainty;
   focus: AreaId;
@@ -103,6 +105,7 @@ export interface JobDeps {
 
 /** The chart of a job, the birthday's hour set aside when the person does not know it. */
 export function factsOf(ask: Pick<JobAsk, 'input' | 'preset' | 'time' | 'year'>): NewYearFacts {
+  if (!ask.input) throw new ModelError('check');
   const engine = new ZiweiEngine(ask.preset);
   const input: BirthInput = ask.time === 'unknown' ? { ...ask.input, hour: 12, minute: 0, useTrueSolarTime: false } : ask.input;
   return newYearFacts(engine, engine.fromBirth(input), ask.year, ask.time);
@@ -270,7 +273,7 @@ export class NewYearJobs {
    * is kept. 'held': the relay's pass has ended, and the next one the page brings lets it go on.
    */
   private async compose(ask: JobAsk, auth: JobAuth, id: string, paid: boolean, created: number): Promise<JobResult | 'later' | 'held'> {
-    const facts = factsOf(ask);
+    const facts = ask.kind === 'reading' && ask.restoredFacts ? ask.restoredFacts : factsOf(ask);
     const reading = ask.reading;
     if (ask.kind === 'reading' && !reading) throw new ModelError('check');
     const asked: Line[] = reading

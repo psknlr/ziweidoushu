@@ -8,6 +8,7 @@ export const READING_PRICES = [
   { readings: 20, price: '99.9' },
 ] as const;
 
+export type ReadingCheckout = Checkout & { qrImage?: string };
 export interface ReadingStatus {
   sale: boolean;
   remaining: number;
@@ -39,7 +40,7 @@ async function request(user: string, signal: AbortSignal, order?: ReadingIntent)
   const timer = new AbortController();
   const stop = () => timer.abort();
   signal.addEventListener('abort', stop);
-  const timeout = setTimeout(stop, 16000);
+  const timeout = setTimeout(stop, order ? 30_000 : 26_000);
   try {
     const res = await fetch('/api/pay/newyear/' + (order ? 'purchase' : 'status'), {
       method: order ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
@@ -61,11 +62,13 @@ export async function readingStatus(user: string, signal: AbortSignal): Promise<
   return readStatus(await request(user, signal).catch(() => null));
 }
 
-export async function purchaseReading(user: string, signal: AbortSignal, intent: ReadingIntent): Promise<Checkout> {
+export async function purchaseReading(user: string, signal: AbortSignal, intent: ReadingIntent): Promise<ReadingCheckout> {
   if (!uuid.test(intent.requestId) || !prices.has(intent.amount)) throw new Error('intent');
-  const d = await request(user, signal, intent) as Partial<Checkout> | null;
+  const d = await request(user, signal, intent) as Partial<ReadingCheckout> | null;
   if (!d || !safeLink(d.purchaseUrl) || !safeLink(d.qrCode, true) || !count(d.expiresAt) || d.expiresAt <= Date.now()) throw new Error('invalid');
-  return { purchaseUrl: d.purchaseUrl, qrCode: d.qrCode, expiresAt: d.expiresAt };
+  const qrImage = typeof d.qrImage === 'string' && d.qrImage.length < 220_000 &&
+    /^data:image\/(?:png|jpeg|gif|webp);base64,[a-zA-Z0-9+/]+=*$/.test(d.qrImage) ? d.qrImage : null;
+  return { purchaseUrl: d.purchaseUrl, qrCode: d.qrCode, expiresAt: d.expiresAt, ...(qrImage && { qrImage }) };
 }
 
 // Keep only an account-scoped retry ID and quantities, never payment links, profile data or a local grant.

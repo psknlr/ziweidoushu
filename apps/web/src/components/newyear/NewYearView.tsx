@@ -35,14 +35,19 @@ const born = (i: BirthInput): string => `${i.year}-${String(i.month).padStart(2,
 const same = (a: BirthInput, b: BirthInput): boolean => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 const CURRENT = 'current';
 
-export function NewYearView(props: NewYearViewProps) {
+function PlayOption({ onNavigate }: Pick<NewYearViewProps, 'onNavigate'>) {
   const zh = useLang() === 'zh';
+  return <aside className="ny-alternate">
+    <span>{zh ? '也可以先玩一局，再看年报' : 'Play a round before your outlook'}</span>
+    <CastleEntry onNavigate={onNavigate} />
+  </aside>;
+}
+
+export function NewYearView(props: NewYearViewProps) {
+  const { balance } = useNewYear();
   return (
-    <div className="ny-wrap">
-      <aside className="ny-alternate">
-        <span>{zh ? '也可以先玩一局，再看年报' : 'Play a round before your outlook'}</span>
-        <CastleEntry onNavigate={props.onNavigate} />
-      </aside>
+    <div className="ny-wrap" id="ny-shop">
+      {(!balance?.hasReport || balance.unlimited) && <PlayOption onNavigate={props.onNavigate} />}
       <YearContent {...props} />
     </div>
   );
@@ -81,6 +86,7 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
   const writing = waiting.find((w) => w.kind === 'report');
   if (writing) {
     const again = async () => {
+      if (!writing.chart) return;
       dismiss(writing.id);
       const r = await askReport(writing.name, writing.chart, writing.lang);
       if (!r.ok) setProblem(refusedWords(r, lang));
@@ -88,7 +94,7 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
     return <Writing lang={lang} kind="report" ended={writing.ended ? endedWords(writing.ended.reason, lang) : null} onAgain={() => void again()} onClose={() => dismiss(writing.id)} />;
   }
 
-  const report = reports[0];
+  const report = balance?.report && !balance.unlimited ? reports.find(r => r.id === balance.report) : reports[0];
   if (report && !creating) {
     return <MyReport key={report.id} report={report} waiting={waiting.filter((w) => w.kind === 'reading' && w.report === report.id)} draft={draft?.report === report.id ? draft.ask : null} choices={choices} contact={contact} onNavigate={onNavigate} onAnother={() => setCreating(true)} />;
   }
@@ -105,11 +111,12 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
     return (
       <section className="ny-page ny-hero">
         <h2>{tr(lang, T.name)}</h2>
+        <ReadingPrices lang={lang} shop />
+        {balance.hasReport && !balance.unlimited && <PlayOption onNavigate={onNavigate} />}
         <p className="ny-lead">{tr(lang, balance.gift === 'held' ? T.cardWaitingSub : balance.report ? (gone ? T.fetchGone : T.elsewhere) : T.used)}</p>
         {balance.report && !gone && <button type="button" className="ny-gold" disabled={busy} onClick={() => void bring()}>{tr(lang, T.fetch)}</button>}
         {balance.unlimited && <button type="button" className="ny-link" onClick={() => setCreating(true)}>{tr(lang, T.another)}</button>}
         <button type="button" className="ny-link" onClick={toSample}>{tr(lang, T.sample)}</button>
-        <ReadingPrices lang={lang} />
       </section>
     );
   }
@@ -186,7 +193,7 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
     setRemoving(false);
     if (!ok) toast(T.removeFailed[lang], { tone: 'error' });
   };
-  const rechoose = report.chart ? undefined : (
+  const rechoose = report.chart || report.restorable ? undefined : (
     <label>
       {T.again1[lang]}
       <select
@@ -203,6 +210,9 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
   );
   return (
     <div className="ny-wrap">
+      {balance?.hasReport && !balance.unlimited && (tab !== 'readings' || !ask) &&
+        <ReadingPrices key={report.readings.length} lang={lang} shop />}
+      {balance?.hasReport && !balance.unlimited && <PlayOption onNavigate={onNavigate} />}
       <ReportView
         lang={lang} name={report.name} report={report.report} facts={report.facts} focus={report.focus} tab={tab} onTab={setTab} expert={expert} onExpert={setExpert}
         onEvidence={setRefs} onAsk={put} onAction={addAction} checkIn={inAMonth()} now={monthNow()}
@@ -210,7 +220,7 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
           <Readings
             lang={lang} report={report.report} focus={report.focus} readings={report.readings} ask={ask} onAskChange={put} saved={draft}
             available={balance?.available ?? 0} perReferral={balance?.perReferral ?? 0} campaignOn={balance?.campaignOn ?? false} unlimited={balance?.unlimited ?? false} generationOn={balance?.generationOn ?? false}
-            busy={busy || !balance} problem={problem} rechoose={rechoose}
+            busy={busy || !balance} problem={problem} rechoose={rechoose} shopAbove={balance?.hasReport}
             paid={balance?.hasReport && !pendingPaid ? { user: report.user, onUse: () => void start(ask, true) } : undefined}
             waiting={waiting.map((w) => (
               <Writing

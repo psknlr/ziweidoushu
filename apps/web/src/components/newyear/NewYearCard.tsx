@@ -8,6 +8,7 @@ import { tr, useLang } from '../../lib/i18n.js';
 import { useTaoAccount } from '../../lib/taochronos.js';
 import { readOffer, useNewYear } from '../../lib/newyear-status.js';
 import { shelf, shelfOf } from '../../lib/newyear.js';
+import { webReadingShop } from './ReadingPrices.js';
 import { CastleEntry } from './CastleEntry.js';
 import { IconClose } from '../Icons.js';
 import type { NavigateTarget } from '../TodayView.js';
@@ -45,6 +46,11 @@ export function NewYearCard({ place, onNavigate }: { place: 'chat' | 'today' | '
   if (!report && !writing && balance?.gift === 'used' && !balance.report) return null; // used and deleted: nothing to open
   const open = () => onNavigate({ view: 'discover', discover: 'newyear' });
 
+  const purchasable = webReadingShop() && state === 'in' && balance?.hasReport && !balance.unlimited && on && !writing;
+  const shop = purchasable && <button type="button" className="ny-gold ny-shop-shortcut"
+    onClick={() => onNavigate({ view: 'discover', discover: 'newyear', anchor: 'ny-shop' })}>
+    {lang === 'zh' ? '购买深度解读 · ¥9.9 起' : 'Buy readings from ¥9.9'}
+  </button>;
   const today = new Date();
   const month = report && place === 'today' && today.getFullYear() === 2027 ? report.report.months.find((m) => m.month === today.getMonth() + 1) : undefined;
   if (report && month) {
@@ -53,6 +59,7 @@ export function NewYearCard({ place, onNavigate }: { place: 'chat' | 'today' | '
         <span className="ny-kicker">{tr(report.lang, T.name)} · {monthName(month.month, report.lang)}</span>
         <h3>{month.observation}</h3>
         <p>{month.action}</p>
+        {shop}
         <button type="button" className="ny-text gold" onClick={open}>{tr(report.lang, T.view)} ›</button>
         <CastleEntry onNavigate={onNavigate} />
       </article>
@@ -75,7 +82,7 @@ export function NewYearCard({ place, onNavigate }: { place: 'chat' | 'today' | '
         <button type="button" onClick={open}>
           <span className="ny-moon" aria-hidden="true" />
           <b>{title}</b>
-          <i>{tr(lang, T.cardOpen)} ›</i>
+          <i>{purchasable ? (lang === 'zh' ? '深度解读 ¥9.9 起' : 'Readings ¥9.9+') : tr(lang, T.cardOpen)} ›</i>
         </button>
         <CastleEntry compact onNavigate={onNavigate} />
         <button type="button" className="icon-btn sm" onClick={close} aria-label={tr(lang, T.cardClose)} title={tr(lang, T.cardClose)}>
@@ -92,6 +99,7 @@ export function NewYearCard({ place, onNavigate }: { place: 'chat' | 'today' | '
         <b>{title}</b>
         {!report && <small>{tr(lang, writing ? T.cardWaitingSub : T.cardNewSub)}</small>}
       </span>
+      {shop}
       <div className="ny-choices">
         <button type="button" className="ny-gold" onClick={open}>{writing || report ? tr(lang, writing ? T.cardOpen : T.view) : lang === 'zh' ? '直接解读' : 'Open outlook'}</button>
         <CastleEntry onNavigate={onNavigate} />

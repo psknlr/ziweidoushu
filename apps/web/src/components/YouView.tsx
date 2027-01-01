@@ -163,8 +163,8 @@ export function YouView({ busy, preset, onPresetChange, channel, onChannelChange
       </header>
 
       <TaoAccountPanel />
-      <InviteCard onNavigate={onNavigate} />
       <ReadingPrices lang={lang} shop />
+      <InviteCard onNavigate={onNavigate} />
       <CountPack />
 
       <section className="panel">
