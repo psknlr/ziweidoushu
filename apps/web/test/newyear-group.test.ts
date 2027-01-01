@@ -170,6 +170,7 @@ describe('the sheets', () => {
         for (const t of everything(shown)) if (!TAGS.test(t)) expect(html).toContain(t);
         expect(html).toContain(T.notMedical[lang]);
         expect(html).toContain(T.generated[lang]);
+        expect(html).toContain({ en: 'A Classic-Inspired New Year’s Interpretation', zh: '循典问新年' }[lang]);
       }
     }
   });
@@ -209,7 +210,7 @@ describe('the sheets', () => {
   test('the text file has every section, and what each month rests on', () => {
     const r = SAMPLE_REPORT.en;
     const text = reportText({ id: 'x', user: ANN, name: 'Lin', at: 1_800_000_000_000, lang: 'en', focus: 'career', model: 'Tao-R1', chart: null, facts: sampleFacts(), report: r, readings: [] });
-    for (const t of [...r.love!.text, r.love!.say, ...r.health!.text, r.together!.opening, T.notMedical.en]) expect(text).toContain(t);
+    for (const t of [...r.love!.text, r.love!.say, ...r.health!.text, r.together!.opening, T.notMedical.en, '## A Classic-Inspired New Year’s Interpretation']) expect(text).toContain(t);
     expect(text.split('Month 6')[1]!.split('\n')[1]).toMatch(/^ {2}> /);
   });
 });

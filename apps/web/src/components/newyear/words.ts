@@ -1,6 +1,7 @@
 /** Everything the New Year edition says, in both languages. */
 import type { AreaId, NewYearSystem, ReportLang } from '@ziwei/core';
 import type { Text } from '../../lib/i18n.js';
+import { CLASSICS_TITLE } from '../../lib/newyear-classics.js';
 import { NOT_MEDICAL, type Asked, type EndReason } from '../../lib/newyear.js';
 
 export const T = {
@@ -216,8 +217,8 @@ export const T = {
   groupRough: { en: 'The birth time is approximate: only what holds across the range is used.', zh: '出生时间只是大概，只用在这段时间里始终不变的部分。' },
 
   // the old books
-  tabClassics: { en: 'Old books', zh: '古籍' },
-  classicsTitle: { en: 'What the old books say', zh: '古籍与这一年' },
+  tabClassics: { en: 'Classic-inspired', zh: '循典问新年' },
+  classicsTitle: CLASSICS_TITLE,
   classicsSub: { en: 'Looked up for your chart', zh: '按你的命盘查出的选段' },
   classicsSubAll: { en: 'Looked up for your charts', zh: '按你们的命盘查出的选段' },
   classicsNote: { en: 'Each passage was chosen by a fact of the chart, and its wording was compared with the copy named under it. No expert has reviewed the choice or the translation. An old book tells you what a tradition held, not what will happen.', zh: '每一段都由命盘上的一条依据选出，文字已与所注的版本逐字比对；选段与译述未经专家审校。古籍说明的是传统怎么看，不是将来会怎样。' },
