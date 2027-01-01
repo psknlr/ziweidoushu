@@ -105,7 +105,7 @@ export function GroupConfirm({ lang, form, onForm, profiles, preset, cost, unlim
               )}
               <TimeChoice lang={lang} time={p.time} spread={p.spread} onTime={(time) => put(p.id, { time })} onSpread={(spread) => put(p.id, { spread })} />
               <label className="ny-check"><input type="checkbox" checked={p.agreed} onChange={(e) => put(p.id, { agreed: e.target.checked })} />{i ? (child(input) ? T.groupAgreedChild : T.groupAgreed)[lang] : T.groupOwn[lang]}</label>
-              {!child(input) && <label className="ny-check"><input type="checkbox" checked={p.health} onChange={(e) => put(p.id, { health: e.target.checked })} />{T.groupHealth[lang]}</label>}
+              {!child(input) && <label className="ny-check"><input type="checkbox" checked={p.health} onChange={(e) => put(p.id, { health: e.target.checked })} />{T[i ? 'groupHealthOther' : 'groupHealth'][lang]}</label>}
             </fieldset>
           );
         })}

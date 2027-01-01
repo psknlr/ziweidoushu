@@ -30,7 +30,7 @@ export const SAMPLE_REPORT: Record<ReportLang, NewYearReport> = {
     ],
     overlooked: 'Handing over a task gives you time back only if you have already agreed who gets that time.',
     systems: [
-      { system: 'ziwei', text: 'Under the default rules, Ding-Wei begins on Lunar New Year. In this chart, the star Ju Men takes the Hua Ji transformation in the natal Career Palace. Tradition associates this pattern with careful wording at work. When you say “I’m responsible,” might someone hear “You can call me anytime”？', refs: ['zw.hua.ji', 'zw.year'] },
+      { system: 'ziwei', text: 'Under the default rules, Ding-Wei begins on Lunar New Year. In this chart, the star Ju Men takes the Hua Ji transformation in the natal Career Palace. Tradition associates this pattern with careful wording at work. When you say “I’m responsible,” might someone hear “You can call me anytime”?', refs: ['zw.hua.ji', 'zw.year'] },
       { system: 'bazi', text: 'Your Day Master is Yi Wood. After the Start of Spring, the year’s stem is Ding Fire. Wood produces Fire, and both stems are yin. In the Ten Gods system, that relationship is called Eating God. Its link with creative expression suggests teaching what comes naturally to you. One symbol alone cannot tell you how the year will go.', refs: ['bz.day', 'bz.year'] },
       { system: 'astro', text: 'You turn 33 in September. Annual profections move from the ninth house to the tenth on your birthday. You might start with learning and teaching, then pull together examples of what others can now do. If the opportunity comes earlier, take it on its merits.', refs: ['as.before', 'as.after'] },
     ],

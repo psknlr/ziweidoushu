@@ -126,7 +126,7 @@ describe('the form for several people', () => {
   test('says who sees the names, how long the details stay, and what each person agrees to', () => {
     for (const lang of ['en', 'zh'] as const) {
       const html = plain(renderToStaticMarkup(createElement(GroupConfirm, { lang, form: form([typed(1), typed(2), typed(3, { date: '2015-05-05' })]), onForm: nothing, profiles: PROFILES, preset: SAMPLE_PRESET, cost: 2, unlimited: false, available: 4, busy: false, problem: null, onCreate: nothing, onBack: nothing })));
-      for (const t of [T.groupNameNote, T.groupStore, T.groupOwn, T.groupAgreed, T.groupAgreedChild, T.groupChildren, T.groupHealth]) expect(html).toContain(t[lang]);
+      for (const t of [T.groupNameNote, T.groupStore, T.groupOwn, T.groupAgreed, T.groupAgreedChild, T.groupChildren, T.groupHealth, T.groupHealthOther]) expect(html).toContain(t[lang]);
       expect(html).toContain(lang === 'en' ? 'Create it for 2 credits' : '用 2 次创建');
     }
   });

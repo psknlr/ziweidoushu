@@ -67,9 +67,11 @@
 .sc-voices small::before { content: '· '; }
 .sc-relation { font-weight: 700; color: var(--sc-mark); font-size: 0.95rem; }
 .sc-basis { margin-top: 0.8rem; font-size: 0.86rem; line-height: 1.65; color: var(--sc-ink-2); } .sc-basis li { padding-left: 1rem; position: relative; } .sc-basis li::before { content: ''; position: absolute; left: 0.15rem; top: 0.68em; width: 5px; height: 5px; background: var(--sc-mark); transform: rotate(45deg); }
-.sc-note { padding: 0.7rem 1rem; margin-bottom: 1.1rem; border: 1px solid var(--sc-mark); font-size: 0.95rem; line-height: 1.65; }
-.sc-lead { text-align: center; margin-bottom: 0.9rem; }
-.sc-part .sc-voices + p, .sc-part > .sc-fine + p { margin-top: 1rem; }
+.sc .sc-note { padding: 0.7rem 1rem; margin-bottom: 1.2rem; border: 1px solid var(--sc-mark); font-size: 0.95rem; line-height: 1.65; }
+.sc .sc-lead { text-align: center; margin: 0 0 0.9rem; }
+.sc-part > h3:not(.sc-lead) { margin-top: 1.3rem; }
+.sc .sc-part > p + .sc-fine { margin-top: 0.9rem; }
+.sc .sc-part .sc-voices + p, .sc .sc-part > .sc-fine + p { margin-top: 1rem; }
 .sc-sides { list-style: none; display: flex; flex-wrap: wrap; gap: 0.2rem 1.6rem; margin: 0.6rem 0 0; padding: 0.6rem 1rem; border: 1px solid var(--sc-line); background: var(--sc-wash); font-size: 0.95rem; } .sc-sides b { color: var(--sc-mark); margin-right: 0.3rem; }
 .sc dd small { display: block; margin-top: 0.4rem; font-size: 0.86rem; line-height: 1.6; color: var(--sc-ink-2); }
 .sc dl { margin: 0.9rem 0 0; } .sc dl > div + div { margin-top: 0.7rem; }

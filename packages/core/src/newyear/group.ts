@@ -472,7 +472,12 @@ export function mendGroup(draft: GroupReport, g: GroupFacts, ask: GroupAsk): Gro
 // ---------------------------------------------------------------- names, and one person taken out
 
 /** The text as its readers see it: each mark replaced by the name kept on their own device. */
-export const namesPut = (t: string, names: Partial<Record<MemberKey, string>>): string => t.replace(/\{([A-F])\}/g, (_, k: MemberKey) => names[k]?.trim() || k);
+export const namesPut = (t: string, names: Partial<Record<MemberKey, string>>): string =>
+  t.replace(/\{([A-F])\}(?=(\d)?)/g, (_, k: MemberKey, digit?: string) => {
+    const name = names[k]?.trim() || k;
+    // a Chinese name and the figure after it are set apart, as the letter was not
+    return digit && /\p{Script=Han}$/u.test(name) ? name + ' ' : name;
+  });
 
 /**
  * The same reading with one person gone: their part, their pairs, their facts, and every sentence that names them. Null

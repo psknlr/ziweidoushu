@@ -301,5 +301,6 @@ describe('several people', () => {
 
   test('names are put in where the text is read, and a letter stands where there is none', () => {
     expect(namesPut('{A} asks {B}.', { A: 'Anning' })).toBe('Anning asks B.');
+    expect(namesPut('{A}3 月 12 日生日，{B}11 月', { A: '安宁', B: 'Bo' })).toBe('安宁 3 月 12 日生日，Bo11 月');
   });
 });
