@@ -13,7 +13,10 @@ export interface PackEnv extends Partial<AlipayConfig> {
   /** Absent = off. inspect = one read-only account. drain = no new sales. */
   ZIXI_PAY_MODE?: string;
   ZIXI_PAY_TEST_USER?: string;
-  ZIXI_NY_INSPECT_PRODUCTS?: string; // protected list, never a checkout binding
+  ZIXI_NY_INSPECT_PRODUCTS?: string; // protected list, read-only unless the entire set is pinned separately
+  /** Distinct, deliberately configured New Year product bindings. Never inherit the TaoChronos switch. */
+  ZIXI_NY_PAY_MODE?: string;
+  ZIXI_NY_SET_SHA256?: string;
   /** The packs on offer, as questions:price in CNY (wrangler.toml [vars]). Alipay's product must agree with each. */
   ZIXI_PAY_TIERS?: string;
 }
@@ -45,6 +48,7 @@ export interface PackConfig extends AlipayConfig {
   outProductId: string;
   mode: Mode;
   tiers: PackTier[];
+  newYear?: boolean;
 }
 type Call = (action: AlipayAction, biz: RecordData) => Promise<RecordData>;
 const CALLBACK = 'https://zixi.impf.ai/?view=you&zixi_pay=return';
@@ -61,6 +65,8 @@ export function packConfig(env: PackEnv): PackConfig | null {
   const { ZIXI_PAY_MODE: mode, ZIXI_PAY_PRODUCT_ID: outProductId, ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY, ALIPAY_PUBLIC_KEY } = env;
   if (mode !== 'inspect' && mode !== 'live' && mode !== 'drain') return null;
   if (!str(outProductId, 128) || !/^[\w-]+$/.test(outProductId) || !ALIPAY_APP_ID || !ALIPAY_PRIVATE_KEY || !ALIPAY_PUBLIC_KEY) return null;
+  // A product serving readings must never also settle a TaoChronos question.
+  if (mode !== 'inspect' && env.ZIXI_NY_SET_SHA256) return null;
   const tiers = packTiers(env.ZIXI_PAY_TIERS);
   if (!tiers) return null;
   return { mode, outProductId, tiers, ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY, ALIPAY_PUBLIC_KEY };
@@ -102,7 +108,8 @@ export async function catalogue(call: Call, cfg: PackConfig) {
   });
   const missing = cfg.tiers.filter((t) => !offered.some((o) => o.amount === t.amount));
   const unexpected = options.filter((o) => !offered.includes(o));
-  const sale = cfg.mode === 'live' && r.capability_status === 'ENABLED' && isCount && offered.length > 0;
+  const sale = cfg.mode === 'live' && r.capability_status === 'ENABLED' && isCount && offered.length > 0 &&
+    (!cfg.newYear || (Array.isArray(r.charging_options) && r.charging_options.length === 1 && offered.length === 1));
   // management_url and product_icon_url are never passed to the browser.
   return { productName: str(r.product_name, 32) ? r.product_name : '', status: r.capability_status,
     inspect: cfg.mode === 'inspect', billingMode: r.billing_mode, quotaUnit: r.quota_unit, sale, options: sale ? offered : cfg.mode === 'inspect' ? options : [],
@@ -232,7 +239,7 @@ export class CountLedger {
       const catalog = await catalogue(this.call, this.cfg);
       if (!catalog.sale) return fail('unavailable');
       if (!catalog.options.some((s) => s.skuId === input.skuId)) return fail('sku_unavailable');
-      const args = orig ?? { ...identity, out_request_no: 'buy_' + crypto.randomUUID(), sku_id: input.skuId, callback_url: CALLBACK };
+      const args = orig ?? { ...identity, out_request_no: 'buy_' + crypto.randomUUID(), sku_id: input.skuId, callback_url: this.cfg.newYear ? 'https://zixi.impf.ai/?view=you&ny_pay=return' : CALLBACK };
       if (!old) this.save(id, args, 0);
       // Keep purchase tokens out of storage. The same key always addresses the same provider intent.
       const result = purchaseLinks(await this.call('purchase.create', args));

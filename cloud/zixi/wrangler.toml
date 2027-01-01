@@ -90,6 +90,10 @@ NEWYEAR_CAMPAIGN = "on"
 NEWYEAR_GRANTS = "on"
 NEWYEAR_GENERATION = "on"
 NEWYEAR_PER_REFERRAL = "2"
+# Only the exact encrypted set for this service can pass the binding check.
+# "drain" stops new orders while preserving purchased credits. ZIXI_PAY_MODE stays inspect.
+ZIXI_NY_PAY_MODE = "live"
+ZIXI_NY_SET_SHA256 = "d6026aa147e08d265a0842f1a8a0b74239743704deeecdb18306873598b03638"
 # the packs of TaoChronos questions, as questions:price in CNY (src/count-pack.ts).  A pack is offered only when Alipay's
 # own product has an option with exactly this number and this price.  They are TaoChronos's: buying one changes nothing
 # in ZiXi.  Checkout stays off until ZIXI_PAY_MODE and Alipay's keys are set as secrets

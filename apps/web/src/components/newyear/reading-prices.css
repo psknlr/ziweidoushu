@@ -18,3 +18,13 @@
   .ny-prices dl > div:nth-child(odd) { border-left: 0; }
 }
 .ny-confirm > .ny-prices { grid-column: 1 / -1; }
+.ny-wallet { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; }
+.ny-wallet strong { margin-right: auto; }
+.ny-prices .ny-checkout {
+  box-sizing: border-box; width: min(380px, 90vw); max-height: 90dvh; text-align: center;
+  border: 1px solid var(--line-strong); border-radius: 20px; padding: 22px;
+  color: var(--text); background: var(--surface-1); overflow: auto;
+}
+.ny-checkout::backdrop { background: rgb(0 0 0 / .65); }
+.ny-checkout img { width: min(190px, 80%); padding: 8px; background: white; border-radius: 10px; }
+.ny-checkout a, .ny-checkout button { display: block; margin: 12px auto 0; text-decoration: none; }

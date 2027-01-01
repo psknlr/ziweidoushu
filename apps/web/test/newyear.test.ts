@@ -8,6 +8,7 @@ import { NewYearCard } from '../src/components/newyear/NewYearCard.js';
 import { TodayView } from '../src/components/TodayView.js';
 import { EMPTY_FORM, formReady, Readings, ReportView, REPORT_TABS, type ReadingsProps } from '../src/components/newyear/parts.js';
 import { buyWords, creditsCame, creditsLine, endedWords } from '../src/components/newyear/words.js';
+import { readStatus, reserveReading, readingIntent, purchaseReading } from '../src/lib/newyear-pay.js';
 import { PACK_TIERS } from '../src/lib/count-pack.js';
 import { cardWords } from '../src/lib/qr-card.js';
 import { getNewYear, noteNewYear, resetNewYear } from '../src/lib/newyear-status.js';
@@ -89,6 +90,50 @@ describe('asking, waiting and keeping', () => {
     api.mockResolvedValueOnce({ ok: true, status: 200 });
     expect(await lib.deleteReport(report.id)).toBe(true);
     expect(lib.shelf.get()).toMatchObject({ reports: [], draft: null });
+  });
+
+  test('paid readings need explicit consent, follow gifts and VIP, and only poll a lost request', async () => {
+    const { noteNewYear: setBalance } = await import('../src/lib/newyear-status.js');
+    const report = { id: crypto.randomUUID(), user: ANN, name: '', at: 1, lang: 'en', focus: 'career', model: 'Tao-R1', chart, facts: sampleFacts(), report: SAMPLE_REPORT.en, readings: [] } as const;
+    api.mockResolvedValue({ status: 200, ok: true, outcome: 'invite_required' });
+    for (const [available, unlimited, consent] of [[0, false, false], [1, false, true], [0, true, true]] as const) {
+      setBalance({ ...status, available, unlimited });
+      await lib.askReading(report as never, SAMPLE_ASK.en, 'en', consent);
+      expect(api.mock.calls.at(-1)![2]).not.toHaveProperty('usePaid');
+    }
+    setBalance({ ...status, available: 0 });
+    api.mockReset().mockResolvedValueOnce({ ok: false, status: 0 });
+    await lib.askReading(report as never, SAMPLE_ASK.en, 'en', true);
+    expect(api.mock.calls[0]![2].usePaid).toBe(true);
+    expect(await lib.askReading(report as never, SAMPLE_ASK.en, 'en', true)).toMatchObject({ why: 'busy' });
+    expect(api).toHaveBeenCalledTimes(1);
+    api.mockResolvedValueOnce({ ok: true, status: 200, state: 'released', reason: 'payment' });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.mock.calls[1]).toEqual(['GET', '/api/newyear/jobs/' + api.mock.calls[0]![2].requestId]);
+    expect(lib.shelf.get().waiting[0]!.ended).toEqual({ reason: 'payment' });
+    expect(endedWords('payment', 'en')).toContain('Nothing was used');
+    expect(endedWords('unknown', 'en')).not.toContain('Nothing was used');
+  });
+
+  test('checkout validates prices, keeps one retry ID per account and sends only the selected amount and ID', async () => {
+    vi.stubGlobal('navigator', { locks: { request: (_: string, f: () => unknown) => f() } });
+    const catalog = { sale: true, remaining: 1, total: 3, options: [{ amount: 3, price: '19.9' }] };
+    expect(readStatus({ ...catalog, options: [{ amount: 3, price: '9.9' }] })).toBeNull();
+    expect(readStatus({ ...catalog, remaining: 4 })).toBeNull();
+    expect(readStatus({ ...catalog, sale: false, options: [] })?.remaining).toBe(1);
+    await expect(reserveReading(ANN, { ...catalog, sale: false }, 3)).rejects.toThrow();
+    const intent = await reserveReading(ANN, catalog, 3);
+    expect(readingIntent('usr_ben')).toBeNull();
+    await expect(reserveReading(ANN, catalog, 3)).rejects.toThrow();
+    expect((await reserveReading(ANN, catalog, 3, intent.requestId)).requestId).toBe(intent.requestId);
+    const link = { purchaseUrl: 'https://render.alipay.com/pay', qrCode: 'https://mobilecodec.alipay.com/qr', expiresAt: Date.now() + 60000 };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(link)).mockResolvedValueOnce(Response.json({ ...link, purchaseUrl: 'https://alipay.com.invalid' }));
+    vi.stubGlobal('fetch', fetch);
+    const signal = new AbortController().signal;
+    expect(await purchaseReading(ANN, signal, intent)).toEqual(link);
+    expect(fetch.mock.calls[0]![0]).toBe('/api/pay/newyear/purchase');
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ amount: 3, requestId: intent.requestId });
+    await expect(purchaseReading(ANN, signal, intent)).rejects.toThrow();
   });
 
   test('credits that came are said once, and never for what was there before', () => {
@@ -218,10 +263,10 @@ describe('the way in', () => {
   });
 });
 
-test('New Year prices are a bilingual preview separate from the TaoChronos wallet', () => {
+test('New Year prices are informational before eligibility and separate from the TaoChronos wallet', () => {
   for (const lang of ['zh', 'en'] as const) {
     const screen = readings({ lang, ask: null, available: 0 });
-    expect(screen).toContain(lang === 'zh' ? '暂未开售' : 'Not yet on sale');
+    expect(screen).toContain(lang === 'zh' ? '领取免费年报后可查看可购档位' : 'Get your free annual report to see available packs.');
     expect(screen).toContain(lang === 'zh' ? '免费领取一份年度报告' : 'one free annual report');
     const prices = screen.match(/<section class="ny-prices"[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(prices.match(/<dd>/g)).toHaveLength(4);

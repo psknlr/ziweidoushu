@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { AREAS, AREA_NAME, GLOSSARY, factsForMonth, type AreaId, type NewYearFact, type NewYearFacts, type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty } from '@ziwei/core';
 import type { Text } from '../../lib/i18n.js';
 import type { SavedReading } from '../../lib/newyear.js';
-import { ReadingPrices } from './ReadingPrices.js';
+import { PaidReading, ReadingPrices } from './ReadingPrices.js';
 import { T, buyWords, creditsLine, earnLine, monthName } from './words.js';
 
 /** The night, its orbits and the moon of the New Year pages. */
@@ -139,7 +139,8 @@ export function Confirm({ lang, profiles, form, onForm, unlimited, busy, problem
   );
 }
 
-export function Writing({ lang, kind, ended, onAgain, onClose, picks, onPick }: {
+export function Writing({ lang, kind, ended, onAgain, onClose, picks, onPick, paid }: {
+  paid?: boolean;
   lang: ReportLang; kind: 'report' | 'reading'; ended?: string | null; onAgain?: () => void; onClose?: () => void; picks?: string[]; onPick?: (q: string) => void;
 }) {
   return (
@@ -150,6 +151,8 @@ export function Writing({ lang, kind, ended, onAgain, onClose, picks, onPick }: 
         <>
           <span className="ny-dots" aria-hidden="true"><i /><i /><i /></span>
           <p className="ny-lead">{line(lang, T.waitNote)}</p>
+          {paid && <p className="ny-fine">{lang === 'zh' ? '扣次结果待确认时，会暂存已生成的解读以便恢复。请勿重复提交。交付后服务器保留结果 24 小时。'
+            : 'While redemption is pending, the generated reading is held for recovery. Do not resubmit. The server retains it for 24 hours after delivery.'}</p>}
         </>
       )}
       {picks?.map((q) => <button key={q} type="button" className="ny-ask" onClick={() => onPick?.(q)}>{q}</button>)}
@@ -411,6 +414,7 @@ export interface ReadingsProps {
   open: string | null;
   onOpen: (id: string | null) => void;
   onStart: () => void;
+  paid?: { user: string; onUse: () => void };
   onSaveQuestion: () => void;
   onInvite: () => void;
   onEvidence: (refs: string[]) => void;
@@ -422,11 +426,11 @@ export function Readings(p: ReadingsProps) {
   return (
     <div className="ny-readings">
       <p className="ny-balance">
-        <b>{p.unlimited ? line(lang, T.svip) : creditsLine(p.available, lang)}</b>
+        <b>{p.unlimited ? line(lang, T.svip) : (lang === 'zh' ? '赠送次数 · ' : 'Gift balance · ') + creditsLine(p.available, lang)}</b>
         {!p.unlimited && p.available === 0 && p.campaignOn && <span>{earnLine(p.perReferral, lang)}</span>}
         {!p.unlimited && p.available > 0 && <span>{line(lang, T.creditsNote)}</span>}
       </p>
-      {!p.unlimited && !ask && <ReadingPrices lang={lang} />}
+      {!p.unlimited && !ask && <ReadingPrices key={p.readings.length} lang={lang} shop />}
       {p.waiting}
       {p.saved && !ask && <button type="button" className="ny-ask saved" onClick={() => p.onAskChange(p.saved)}><small>{line(lang, T.savedQ)}</small>{p.saved.question}</button>}
       <h3>{line(lang, T.askTitle)}</h3>
@@ -446,7 +450,7 @@ export function Readings(p: ReadingsProps) {
           className="ny-form ny-box"
           onSubmit={(e) => {
             e.preventDefault();
-            if (ready && !p.busy) p.onStart();
+            if (ready && !p.busy && !p.rechoose && p.generationOn && (p.unlimited || p.available > 0)) p.onStart();
           }}
         >
           {ask.kind === 'topic' && (
@@ -473,6 +477,8 @@ export function Readings(p: ReadingsProps) {
             : p.unlimited ? <button type="submit" className="ny-gold" disabled={!ready || p.busy || !!p.rechoose}>{line(lang, T.startVip)}</button>
             : p.available > 0 ? <button type="submit" className="ny-gold" disabled={!ready || p.busy || !!p.rechoose}>{buyWords(ask, lang)}</button>
             : <button type="button" className="ny-gold" disabled={!ready} onClick={p.onSaveQuestion}>{line(lang, p.campaignOn ? T.save : T.saveOnly)}</button>}
+          {p.paid && p.generationOn && !p.unlimited && p.available === 0 &&
+            <PaidReading key={p.paid.user} lang={lang} user={p.paid.user} disabled={!ready || p.busy || !!p.rechoose} onUse={p.paid.onUse} />}
           <button type="button" className="ny-link" onClick={() => p.onAskChange(null)}>{line(lang, T.keepReading)}</button>
         </form>
       )}

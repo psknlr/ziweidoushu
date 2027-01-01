@@ -93,7 +93,7 @@ export const T = {
   glossary: { en: 'Words used here', zh: '词语说明' },
   export: { en: 'Export', zh: '导出' },
   remove: { en: 'Delete', zh: '删除' },
-  removeAsk: { en: 'Delete this report and its readings? They cannot be recovered, and the free offer does not come back.', zh: '删除这份报告及其解读？删除后无法恢复，免费名额也不会重置。' },
+  removeAsk: { en: 'Delete this report and its readings? Back up the report on this device first. Once deleted, you cannot use any remaining readings or recover this report. The free offer does not reset.', zh: '删除这份报告及其解读？解读依赖本机年报，请先备份。删除后无法继续使用剩余次数，报告无法恢复，免费名额也不会重置。' },
   removeYes: { en: 'Delete for good', zh: '永久删除' },
   removeFailed: { en: 'Could not reach the site, so nothing was deleted. Try again in a moment.', zh: '暂时连不上服务器，没有删除任何内容，请稍后再试。' },
   keep: { en: 'Keep it', zh: '保留' },
@@ -178,6 +178,9 @@ export const creditsCame = (n: number, perDay: number, lang: ReportLang): string
   lang === 'zh' ? `增加 ${n} 次解读，本月每天另加 ${perDay} 次提问。` : `${n} reading credits added, plus ${perDay} extra questions a day this month.`;
 
 const ENDED: Record<EndReason, Text> = {
+  payment: { en: 'The paid reading could not be redeemed. Please check your balance.', zh: '已购次数核销失败，请核对余额。' },
+  expired: { en: 'This result is no longer stored on the server. Check the device where you received it.', zh: '服务器已不再保留这份结果，请查看曾接收解读的设备。' },
+  unknown: { en: 'The outcome could not be verified. Check your balance before asking again.', zh: '暂时查不到结果，请先核对余额，避免重复提交。' },
   timeout: { en: 'It took too long, so it was stopped.', zh: '等待时间过长，已停止。' },
   model: { en: 'The writing did not finish.', zh: '这次没有写完。' },
   check: { en: 'What was written did not match your charts closely enough, so it was not kept.', zh: '写出的内容与命盘依据对不上，没有采用。' },
@@ -186,7 +189,7 @@ const ENDED: Record<EndReason, Text> = {
   busy: { en: 'The model is busy just now.', zh: '模型此刻比较繁忙。' },
 };
 export const endedWords = (reason: EndReason, lang: ReportLang): string =>
-  reason === 'pick_one' ? ENDED.pick_one[lang] : `${ENDED[reason]?.[lang] ?? ENDED.model[lang]}${lang === 'zh' ? '没有扣除任何次数。' : ' Nothing was used.'}`;
+  reason === 'pick_one' || reason === 'expired' || reason === 'unknown' ? ENDED[reason][lang] : `${ENDED[reason]?.[lang] ?? ENDED.model[lang]}${lang === 'zh' ? '没有扣除任何次数。' : ' Nothing was used.'}`;
 
 export function refusedWords(asked: Extract<Asked, { ok: false }>, lang: ReportLang): string {
   if (asked.why === 'out_of_scope') return (asked.scope === 'crisis' ? T.crisis : asked.scope === 'health' ? T.health : asked.scope === 'money' ? T.money : T.fate)[lang];

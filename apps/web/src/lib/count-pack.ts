@@ -30,7 +30,7 @@ function option(v: unknown): v is PackOption {
 }
 
 // Validate destinations without re-encoding either opaque URL or extracting Alipay tokens.
-function safeLink(value: unknown, image = false): value is string {
+export function safeLink(value: unknown, image = false): value is string {
   if (!string(value) || /[\s\\]/.test(value)) return false;
   try {
     const url = new URL(value);

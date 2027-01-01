@@ -184,19 +184,28 @@ keeps every balance and saved report.
 `NewYearLedger.audit()` names balances below zero and awards without their invitation. Both lists are empty when it is right.
 The rules are held by `test/newyear-entitlements.test.ts` (the design's 29 cases, 122 steps) and `test/newyear.test.ts`.
 
-### New Year reading prices and private product checks
+### Paid New Year readings on the web
 
-The web preview lists 1 reading for ¥9.9, 3 for ¥19.9, 5 for ¥29.9 and 20 for ¥99.9. The annual report remains free
-once per account. These prices do not enable checkout, change SVIP, or grant access. Keep the existing TaoChronos
-product and ledger separate. Confirm that the exact service is eligible under the
-[merchant rules](https://aipay.alipay.com/docs/vibe-pay/nowpay/rules.html) before considering any paid service.
+Only enable a service authorized under the [merchant rules](https://aipay.alipay.com/docs/vibe-pay/nowpay/rules.html).
+The production Web Worker offers one reading for ¥9.9, three for ¥19.9, five for ¥29.9 and twenty for ¥99.9.
+A signed-in customer needs an existing annual report. Keep a local backup. Deleting the report prevents
+further readings against it. The annual report is free. SVIP accounts have no need to buy. Invitation credits
+take priority. A paid submission requires explicit consent and a matching profile.
 
-For a private comparison, set the Worker secret `ZIXI_NY_INSPECT_PRODUCTS` to a comma-separated list of up to four
-distinct direct product IDs, excluding the existing wallet product. Only the signed-in test account in `inspect`
-mode can use **You → Inspect other products**. The server handles `GET /api/pay/inspect-products` using the existing
-signing keys. A–D identify the entries in configuration order, not prices. Each signed `charge.query` result is
-checked separately. For an enabled count pack, `quota.query` uses that product and the authenticated account ID.
-Unknown balances are displayed as a dash. No order, debit, report, chart, or entitlement is involved.
+* Keep the TaoChronos wallet in `inspect`. Its private comparison remains available to the test account.
+  That endpoint only calls `charge.query` and `quota.query`. Never enable TaoChronos on a reading product.
+* New Year checkout is independently guarded by `ZIXI_NY_PAY_MODE` and `ZIXI_NY_SET_SHA256`. The digest pins
+  the exact ordered list of four comma-separated IDs (1, 3, 5, 20) from the existing encrypted bindings
+  (comparison entries C, B, primary, A). A missing or changed configuration fails closed. No IDs or keys in git.
+  For a sales pause, use `drain` to keep existing balances and pending operations working. Never rotate the
+  bindings while there are balances or unsettled requests. The public edition status indicates configuration
+  only. Actual offers require fresh signed checks of the count, unit, amount, price and availability.
+* The web client asks the signed-in account's `newyear:<user>` object for status or a checkout link.
+  No return URL or local state grants entitlement. Verify the customer's balance directly with Alipay.
+  The jobs object stores a valid answer before requesting one debit, pins the chosen product and request
+  number, and releases the result only on confirmed success. A lost response is reconciled by the same
+  request number. Do not start a second debit for a pending job. A pending result is retained for recovery.
+  Once available, it expires from the server after 24 hours. There is no client-facing debit endpoint.
 
 ## Question packs (Vibe Pay)
 
