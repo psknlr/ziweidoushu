@@ -217,7 +217,7 @@ export const T = {
   groupRough: { en: 'The birth time is approximate: only what holds across the range is used.', zh: '出生时间只是大概，只用在这段时间里始终不变的部分。' },
 
   // the old books
-  tabClassics: { en: 'Classic-inspired', zh: '古籍解读' },
+  tabClassics: { en: 'Classic-inspired', zh: '循典问新年' },
   classicsTitle: CLASSICS_TITLE,
   classicsSub: { en: 'Looked up for your chart', zh: '按你的命盘查出的选段' },
   classicsSubAll: { en: 'Looked up for your charts', zh: '按你们的命盘查出的选段' },

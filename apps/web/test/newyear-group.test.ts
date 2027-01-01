@@ -170,7 +170,7 @@ describe('the sheets', () => {
         for (const t of everything(shown)) if (!TAGS.test(t)) expect(html).toContain(t);
         expect(html).toContain(T.notMedical[lang]);
         expect(html).toContain(T.generated[lang]);
-        expect(html).toContain({ en: 'A Classic-Inspired New Year’s Interpretation', zh: '古籍新年解读' }[lang]);
+        expect(html).toContain({ en: 'A Classic-Inspired New Year’s Interpretation', zh: '循典问新年' }[lang]);
       }
     }
   });

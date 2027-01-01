@@ -2,7 +2,7 @@
 import { BOOKS, passageOf, type OldBook, type Passage, type ReportLang } from '@ziwei/core';
 
 /** The title of the part, on every page and in the text file. */
-export const CLASSICS_TITLE = { en: 'A Classic-Inspired New Year’s Interpretation', zh: '古籍新年解读' };
+export const CLASSICS_TITLE = { en: 'A Classic-Inspired New Year’s Interpretation', zh: '循典问新年' };
 
 /** A passage that is part of a longer sentence says so: dots stand for what comes before and after it, and for nothing else. */
 export function shownQuote(p: Pick<Passage, 'quote' | 'in'>): string {
