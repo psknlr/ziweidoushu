@@ -12,6 +12,7 @@ import { localStore } from './local-store.js';
 import { noteNewYear } from './newyear-status.js';
 import { NOT_MEDICAL, type Asked, type EndReason } from './newyear.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
+import { classicsText } from './newyear-classics.js';
 
 export type Names = Partial<Record<MemberKey, string>>;
 export interface AskedPerson { name: string; input: BirthInput; time: TimeCertainty; spread?: number; health?: true; agreed: boolean }
@@ -156,6 +157,7 @@ export function groupText(g: Pick<SavedGroup, 'lang' | 'names' | 'facts' | 'repo
     ...r.people.flatMap((p) => [`## {${p.key}}`, p.text, p.ask, ...(p.health ? [p.health, NOT_MEDICAL[lang]] : []), rests(p.refs)]),
     ...(r.love ? [`## ${zh ? '感情' : 'Love'}`, ...r.love.text, r.love.closer, r.love.careful, `> ${r.love.say}`, r.love.evening] : []),
     ...r.pairs.flatMap((p) => [`## ${(pairs.get(p.id)?.between ?? []).map((k) => `{${k}}`).join(zh ? '与' : ' and ')}`, p.text, p.tryThis, rests(pairs.get(p.id)?.facts.map((f) => f.id) ?? [])]),
+    ...classicsText(r.classics, lang, rests, (b) => b.who?.map((k) => `{${k}}`).join(zh ? '、' : ', ') ?? (zh ? '大家' : 'All of you')),
     `## ${zh ? '放在一起看' : 'Side by side'}`, r.together.opening,
     ...r.together.threads.flatMap((t) => [`### ${groupArea(t.id, facts.kind)[lang]}`, t.text, t.plan]), r.together.dates,
     ...r.quarters.flatMap((q, i) => [`## ${zh ? `第 ${i + 1} 季度` : `Q${i + 1}`}: ${q.theme}`, q.text, q.plan, rests(q.refs)]),

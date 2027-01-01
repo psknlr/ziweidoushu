@@ -14,13 +14,13 @@ export const BRIGHTNESS_ENTRIES: KnowledgeEntry[] = [
     id: 'bright.huoxing.miao', domain: 'star', entities: ['huoxingMin', 'miao'], topics: ['career', 'fortune'],
     summary: '火星入庙,煞化为权,行动力与爆发力可堪大用。',
     detail: '火星庙旺(寅午戌方)时烈性转为魄力,利竞争性行业与快节奏赛道;会贪狼成火贪,横发之势更真。落陷时方主急躁虚耗,庙旺不可按凶星断。',
-    source: srcs.quanshu('火星庙旺,指日立边功'), confidence: 0.75,
+    source: srcs.modern('近人庙旺利陷通说(火星)'), confidence: 0.75,
   }),
   entry({
     id: 'bright.lingxing.miao', domain: 'star', entities: ['lingxingMin', 'miao'], topics: ['career', 'fortune'],
     summary: '铃星入庙,沉着的爆发力,利谋定后动的开创。',
     detail: '铃星庙旺其性由阴燥转为坚韧,主暗中蓄力一击而中;会贪狼成铃贪格。庙旺之铃星宜断为「有城府的行动派」,不作凶论。',
-    source: srcs.quanshu('铃贪相遇,将相之名'), confidence: 0.72,
+    source: srcs.quanshu('贪铃并守,将相之名'), confidence: 0.72,
   }),
   entry({
     id: 'bright.qingyang.miao', domain: 'star', entities: ['qingyangMin', 'miao'], topics: ['career'],
@@ -39,7 +39,7 @@ export const BRIGHTNESS_ENTRIES: KnowledgeEntry[] = [
     id: 'bright.qingyang.xian', domain: 'star', entities: ['qingyangMin', 'xian'], topics: ['health', 'overview'],
     summary: '擎羊落陷,刚烈失控之象,须以规则与运动泄其锐。',
     detail: '陷地擎羊主冲动、外伤与口舌官非倾向,断语应落到「建立规则感、以竞技运动泄压、重要决定过夜再定」的经营建议,不作恐吓。',
-    source: srcs.quanshu('擎羊…陷地则残伤带疾'), confidence: 0.7,
+    source: srcs.modern('近人庙旺利陷通说(擎羊)'), confidence: 0.7,
   }),
   entry({
     id: 'bright.huoxing.xian', domain: 'star', entities: ['huoxingMin', 'xian'], topics: ['overview', 'health'],
@@ -77,19 +77,19 @@ export const BRIGHTNESS_ENTRIES: KnowledgeEntry[] = [
     id: 'bright.taiyang.xian', domain: 'star', entities: ['taiyangMaj', 'xian'], topics: ['career', 'family'],
     summary: '太阳落陷,光而不耀,付出多回报缓,宜幕后发光。',
     detail: '太阳陷(酉至寅方)主热忱内敛、名大于利、易操劳;男命注意父缘沟通,女命择偶宜重责任感。会禄科则「陷而有救」,可在专业圈内立声名。断语取保守口径并给出「深耕专业、延迟回报」的路径。',
-    source: srcs.quanshu('太阳落陷,劳心费力'), confidence: 0.78,
+    source: srcs.quanshu('处黑星则劳心费力'), confidence: 0.78,
   }),
   entry({
     id: 'bright.taiyin.xian', domain: 'star', entities: ['taiyinMaj', 'xian'], topics: ['wealth', 'family'],
     summary: '太阴落陷,月隐云后,财宜稳守,情绪须有出口。',
     detail: '太阴陷(卯至未方)主积蓄力减、情绪暗涌与母系缘分课题;理财宜保守配置,忌高杠杆。会禄存化禄则守成可期。',
-    source: srcs.quanshu('太阴落陷,伤母克妻'), confidence: 0.75,
+    source: srcs.modern('近人庙旺利陷通说(太阴)'), confidence: 0.75,
   }),
   entry({
     id: 'bright.jumen.xian', domain: 'star', entities: ['jumenMaj', 'xian'], topics: ['career', 'family'],
     summary: '巨门落陷,口舌是非放大,慎言即是开运。',
     detail: '陷地巨门疑心与是非之性凸显,断语落到「书面沟通、留痕办事、不传话」的纪律;得太阳庙旺会照或化禄权则口才反成利器。',
-    source: srcs.quanshu('巨门落陷,多招是非'), confidence: 0.75,
+    source: srcs.modern('近人庙旺利陷通说(巨门)'), confidence: 0.75,
   }),
   entry({
     id: 'bright.tanlang.xian', domain: 'star', entities: ['tanlangMaj', 'xian'], topics: ['overview', 'marriage'],
@@ -101,7 +101,7 @@ export const BRIGHTNESS_ENTRIES: KnowledgeEntry[] = [
     id: 'bright.lianzhen.xian', domain: 'star', entities: ['lianzhenMaj', 'xian'], topics: ['career', 'marriage'],
     summary: '廉贞落陷,囚星性显,情理纠缠,最忌再逢化忌。',
     detail: '陷地廉贞主感情与制度的双重纠缠(情感执念/文书官非倾向),断语落到「重要文件多审、感情课题求疏不求堵」;落陷又化忌为双重课题,须重点经营。',
-    source: srcs.quanshu('廉贞落陷…官非之扰'), confidence: 0.74,
+    source: srcs.modern('近人庙旺利陷通说(廉贞)'), confidence: 0.74,
   }),
   entry({
     id: 'bright.tianji.xian', domain: 'star', entities: ['tianjiMaj', 'xian'], topics: ['career', 'overview'],

@@ -159,7 +159,7 @@ test('what the next report is, and what it takes', () => {
 
 describe('the sheets', () => {
   const everything = (r: object): string[] => Object.values(r).flatMap((v): string[] => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap((x) => (typeof x === 'string' ? [x] : everything(x as object))) : v && typeof v === 'object' ? everything(v) : []));
-  const TAGS = /^(?:ziwei|bazi|astro|career|finances|relationships|family|learning|routines|single|together|unsaid|[A-F](?:-[A-F])?|[A-F:-]*(?:zw|bz|as)\..*)$/;
+  const TAGS = /^(?:ziwei|bazi|astro|career|finances|relationships|family|learning|routines|single|together|unsaid|[A-F](?:-[A-F])?|[A-F:-]*(?:zw|bz|as|all)\..*|q\d|all|end)$/;
 
   test('every word of a report is on the sheet, in every look and both languages', () => {
     for (const lang of ['en', 'zh'] as const) {
@@ -187,8 +187,8 @@ describe('the sheets', () => {
 
   test('love and health have tabs of their own, and are not told twice', () => {
     const r = SAMPLE_REPORT.en;
-    expect(tabsOf(r).map(([id]) => id)).toEqual(['scroll', 'letter', 'together', 'love', 'health', 'areas', 'months', 'charts', 'readings']);
-    const { together: _, love: __, health: ___, ...classic } = r;
+    expect(tabsOf(r).map(([id]) => id)).toEqual(['scroll', 'letter', 'together', 'classics', 'love', 'health', 'areas', 'months', 'charts', 'readings']);
+    const { together: _, classics: ____, love: __, health: ___, ...classic } = r;
     expect(tabsOf(classic).map(([id]) => id)).toEqual(['scroll', 'letter', 'areas', 'months', 'charts', 'readings']);
     const areas = plain(renderToStaticMarkup(createElement(ReportView, { lang: 'en', name: '', report: r, facts: sampleFacts(), focus: 'career', tab: 'areas', onTab: nothing, expert: false, onExpert: nothing, onEvidence: nothing, checkIn: '', now: 0, readings: null, scroll: null })));
     expect(areas).not.toContain(r.areas.find((a) => a.id === 'relationships')!.headline);
@@ -198,7 +198,9 @@ describe('the sheets', () => {
     const sheet = renderToStaticMarkup(createElement(GroupScroll, { lang: 'zh', look: 'bamboo', report: SAMPLE_GROUP_REPORT.zh, facts: sampleGroupFacts(), names: SAMPLE_NAMES.zh, basis: false }));
     const page = await keepsake(sheet, { title: 'a <b> & "c"', lang: 'zh', look: 'bamboo' }, async () => 'data:image/webp;base64,AA==');
     expect(page).toContain('<title>a &#60;b&#62; &#38; &#34;c&#34;</title>');
-    expect(page.replace(/xmlns="[^"]*"/g, '')).not.toMatch(/https?:|<script|src=/);
+    // the one kind of address in it is a link to where an old book can be read; nothing is fetched when the page is opened
+    expect(page).toContain('<a class="sc-from" href="https://zh.wikisource.org/');
+    expect(page.replace(/xmlns="[^"]*"|<a class="sc-from" href="[^"]*"/g, '')).not.toMatch(/https?:|<script|src=/);
     expect(page).toContain('--sc-tile:url(data:image/webp;base64,AA==)');
     expect(page).not.toMatch(/1988|1986|1958|杭州/);
     expect(page).toContain('秦奶奶');

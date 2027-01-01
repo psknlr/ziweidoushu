@@ -76,7 +76,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'yuelang-tianmen',
     name: '月朗天门',
-    source: '《紫微斗数全书》:「太阴居亥,号曰月朗天门,入庙化吉,蟾宫折桂。」',
+    source: '《骨髓赋》:「月朗天门,进爵封侯。」',
     required: [
       { kind: 'soulHasOne', stars: ['taiyinMaj'], desc: '太阴守命' },
       { kind: 'soulBranchIn', branches: ['haiEarthly'], desc: '命宫居亥,月照天门' },
@@ -95,7 +95,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'yuesheng-canghai',
     name: '月生沧海',
-    source: '《骨髓赋》:「太阴居子,号曰水澄桂萼,得清要之职,忠谏之材。」',
+    source: '《太微赋》:「太阴居子,号曰水澄桂萼,得清要之职,忠谏之材。」',
     required: [
       { kind: 'soulHasOne', stars: ['taiyinMaj'], desc: '太阴守命' },
       { kind: 'soulBranchIn', branches: ['ziEarthly'], desc: '命宫居子,月生沧海' },
@@ -132,7 +132,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'juji-jumao',
     name: '巨机居卯',
-    source: '《骨髓赋》:「巨机居卯,公卿之位。」(又称巨机同临)',
+    source: '《骨髓赋》:「巨机同宫,公卿之位。」(又称巨机同临)',
     required: [
       { kind: 'soulHasAll', stars: ['jumenMaj', 'tianjiMaj'], desc: '巨门、天机同守命宫' },
       { kind: 'soulBranchIn', branches: ['maoEarthly'], desc: '命宫居卯(居酉则减力,不入正格)' },
@@ -150,7 +150,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'tanwu-tongxing',
     name: '贪武同行',
-    source: '《骨髓赋》:「贪武同行,威镇边夷。」又云:「先贫而后富,武贪同身命之宫。」',
+    source: '《骨髓赋》:「贪武同行,威镇边夷。」又云:「先贫后富,武贪同身命之宫。」',
     required: [
       { kind: 'soulHasAll', stars: ['wuquMaj', 'tanlangMaj'], desc: '武曲、贪狼同守命宫(必在丑未)' },
     ],
@@ -168,7 +168,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'lianzhen-wenwu',
     name: '廉贞文武',
-    source: '《紫微斗数全书》:「廉贞文武格:命中文武喜朝垣,入庙平生福气全。」',
+    source: '近人格局通说:廉贞文武格。',
     required: [
       { kind: 'soulHasOne', stars: ['lianzhenMaj'], desc: '廉贞守命' },
       { kind: 'trineHasOne', stars: ['wenchangMin', 'wenquMin'], desc: '文昌或文曲会照,文武相济' },
@@ -186,7 +186,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'xiongsu-chaoyuan',
     name: '雄宿朝元',
-    source: '《紫微斗数全书》:「廉贞寅申宫,无杀,富贵声扬播远名」,古称雄宿朝元格。',
+    source: '《紫微斗数全书》:「廉贞申未宫无杀,富贵声扬播远名」(维基文库本作申未,通行格局取寅申),古称雄宿朝元格。',
     required: [
       { kind: 'soulHasOne', stars: ['lianzhenMaj'], desc: '廉贞守命' },
       { kind: 'soulBranchIn', branches: ['yinEarthly', 'shenEarthly'], desc: '命宫居寅或申,廉贞入庙' },
@@ -223,7 +223,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'tianyi-gongming',
     name: '天乙拱命',
-    source: '《骨髓赋》:「魁钺命身多折桂。」《太微赋》:「天魁天钺,盖世文章。」',
+    source: '《紫微斗数全书》卷三:「魁钺命身多折桂。」《骨髓赋》:「天魁天钺,盖世文章。」',
     required: [
       { kind: 'trineHasAll', stars: ['tiankuiMin', 'tianyueMin'], desc: '天魁、天钺俱会于命宫三方四正' },
     ],
@@ -264,7 +264,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'fubi-gongzhu',
     name: '辅弼拱主',
-    source: '《骨髓赋》:「左辅右弼,秉性克宽克厚。」《紫微斗数全书》:「辅弼拱主为上品。」',
+    source: '《骨髓赋》:「左辅右弼,禀性克宽克厚。」《紫微斗数全书》:「辅弼夹帝为上品。」',
     required: [
       { kind: 'trineHasAll', stars: ['zuofuMin', 'youbiMin'], desc: '左辅、右弼俱会于命宫三方四正' },
       {
@@ -285,7 +285,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'shuanglu-chaoyuan',
     name: '双禄朝垣',
-    source: '《骨髓赋》:「双禄朝垣,富比陶朱。」(禄存与化禄同会命垣三方)',
+    source: '《紫微斗数全书》:「双禄重返,终身富贵。」(禄存与化禄同会命垣三方)',
     required: [
       { kind: 'trineHasOne', stars: ['lucunMin'], desc: '禄存会于三方四正' },
       { kind: 'trineHasMutagen', mutagen: 'sihuaLu', desc: '化禄会于三方四正' },
@@ -311,7 +311,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'luma-jiaochi',
     name: '禄马交驰',
-    source: '《紫微斗数全书》:「禄马最喜交驰。」《骨髓赋》:「禄马交驰,发财远郡。」',
+    source: '《紫微斗数全书》:「禄马最喜交驰。」卷三:「武曲禄马交驰,发财远郡。」',
     required: [
       { kind: 'trineHasOne', stars: ['tianmaMin'], desc: '天马会于三方四正' },
       {
@@ -337,7 +337,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'matou-daijian',
     name: '马头带箭',
-    source: '《紫微斗数全书》:「马头带箭,威镇边疆。」(擎羊守命午宫)',
+    source: '《太微赋》:「马头带剑,镇卫边疆。」(擎羊守命午宫)',
     required: [
       { kind: 'soulHasOne', stars: ['qingyangMin'], desc: '擎羊守命' },
       { kind: 'soulBranchIn', branches: ['wuEarthly'], desc: '命宫居午(马头)' },
@@ -454,7 +454,7 @@ export const CLASSIC_PATTERNS: readonly PatternDef[] = [
   {
     id: 'jufeng-sisha',
     name: '巨逢四煞',
-    source: '《骨髓赋》:「巨门陀罗,必生异痣;巨火擎羊,防罹缧绁。」(巨逢四煞;古断取其戒,不取其断)',
+    source: '《紫微斗数全书》卷三:「巨门陀罗,必生异痣。」(巨逢四煞;古断取其戒,不取其断)',
     required: [
       { kind: 'soulHasOne', stars: ['jumenMaj'], desc: '巨门守命' },
       { kind: 'soulHasOne', stars: [...SHA_STARS], desc: '四煞之一同宫' },

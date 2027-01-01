@@ -24,8 +24,9 @@ import type { Astrolabe } from '../types.js';
 import { ASPECT_EN, AREAS, HUA_LEAN, HUA_NAME, LEANING, PACE, PACE_NAME, PALACE_AREAS, TEN_GOD_LEAN, TEN_GOD_NAME, TEN_GOD_THEME, ALONG_NAME, LOVE_NAME, areaName, ganzhiName, palaceName, pointName, starName, stemName, type AreaId, type Bi, type Leaning } from './names.js';
 import { ROMANCE, ROMANCE_WORDS, ageAt, withoutLove, yearFacts, type NewYearFact, type NewYearFacts, type NewYearSystem, type TimeCertainty } from './facts.js';
 import { faultsOf, sentencesOf, without, type Field } from './claims.js';
-import { FORBIDDEN, RULES, WELL, SYSTEM_NAME, common, isData, lengthOf, quoted, said, text, texts, type ChatLine, type Checked, type ReportLang } from './report.js';
+import { FORBIDDEN, RULES, WELL, SYSTEM_NAME, apartFromBooks, common, isData, lengthOf, quoted, said, text, texts, type ChatLine, type Checked, type ReportLang } from './report.js';
 import type { Relation, Voice } from './threads.js';
+import { CLASSICS_SHAPE, classicFields, classicsForGroup, classicsWish, classicsWithout, describeClassics, filledClassics, misquoted, putClassic, readClassics, type OldBook } from './classics.js';
 
 export type GroupKind = 'couple' | 'family' | 'friends' | 'team';
 export const GROUP_KINDS: GroupKind[] = ['couple', 'family', 'friends', 'team'];
@@ -61,6 +62,8 @@ export interface GroupReport {
   love?: { text: string[]; closer: string; careful: string; say: string; evening: string };
   quarters: { theme: string; text: string; plan: string; refs: string[] }[];
   agreements: { title: string; detail: string }[];
+  /** what the old books say of the year they share, of each one's year, and of two charts that meet */
+  classics?: OldBook[];
   /** for the table: questions to talk over, none with an answer in a chart */
   talk: string[];
   overlooked: string;
@@ -100,6 +103,7 @@ function pairOf(engine: ZiweiEngine, a: Charted, b: Charted, plain: boolean): Gr
     fields: { toA: ab, toB: ba }, rule: 'bz.pair-day-stems', areas: [],
   });
   const he = STEM_HE.some(([x, y]) => (x === pa.stem && y === pb.stem) || (x === pb.stem && y === pa.stem));
+  const meets = inPairs(LIU_HE, pa.branch, pb.branch) ? 'liuHe' : inPairs(LIU_CHONG, pa.branch, pb.branch) ? 'liuChong' : inPairs(HAI, pa.branch, pb.branch) ? 'hai' : XING_GROUPS.some((g) => pa.branch !== pb.branch && g.includes(pa.branch) && g.includes(pb.branch)) ? 'xing' : '';
   const branch: [Bi, Bi, Leaning] | null =
     inPairs(LIU_HE, pa.branch, pb.branch) ? [{ zh: '地支六合', en: 'the branches combine' }, { zh: '容易凑到一处：想一想哪些事适合两个人一起做', en: 'things come together easily: ask what suits the two of you to do side by side' }, 'share']
     : inPairs(LIU_CHONG, pa.branch, pb.branch) ? [{ zh: '地支相冲', en: 'the branches oppose' }, { zh: '节奏相反：想一想哪些事要提前说好先后', en: 'opposite rhythms: ask what needs an agreed order' }, 'care']
@@ -110,7 +114,7 @@ function pairOf(engine: ZiweiEngine, a: Charted, b: Charted, plain: boolean): Gr
     facts.push({
       id: `${id}:bz.days`, system: 'bazi', lean: branch?.[2] ?? 'share',
       said: { zh: `${A}的日柱${ganzhiName(pa.stem, pa.branch).zh}与${B}的日柱${ganzhiName(pb.stem, pb.branch).zh}：${how.zh}`, en: `${A}’s day pillar ${ganzhiName(pa.stem, pa.branch).en} and ${B}’s day pillar ${ganzhiName(pb.stem, pb.branch).en}: ${how.en}` },
-      theme: branch?.[1] ?? { zh: '想一想哪些事适合两个人一起做', en: 'ask what suits the two of you to do side by side' }, fields: { a: ganzhiName(pa.stem, pa.branch).zh, b: ganzhiName(pb.stem, pb.branch).zh }, rule: 'bz.pair-day-pillars', areas: [],
+      theme: branch?.[1] ?? { zh: '想一想哪些事适合两个人一起做', en: 'ask what suits the two of you to do side by side' }, fields: { a: ganzhiName(pa.stem, pa.branch).zh, b: ganzhiName(pb.stem, pb.branch).zh, ...(he ? { stems: 'stemHe' } : {}), ...(meets ? { branches: meets } : {}) }, rule: 'bz.pair-day-pillars', areas: [],
     });
   }
 
@@ -245,13 +249,13 @@ const PLAIN: Bi = {
   zh: '这份合读里不谈恋爱、约会、婚姻或身体吸引,一个字也不提,即使补充里说到了。',
   en: 'This reading says nothing at all of romance, dating, marriage or attraction, even where the added note brings it up.',
 };
-const GROUP_SHAPE = (love: boolean): string => `{
+const GROUP_SHAPE = (love: boolean, classics: boolean): string => `{
   "title": string,
   "letter": [string, string, ...],
   "people": [{ "key": "A", "text": string, "ask": string, "health": string, "refs": [id] }],
   "pairs": [{ "id": "A-B", "text": string, "tryThis": string }],
   "together": { "opening": string, "threads": [{ "id": area id, "text": string, "plan": string }], "dates": string },
-${love ? '  "love": { "text": [string, string, ...], "closer": string, "careful": string, "say": string, "evening": string },\n' : ''}  "quarters": [{ "theme": string, "text": string, "plan": string, "refs": [id] }],
+${love ? '  "love": { "text": [string, string, ...], "closer": string, "careful": string, "say": string, "evening": string },\n' : ''}${classics ? CLASSICS_SHAPE : ''}  "quarters": [{ "theme": string, "text": string, "plan": string, "refs": [id] }],
   "agreements": [{ "title": string, "detail": string }],
   "talk": [string, string, string],
   "overlooked": string
@@ -289,27 +293,31 @@ export function groupMessages(g: GroupFacts, ask: GroupAsk): ChatLine[] {
   const keys = g.members.map((m) => m.key).join(', ');
   const pairs = g.pairs.map((p) => p.id).join(', ');
   const areas = g.threads.map((t) => t.id).join(', ');
+  const chosen = classicsForGroup(g);
+  const wish = (lang: ReportLang): string[] => (chosen.length ? [`${classicsWish(chosen, lang, true)}${lang === 'zh' ? ' key 为 all 和 end 的写给所有人;写到某个人就照写其记号。' : ' The ones with the keys “all” and “end” are for everyone; where you mean a person, write their mark.'}`] : []);
   const wants = zh
     ? [
-        `为这几个人写一份 ${g.year} 年的合读。篇幅没有上限:每一部分都写到把话说完整为止,不要为了简短而省略、概括或中途收尾。JSON 结构:`, GROUP_SHAPE(!!g.love),
+        `为这几个人写一份 ${g.year} 年的合读。篇幅没有上限:每一部分都写到把话说完整为止,不要为了简短而省略、概括或中途收尾。JSON 结构:`, GROUP_SHAPE(!!g.love, chosen.length > 0),
         '- title:一句话的共同主题。letter:至少三段,写给所有人:这一年你们一起面对什么,哪里容易各走各的,先一起试哪一件可以反悔的小事。',
         `- people:依次写 ${keys},每人一段:今年三家各提醒这个人什么,给这群人带来什么,需要别人留意什么;ask 是其他人可以问这个人的一个问题。refs 只引用这个人自己的依据。health:${keyed(g) ? `只为 ${keyed(g)} 写一段休息与节奏(本人同意给大家看);` : ''}其他人一律留空字符串,也不得在别处谈谁的健康。`,
         `- pairs:依次写 ${pairs},一对也不少:三家各怎么看这两个人之间,一致在哪里、不同在哪里;tryThis 是两个人本月就能试的一件小事。`,
         `- together:opening 说明三家怎样合在一起看一群人,以及说法一致不等于更可能发生。threads 依次写 ${areas}:谁往前走,谁稳一稳,怎样搭配;plan 是一个具体分工。dates:把各人的换年、换运、生日排在一起,说明哪几天值得一起坐下来谈。`,
         ...(g.love ? ['- love:写给两个人的感情一章,写足、写细。text:至少三段,三家各问这段感情里的什么(各人看伴侣的位置、金星、第 7 宫,以及线索 relationships),一致或不同在哪里。closer:什么让两个人容易靠近。careful:什么要轻一点、慢一点说。say:一段谁先开口都合适的话。evening:一个花不了多少钱、可以一起过的晚上。不写谁付出得多,不预言结婚、分手或变心。'] : []),
+        ...wish('zh'),
         '- quarters:四个季度,各有主题、说明、一件共同的事,并引用落在这个季度里的依据。agreements:至少三条可以当场说定的约定。talk:三个适合在桌上聊的问题。overlooked:大家可能都没看到的一点。',
       ]
     : [
-        `Write one reading of ${g.year} for these people together. There is no upper limit on its length: develop every part until what it has to say is said in full, and never shorten, summarise or break off to save space. The JSON shape:`, GROUP_SHAPE(!!g.love),
+        `Write one reading of ${g.year} for these people together. There is no upper limit on its length: develop every part until what it has to say is said in full, and never shorten, summarise or break off to save space. The JSON shape:`, GROUP_SHAPE(!!g.love, chosen.length > 0),
         '- title: the theme they share, in one line. letter: at least three paragraphs to all of them: what you face together this year, where you may each go your own way, and one small step to try first that can be undone.',
         `- people: ${keys}, in that order, a part for each: what the three traditions point out to this person this year, what they bring to the others, and what they need the others to notice; ask is one question the others could put to them. refs: this person’s own evidence only. health: ${keyed(g) ? `a paragraph on rest and pace for ${keyed(g)} only, who agreed that the others may read it; ` : ''}an empty string for everyone else, and say nothing anywhere of how anyone’s health is.`,
         `- pairs: ${pairs}, every one of them: how each tradition sees what lies between the two, where the three agree and where they don’t; tryThis is one small thing the two could try this month.`,
         `- together: opening says how three traditions are read for a group, and that agreement makes nothing likelier. threads: ${areas}, in that order: who moves ahead, who holds steady, and how the two can work together; plan is one concrete division of it. dates: put everyone’s turning days and birthdays side by side, and say on which of them it is worth sitting down together.`,
         ...(g.love ? ['- love: the couple’s chapter on love, written fully and with care. text: at least three paragraphs on what each tradition asks about love here (each one’s place for a partner, Venus, house 7, and the relationships thread), and where they agree or differ. closer: what makes it easy for the two to come near. careful: what should be said more softly or more slowly. say: words that suit whichever of them speaks first. evening: an evening together that costs little. Never weigh who gives more, and never predict a marriage, a parting or a change of heart.'] : []),
+        ...wish('en'),
         '- quarters: four, each with a theme, a text, one thing to do together, and evidence that falls within that quarter. agreements: at least three that could be settled on the spot. talk: three questions for the table. overlooked: one thing all of them may be missing.',
       ];
   return [
-    { role: 'system', content: [...RULES[ask.lang].filter((r) => !/Address the reader as|用"你"称呼/.test(r)), zh ? '语言平实、温和、具体。术语第一次出现时顺手解释。不喊口号,不用感叹号。' : 'Plain, warm, specific sentences. Explain a term the first time it appears. No slogans, no exclamation marks.', ...GROUP_RULES[ask.lang], ABOUT[g.kind][ask.lang], ...(g.plain ? [PLAIN[ask.lang]] : []), ...(g.members.some((m) => m.health) ? [WELL[ask.lang]] : []), '', zh ? '# 依据' : '# Evidence', describeGroup(g, ask.lang)].join('\n') },
+    { role: 'system', content: [...RULES[ask.lang].filter((r) => !/Address the reader as|用"你"称呼/.test(r)), zh ? '语言平实、温和、具体。术语第一次出现时顺手解释。不喊口号,不用感叹号。' : 'Plain, warm, specific sentences. Explain a term the first time it appears. No slogans, no exclamation marks.', ...GROUP_RULES[ask.lang], ABOUT[g.kind][ask.lang], ...(g.plain ? [PLAIN[ask.lang]] : []), ...(g.members.some((m) => m.health) ? [WELL[ask.lang]] : []), '', zh ? '# 依据' : '# Evidence', describeGroup(g, ask.lang), ...(chosen.length ? [describeClassics(chosen, ask.lang)] : [])].join('\n') },
     { role: 'user', content: [...wants, '', `<reader>${quoted(ask.context) || (zh ? '(没有补充)' : '(nothing was added)')}</reader>`].join('\n') },
   ];
 }
@@ -340,6 +348,7 @@ export function groupFields(r: GroupReport, g: GroupFacts): Field[] {
     ...r.together.threads.flatMap((t) => [{ path: `together.${t.id}.text`, text: t.text }, { path: `together.${t.id}.plan`, text: t.plan }]),
     { path: 'together.dates', text: r.together.dates },
     ...(r.love ? [...r.love.text.map((t, i) => ({ path: `love.text.${i}`, text: t })), ...(['closer', 'careful', 'say', 'evening'] as const).map((k) => ({ path: `love.${k}`, text: r.love![k] }))] : []),
+    ...classicFields(r.classics),
     ...r.quarters.flatMap((q, i) => [{ path: `quarters.${i}.theme`, text: q.theme }, { path: `quarters.${i}.text`, text: q.text, refs: q.refs }, { path: `quarters.${i}.plan`, text: q.plan }]),
     ...r.agreements.flatMap((a, i) => [{ path: `agreements.${i}.title`, text: a.title }, { path: `agreements.${i}.detail`, text: a.detail }]),
     ...r.talk.map((t, i) => ({ path: `talk.${i}`, text: t })),
@@ -385,6 +394,9 @@ export function checkGroup(raw: unknown, g: GroupFacts, ask: GroupAsk): Checked<
     talk: texts(raw.talk),
     overlooked: need(text(raw.overlooked), 'overlooked'),
   };
+  const chosen = classicsForGroup(g);
+  const old = readClassics(raw.classics, chosen, ask.lang);
+  if (chosen.length) report.classics = old.books;
   if (report.letter.length < 2) problems.push('letter needs at least two paragraphs');
   if (report.quarters.length !== 4) problems.push('quarters needs four items');
   if (report.love && report.love.text.length < 2) problems.push('love.text needs at least two paragraphs');
@@ -394,13 +406,14 @@ export function checkGroup(raw: unknown, g: GroupFacts, ask: GroupAsk): Checked<
   const by = new Map(evidence.map((f) => [f.id, f]));
   const fields = groupFields(report, g);
   const all = fields.map((f) => f.text).join('\n');
-  problems.push(...common(all.replace(/\{[A-F]\}/g, ''), [...report.people, ...report.quarters].flatMap((x) => x.refs), { facts: evidence }, ask.lang, LEAST_GROUP[ask.lang]));
+  problems.push(...common(all.replace(/\{[A-F]\}/g, ''), [...report.people, ...report.quarters].flatMap((x) => x.refs), { facts: evidence }, ask.lang, LEAST_GROUP[ask.lang], apartFromBooks(fields).replace(/\{[A-F]\}/g, '')));
   const strangers = [...new Set([...all.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!))].filter((k) => !g.members.some((m) => m.key === k));
   if (strangers.length) problems.push(`marks that stand for nobody: ${strangers.slice(0, 6).map((k) => `{${k}}`).join(', ')}`);
   if (problems.length) return { ok: null, problems };
 
   const zh = ask.lang === 'zh';
   const faults = faultsOf(fields, evidence, { lang: ask.lang, forbidden: either(ask.lang, !!g.plain), ...(ask.context === undefined ? {} : { context: g.kind === 'couple' ? `${ask.context} (partner 伴侣)` : ask.context }) });
+  faults.push(...old.faults, ...misquoted(fields, chosen, ask.lang, ask.context));
   for (const p of report.people) {
     const other = p.refs.filter((r) => !r.startsWith(`${p.key}:`));
     if (other.length) faults.push({ path: `people.${p.key}.refs`, sentence: '', why: zh ? `只引用 {${p.key}} 自己的依据，不要引用：${other.join('、')}` : `cite {${p.key}}’s own evidence only, not ${other.join(', ')}` });
@@ -426,6 +439,7 @@ function put(r: GroupReport, path: string, value: string | string[]): void {
   else if (part === 'pairs') into(r.pairs.find((p) => p.id === key), field ?? 'text');
   else if (part === 'together') key === 'opening' || key === 'dates' ? into(r.together, key) : into(r.together.threads.find((t) => t.id === key), field ?? 'text');
   else if (part === 'love' && r.love) key === 'text' ? into(r.love.text, field ?? '0') : into(r.love, key ?? 'say');
+  else if (part === 'classics') { if (typeof value === 'string') putClassic(r.classics, key, field, value); }
   else if (part === 'quarters') into(r.quarters[i], field ?? 'refs');
   else if (part === 'agreements') into(r.agreements[i], field ?? 'detail');
 }
@@ -454,6 +468,8 @@ export function mendGroup(draft: GroupReport, g: GroupFacts, ask: GroupAsk): Gro
       const m = g.members.find((x) => x.key === p.key)!;
       if (!p.refs.length) p.refs = [(m.facts.facts.find((f) => f.id.endsWith(':bz.year')) ?? m.facts.facts[0]!).id];
     }
+    const chosen = classicsForGroup(g);
+    if (chosen.length) next.classics = filledClassics(next.classics, chosen, groupEvidence(g), ask.lang);
     const dated = g.members.flatMap((m) => m.facts.facts).filter((f) => f.months);
     next.quarters.forEach((q, i) => {
       const inside = (f: NewYearFact | undefined): boolean => !!f && (!f.months || f.months.some((x) => Math.ceil(x / 3) === i + 1));
@@ -499,6 +515,8 @@ export function withoutMember(report: GroupReport, g: GroupFacts, key: MemberKey
     people: report.people.filter((p) => p.key !== key), pairs: report.pairs.filter((p) => !gone(p.id)),
     quarters: report.quarters.map((q) => ({ ...q, refs: q.refs.filter((r) => !gone(r)) })),
   };
+  const books = classicsWithout(next.classics, key);
+  if (books) next.classics = books;
   next.together = { ...next.together, threads: next.together.threads.filter((t) => facts.threads.some((x) => x.id === t.id)) };
   for (const field of groupFields(next, facts)) {
     if (!field.text.includes(mark)) continue;

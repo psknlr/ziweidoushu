@@ -7,7 +7,8 @@ import { AREAS, GLOSSARY, LOVE_SITUATIONS, ageAt, areaName, calledIn, factsForMo
 import type { Text } from '../../lib/i18n.js';
 import type { SavedReading } from '../../lib/newyear.js';
 import { PaidReading, ReadingPrices } from './ReadingPrices.js';
-import { Chapters } from './Scroll.js';
+import { Basis, Chapters } from './Scroll.js';
+import { OldPassages, SourceList } from './Classics.js';
 import { SYSTEM, T, buyWords, costWords, creditsLine, earnLine, monthName } from './words.js';
 
 /** The night, its orbits and the moon of the New Year pages. */
@@ -48,6 +49,7 @@ export function Welcome({ lang, off, onSignIn, onSample }: { lang: ReportLang; o
       {!off && <button type="button" className="ny-gold" onClick={onSignIn}>{line(lang, T.signIn)}</button>}
       <button type="button" className="ny-link" onClick={onSample}>{line(lang, T.sample)}</button>
       <p className="ny-fine">{line(lang, T.culture)}</p>
+      <SourceList lang={lang} />
       <ReadingPrices lang={lang} />
     </section>
   );
@@ -185,6 +187,7 @@ export function Confirm({ lang, profiles, form, onForm, unlimited, cost = 0, bus
         <p className="ny-under">{unlimited ? line(lang, T.svip) : cost ? line(lang, T.intact) : `${line(lang, T.onceOnly)}${lang === 'zh' ? '' : ' '}${line(lang, T.intact)}${lang === 'zh' ? '。' : '.'}`}</p>
         <button type="button" className="ny-link" onClick={onSample}>{line(lang, T.sample)}</button>
       </form>
+      <SourceList lang={lang} />
       <ReadingPrices lang={lang} />
     </section>
   );
@@ -265,12 +268,12 @@ export function Evidence({ facts, refs, lang, onClose }: { facts: NewYearFacts; 
 
 // ---------------------------------------------------------------- the report
 
-export type ReportTab = 'scroll' | 'letter' | 'together' | 'love' | 'health' | 'areas' | 'months' | 'charts' | 'readings';
+export type ReportTab = 'scroll' | 'letter' | 'together' | 'classics' | 'love' | 'health' | 'areas' | 'months' | 'charts' | 'readings';
 export const REPORT_TABS: [ReportTab, Text][] = [
-  ['scroll', T.tabScroll], ['letter', T.tabLetter], ['together', T.tabTogether], ['love', T.tabLove], ['health', T.tabHealth], ['areas', T.tabAreas], ['months', T.tabMonths], ['charts', T.tabCharts], ['readings', T.tabReadings],
+  ['scroll', T.tabScroll], ['letter', T.tabLetter], ['together', T.tabTogether], ['classics', T.tabClassics], ['love', T.tabLove], ['health', T.tabHealth], ['areas', T.tabAreas], ['months', T.tabMonths], ['charts', T.tabCharts], ['readings', T.tabReadings],
 ];
 /** The tabs of one report: a section it does not have is not offered. */
-export const tabsOf = (r: NewYearReport): [ReportTab, Text][] => REPORT_TABS.filter(([id]) => (id !== 'together' && id !== 'love' && id !== 'health') || !!r[id]).map(([id, label]) => (id === 'areas' && (r.love || r.health) ? [id, T.otherAreas] : [id, label]));
+export const tabsOf = (r: NewYearReport): [ReportTab, Text][] => REPORT_TABS.filter(([id]) => (id !== 'together' && id !== 'classics' && id !== 'love' && id !== 'health') || !!r[id]).map(([id, label]) => (id === 'areas' && (r.love || r.health) ? [id, T.otherAreas] : [id, label]));
 
 export interface ReportViewProps {
   lang: ReportLang;
@@ -318,7 +321,7 @@ export function ReportView(p: ReportViewProps) {
       ))}
     </div>
   );
-  if (p.tab === 'scroll') return <div className="ny-sheet"><div className="ny-page ny-strip">{strip}</div>{p.scroll}</div>;
+  if (p.tab === 'scroll') return <div className="ny-sheet"><div className="ny-page ny-strip">{strip}</div>{p.scroll}<div className="ny-page ny-strip"><SourceList lang={lang} /></div></div>;
   return (
     <article className="ny-page ny-report" lang={lang === 'zh' ? 'zh-CN' : 'en'}>
       <header className="ny-head">
@@ -364,6 +367,18 @@ export function ReportView(p: ReportViewProps) {
           ))}
           <section><h3>{line(lang, T.turnsTitle)}</h3><p>{report.together.dates}</p></section>
           <p className="ny-fine">{line(lang, T.leaningNote)}</p>
+        </div>
+      )}
+
+      {p.tab === 'classics' && report.classics && (
+        <div className="sc ny-chapter">
+          <section className="sc-part">
+            <header><p className="sc-kicker">{T.classicsSub[lang]}</p><h2>{T.classicsTitle[lang]}</h2></header>
+            <p className="sc-fine">{T.classicsNote[lang]}</p>
+            <OldPassages books={report.classics} lang={lang} rests={(refs) => expert && <Basis lang={lang} facts={factsOf(facts, refs)} />} />
+          </section>
+          {why([...new Set(report.classics.flatMap((b) => b.refs))], report.classics.map((b) => `${b.year}\n${b.you}`).join('\n'))}
+          <SourceList lang={lang} />
         </div>
       )}
 
@@ -475,6 +490,7 @@ export function ReadingText({ lang, reading, onEvidence }: { lang: ReportLang; r
       <h4>{line(lang, T.basis)}</h4>
       <p>{reading.basis.text}</p>
       <button type="button" className="ny-text" onClick={() => onEvidence(reading.basis.refs)}>{line(lang, T.why)}</button>
+      {reading.classics && reading.classics.length > 0 && <div className="sc ny-chapter"><h3>{T.classicsTitle[lang]}</h3><OldPassages books={reading.classics} lang={lang} /></div>}
       <dl>{reading.situations.map((s) => <div key={s.when}><dt>{s.when}</dt><dd>{s.then}</dd></div>)}</dl>
       <h4>{line(lang, T.words)}</h4>
       <blockquote>{reading.words}</blockquote>

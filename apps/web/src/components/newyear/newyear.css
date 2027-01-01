@@ -218,3 +218,9 @@
 @media (max-width: 650px) {
   .ny-card .ny-shop-shortcut { grid-column: 1 / -1; }
 }
+
+/* the books behind the readings (Classics.tsx) */
+.ny-sources { width: 100%; max-width: 760px; margin: 28px auto 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; text-align: left; font-size: 14px; line-height: 1.7; }
+.ny-sources summary { cursor: pointer; font-weight: 600; min-height: 28px; } .ny-sources h4 { margin: 20px 0 8px; } .ny-sources ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.ny-sources small { display: block; color: var(--text-faint); } .ny-sources p { margin: 4px 0 0; } .ny-used { margin-left: 6px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--text-dim); white-space: nowrap; } .ny-used.on { border-color: currentColor; }
+.ny-links { display: flex; flex-wrap: wrap; gap: 4px 18px; } .ny-links a { padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
