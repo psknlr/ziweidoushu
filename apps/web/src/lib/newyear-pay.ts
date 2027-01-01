@@ -8,7 +8,8 @@ export const READING_PRICES = [
   { readings: 20, price: '99.9' },
 ] as const;
 
-export type ReadingCheckout = Checkout & { qrImage?: string };
+export type Picture = { qrImage: string } | { issue: 'timeout' | 'network' | 'http' | 'format' | 'size' | 'source' };
+export type ReadingCheckout = Checkout & { qrImage?: string; picture?: Promise<Picture> };
 export interface ReadingStatus {
   sale: boolean;
   remaining: number;
@@ -35,6 +36,46 @@ export function readStatus(raw: unknown): ReadingStatus | null {
   return { sale: s.sale && !!s.options.length, total: s.total, remaining: s.remaining, options: s.options };
 }
 
+const checkedImage = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.length < 220_000 &&
+    /^data:image\/(?:png|jpeg|gif|webp);base64,[a-zA-Z0-9+/]+=*$/.test(value) ? value : undefined;
+
+type Reply = { data: unknown; picture?: Promise<Picture> };
+
+// Keep the optional image off the critical path. Failure after the first frame
+// never results in a second purchase request or a different mobile destination.
+async function readCheckout(body: ReadableStream<Uint8Array>): Promise<Reply> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  const frame = async (max: number): Promise<unknown> => {
+    while (!pending.includes('\n')) {
+      const part = await reader.read();
+      if (part.done || pending.length + part.value.length > 230_000) throw new Error('frame');
+      pending += decoder.decode(part.value, { stream: true });
+    }
+    const end = pending.indexOf('\n');
+    if (end > max) throw new Error('size');
+    const data: unknown = JSON.parse(pending.slice(0, end));
+    pending = pending.slice(end + 1);
+    return data;
+  };
+  const close = () => { void reader.cancel().catch(() => undefined); };
+  let data: unknown;
+  try { data = await frame(8192); } catch (e) { close(); throw e; }
+  const timeout = setTimeout(close, 16_000);
+  const picture = frame(220_000).then((raw): Picture => {
+    const record = raw as { qrImage?: unknown; issue?: string } | null;
+    const qrImage = checkedImage(record?.qrImage);
+    if (qrImage) return { qrImage };
+    switch (record?.issue) {
+      case 'network': case 'http': case 'timeout': case 'size': case 'source': return { issue: record.issue };
+      default: return { issue: 'format' };
+    }
+  }).catch((): Picture => ({ issue: 'network' })).finally(() => { clearTimeout(timeout); close(); });
+  return { data, picture };
+}
+
 async function request(user: string, signal: AbortSignal, order?: ReadingIntent) {
   if (!user || signal.aborted) throw new Error('session');
   const timer = new AbortController();
@@ -44,14 +85,15 @@ async function request(user: string, signal: AbortSignal, order?: ReadingIntent)
   try {
     const res = await fetch('/api/pay/newyear/' + (order ? 'purchase' : 'status'), {
       method: order ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-      headers: { 'X-Zixi-User': user, Accept: 'application/json', ...(order && { 'Content-Type': 'application/json' }) },
+      headers: { 'X-Zixi-User': user, Accept: order ? 'application/x-ndjson, application/json' : 'application/json', ...(order && { 'Content-Type': 'application/json' }) },
       body: order ? JSON.stringify({ amount: order.amount, requestId: order.requestId }) : undefined,
       signal: timer.signal,
     });
     if (res.status !== 200) throw new Error(String(res.status));
-    const data: unknown = await res.json();
+    const result: Reply = order && res.body && res.headers.get('Content-Type')?.startsWith('application/x-ndjson')
+      ? await readCheckout(res.body) : { data: await res.json() };
     if (signal.aborted || timer.signal.aborted) throw new Error('aborted');
-    return data;
+    return result;
   } finally {
     clearTimeout(timeout);
     signal.removeEventListener('abort', stop);
@@ -59,16 +101,16 @@ async function request(user: string, signal: AbortSignal, order?: ReadingIntent)
 }
 
 export async function readingStatus(user: string, signal: AbortSignal): Promise<ReadingStatus | null> {
-  return readStatus(await request(user, signal).catch(() => null));
+  return readStatus((await request(user, signal).catch(() => null))?.data);
 }
 
 export async function purchaseReading(user: string, signal: AbortSignal, intent: ReadingIntent): Promise<ReadingCheckout> {
   if (!uuid.test(intent.requestId) || !prices.has(intent.amount)) throw new Error('intent');
-  const d = await request(user, signal, intent) as Partial<ReadingCheckout> | null;
+  const { data, picture } = await request(user, signal, intent);
+  const d = data as Partial<ReadingCheckout> | null;
   if (!d || !safeLink(d.purchaseUrl) || !safeLink(d.qrCode, true) || !count(d.expiresAt) || d.expiresAt <= Date.now()) throw new Error('invalid');
-  const qrImage = typeof d.qrImage === 'string' && d.qrImage.length < 220_000 &&
-    /^data:image\/(?:png|jpeg|gif|webp);base64,[a-zA-Z0-9+/]+=*$/.test(d.qrImage) ? d.qrImage : null;
-  return { purchaseUrl: d.purchaseUrl, qrCode: d.qrCode, expiresAt: d.expiresAt, ...(qrImage && { qrImage }) };
+  const qrImage = checkedImage(d.qrImage);
+  return { purchaseUrl: d.purchaseUrl, qrCode: d.qrCode, expiresAt: d.expiresAt, ...(qrImage && { qrImage }), ...(picture && { picture }) };
 }
 
 // Keep only an account-scoped retry ID and quantities, never payment links, profile data or a local grant.

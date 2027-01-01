@@ -774,7 +774,8 @@ export default {
         if (!account.hasReport || !account.generationOn) return unavailable();
         const store = env.NEWYEAR.get(env.NEWYEAR.idFromName(`newyear:${who.user}`));
         const response = await publicReadingPay(request, store, who.user, env.ZIXI_NY_PAY_MODE === 'live');
-        return url.pathname.endsWith('/purchase') ? await withCheckoutImage(response) : response;
+        return url.pathname.endsWith('/purchase') ? await withCheckoutImage(response,
+          request.headers.get('Accept')?.includes('application/x-ndjson')) : response;
       } catch { return json({ error: 'pay_unconfirmed' }, 503); }
     }
     if (url.pathname.startsWith('/api/pay/')) {
