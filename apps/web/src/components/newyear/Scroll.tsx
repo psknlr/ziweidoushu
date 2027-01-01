@@ -330,7 +330,7 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis }: Gro
             <h3>{say(`{${p.key}}`)}</h3>
             {member.get(p.key)?.time !== 'exact' && <p className="sc-fine">{T[member.get(p.key)?.time === 'unknown' ? 'groupUnknown' : 'groupRough'][lang]}</p>}
             <p>{say(p.text)}</p>
-            <p className="sc-ask">{T.groupAsk[lang]}{zh ? '：' : ': '}{say(p.ask)}</p>
+            <p className="sc-ask">{T[report.people.length === 2 ? 'coupleAsk' : 'groupAsk'][lang]}{zh ? '：' : ': '}{say(p.ask)}</p>
             {p.health && <dl><div><dt>{T.groupRest[lang]}</dt><dd>{say(p.health)}<small>{T.notMedical[lang]}</small></dd></div></dl>}
             {rests(p.refs)}
           </section>

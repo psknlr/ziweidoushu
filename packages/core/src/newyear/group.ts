@@ -2,7 +2,7 @@
  * A year read for several people at once: two to six, as a couple, a family, friends or a team.
  *
  * Each person's chart is computed on its own, by the same rules as an annual report (facts.ts). What is added here is what
- * lies between them: for every pair, one finding a tradition; and for each part of life, who is asked to move on this year
+ * lies between them: for every pair, one finding a tradition; and for each part of life, who is asked to move ahead this year
  * and who to hold steady. That is all a group can be told from charts. There is no score of how well people fit, no
  * ranking, and nothing of what anyone feels or will do.
  *
@@ -42,7 +42,7 @@ export interface GroupPerson {
 export interface GroupMember { key: MemberKey; time: TimeCertainty; minor: boolean; health?: true; facts: NewYearFacts }
 /** Two people: what each tradition finds between them, and how the three stand to each other. */
 export interface GroupPair { id: string; between: [MemberKey, MemberKey]; relation: Relation; voices: Voice[]; facts: NewYearFact[] }
-/** One part of life: who is asked to move on, who to hold steady, and for whom the traditions differ. */
+/** One part of life: who is asked to move ahead, who to hold steady, and for whom the traditions differ. */
 export interface GroupThread { id: AreaId; forward: MemberKey[]; steady: MemberKey[]; both: MemberKey[]; refs: string[] }
 export interface GroupTurn { date: string; at?: string; system: NewYearSystem; who: MemberKey[]; refs: string[] }
 export interface GroupFacts { year: number; kind: GroupKind; members: GroupMember[]; pairs: GroupPair[]; threads: GroupThread[]; turns: GroupTurn[]; disagreements: Bi[]; school: Bi;
@@ -224,7 +224,7 @@ export const groupEvidence = (g: GroupFacts): NewYearFact[] => [...g.members.fla
 
 export const GROUP_NAME: Record<GroupKind, Bi> = { couple: { zh: '两个人', en: 'A couple' }, family: { zh: '家人', en: 'Family' }, friends: { zh: '朋友', en: 'Friends' }, team: { zh: '同事', en: 'A team' } };
 const ABOUT: Record<GroupKind, Bi> = {
-  couple: { zh: '这是一对伴侣。写他们怎样分配时间、钱和决定，怎样把话说开;感情单独成章。一律称"对方"或照写记号,不假设已婚、同住或有孩子。不得评价两人合不合适，不得谈分开、结婚或生育。', en: 'They are a couple. Write about how they share time, money and decisions, and how they can talk things over; love has a chapter of its own. Do not assume that they are married, live together or have children. Never judge whether they suit each other, and say nothing of parting, marrying or having children.' },
+  couple: { zh: '这是一对伴侣。写他们怎样分配时间、钱和决定，怎样把话说开;感情单独成章。一律称"对方"或照写记号,不假设已婚、同住或有孩子。不得评价两人合不合适，不得谈分开、结婚或生育。', en: 'They are a couple: there are only two of them, so write “the other” or the mark, never “the others”. Write about how they share time, money and decisions, and how they can talk things over; love has a chapter of its own. Do not assume that they are married, live together or have children. Never judge whether they suit each other, and say nothing of parting, marrying or having children.' },
   family: { zh: '这是一家人。写谁来做什么、怎样相聚、怎样留出各自的空间。不把谁写成麻烦，不评价孩子的才能、性格或成绩。', en: 'They are a family. Write about who does what, when to be together and how to leave each other room. Never make anyone the problem, and never judge a child’s talent, character or marks.' },
   friends: { zh: '这是一群朋友。写怎样见面、怎样一起做成一件事、怎样照顾到不常说话的人。', en: 'They are friends. Write about meeting, about doing one thing together, and about those who speak up less.' },
   team: { zh: '这是一个工作团队。写怎样分工、交接和求助。不得比较谁更能干，不得用于招聘、考核、薪酬或去留。', en: 'They work together. Write about dividing work, handing over and asking for help. Never compare who is more able, and nothing may serve hiring, reviews, pay or who stays.' },
@@ -275,7 +275,7 @@ export function describeGroup(g: GroupFacts, lang: ReportLang): string {
     ]),
     zh ? '## 两两之间' : '## Between two people',
     ...g.pairs.flatMap((p) => [`${p.id} · ${p.relation === 'agree' ? (zh ? '几家步调一致' : 'the traditions keep the same pace') : p.relation === 'differ' ? (zh ? '几家步调不同' : 'the traditions differ in pace') : zh ? '只有一家谈到' : 'one tradition speaks'}: ${p.voices.map((v) => `${SYSTEM_NAME[v.system][lang]} → ${LEANING[v.lean][lang]}`).join('; ')}`, ...p.facts.map(line)]),
-    zh ? '## 六个方面里,今年谁往前走、谁稳一稳(由引擎比对得出)' : '## Each part of life: who is asked to move on this year and who to hold steady (compared by the engine)',
+    zh ? '## 六个方面里,今年谁往前走、谁稳一稳(由引擎比对得出)' : '## Each part of life: who is asked to move ahead this year and who to hold steady (compared by the engine)',
     ...[...g.threads, ...(g.love?.refs.length ? [g.love] : [])].map((t) => `${t.id} (${groupArea(t.id, g.kind)[lang]}): ${[[PACE_NAME.forward[lang], t.forward], [PACE_NAME.steady[lang], t.steady], [zh ? '几家说法不同' : 'the traditions differ for', t.both]].filter(([, k]) => k!.length).map(([n, k]) => `${n as string}: ${people(k as MemberKey[])}`).join('; ')} [${t.refs.join('] [')}]`),
     zh ? '## 换年与换运的日子' : '## Days on which a calendar or cycle turns',
     ...g.turns.map((t) => `${t.at ?? t.date} · ${SYSTEM_NAME[t.system][lang]} · ${people(t.who)} [${t.refs.join('] [')}]`),
@@ -304,7 +304,7 @@ export function groupMessages(g: GroupFacts, ask: GroupAsk): ChatLine[] {
         '- title: the theme they share, in one line. letter: at least three paragraphs to all of them: what you face together this year, where you may each go your own way, and one small step to try first that can be undone.',
         `- people: ${keys}, in that order, a part for each: what the three traditions point out to this person this year, what they bring to the others, and what they need the others to notice; ask is one question the others could put to them. refs: this person’s own evidence only. health: ${keyed(g) ? `a paragraph on rest and pace for ${keyed(g)} only, who agreed that the others may read it; ` : ''}an empty string for everyone else, and say nothing anywhere of how anyone’s health is.`,
         `- pairs: ${pairs}, every one of them: how each tradition sees what lies between the two, where the three agree and where they don’t; tryThis is one small thing the two could try this month.`,
-        `- together: opening says how three traditions are read for a group, and that agreement makes nothing likelier. threads: ${areas}, in that order: who moves on, who holds steady, and how the two can work together; plan is one concrete division of it. dates: put everyone’s turning days and birthdays side by side, and say on which of them it is worth sitting down together.`,
+        `- together: opening says how three traditions are read for a group, and that agreement makes nothing likelier. threads: ${areas}, in that order: who moves ahead, who holds steady, and how the two can work together; plan is one concrete division of it. dates: put everyone’s turning days and birthdays side by side, and say on which of them it is worth sitting down together.`,
         ...(g.love ? ['- love: the couple’s chapter on love, written fully and with care. text: at least three paragraphs on what each tradition asks about love here (each one’s place for a partner, Venus, house 7, and the relationships thread), and where they agree or differ. closer: what makes it easy for the two to come near. careful: what should be said more softly or more slowly. say: words that suit whichever of them speaks first. evening: an evening together that costs little. Never weigh who gives more, and never predict a marriage, a parting or a change of heart.'] : []),
         '- quarters: four, each with a theme, a text, one thing to do together, and evidence that falls within that quarter. agreements: at least three that could be settled on the spot. talk: three questions for the table. overlooked: one thing all of them may be missing.',
       ];
