@@ -90,6 +90,12 @@ NEWYEAR_CAMPAIGN = "on"
 NEWYEAR_GRANTS = "on"
 NEWYEAR_GENERATION = "on"
 NEWYEAR_PER_REFERRAL = "2"
+# what the two later editions cost an account, each "free" (the first one, and no more), "free:N" (the first one free, then
+# N earned credits each), "N" (N earned credits each) or "off": NEWYEAR_COMBINED, the annual report with the three
+# traditions read together (off: the report as it was; "N": that one stays free, and the combined one costs credits);
+# NEWYEAR_GROUP, a reading for two to six people.  Readings bought with money are never drawn on for either
+NEWYEAR_COMBINED = "free"
+NEWYEAR_GROUP = "free:2"
 # Only the exact encrypted set for this service can pass the binding check.
 # "drain" stops new orders while preserving purchased credits. ZIXI_PAY_MODE stays inspect.
 ZIXI_NY_PAY_MODE = "live"

@@ -4,7 +4,7 @@
  * waits, and then has a report to reread, export, ask about and delete.
  */
 import { useEffect, useMemo, useState } from 'react';
-import type { BirthInput, ReadingAsk } from '@ziwei/core';
+import type { BirthInput, ReadingAsk, ReportLang } from '@ziwei/core';
 import { tr, useLang } from '../../lib/i18n.js';
 import { saveTextFile } from '../../lib/export-file.js';
 import type { Profile } from '../../lib/profiles.js';
@@ -12,14 +12,17 @@ import { refreshQuota, useTaoAccount } from '../../lib/taochronos.js';
 import { localDate, newTaskOn } from '../../lib/tasks.js';
 import { toast } from '../../lib/toast.js';
 import { tasksStore } from '../../lib/zixi-stores.js';
-import { useNewYear } from '../../lib/newyear-status.js';
+import { priceNow, useNewYear, type NewYearBalance } from '../../lib/newyear-status.js';
 import { askReading, askReport, attachChart, deleteReport, dismiss, fetchReport, keepDraft, kick, reportText, shelf, shelfOf, type ReportChart, type SavedReport, type Waiting } from '../../lib/newyear.js';
 import type { NavigateTarget } from '../TodayView.js';
-import { Confirm, EMPTY_FORM, Evidence, ReadingText, Readings, ReportView, Welcome, Writing, type ConfirmForm, type ReportTab } from './parts.js';
+import { Confirm, EMPTY_FORM, Evidence, ReadingText, Readings, ReportView, Welcome, grown, Writing, type ConfirmForm, type ReportTab } from './parts.js';
 import { SAMPLE_ASK, SAMPLE_NAME, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from './sample.js';
 import { CastleEntry } from './CastleEntry.js';
+import { GroupView } from './GroupView.js';
+import { YearScroll } from './Scroll.js';
+import { Kept } from './SheetTools.js';
 import { ReadingPrices } from './ReadingPrices.js';
-import { T, endedWords, refusedWords } from './words.js';
+import { T, costWords, endedWords, refusedWords } from './words.js';
 import './newyear.css';
 
 export interface NewYearViewProps {
@@ -44,13 +47,40 @@ function PlayOption({ onNavigate }: Pick<NewYearViewProps, 'onNavigate'>) {
 }
 
 export function NewYearView(props: NewYearViewProps) {
+  const lang = useLang();
   const { balance } = useNewYear();
+  const [several, setSeveral] = useState(false);
   return (
     <div className="ny-wrap" id="ny-shop">
       {(!balance?.hasReport || balance.unlimited) && <PlayOption onNavigate={props.onNavigate} />}
-      <YearContent {...props} />
+      <div className="seg ny-who" role="group">
+        <button type="button" className={several ? 'seg-btn' : 'seg-btn active'} aria-pressed={!several} onClick={() => setSeveral(false)}>{tr(lang, T.meTab)}</button>
+        <button type="button" className={several ? 'seg-btn active' : 'seg-btn'} aria-pressed={several} onClick={() => setSeveral(true)}>{tr(lang, T.groupTab)}</button>
+      </div>
+      {several ? <Several {...props} /> : <YearContent {...props} />}
     </div>
   );
+}
+
+/** The profiles of this device, and the chart that is open when it is none of them. */
+function useChoices(profiles: Profile[], lastInput: BirthInput | null) {
+  const lang = useLang();
+  return useMemo(() => {
+    const list = profiles.map((p) => ({ id: p.id, label: p.name, born: born(p.input), input: p.input }));
+    return lastInput && !profiles.some((p) => same(p.input, lastInput)) ? [...list, { id: CURRENT, label: tr(lang, T.open), born: born(lastInput), input: lastInput }] : list;
+  }, [profiles, lastInput, lang]);
+}
+function Several({ profiles, lastInput, preset, onNavigate }: NewYearViewProps) {
+  const { state, me } = useTaoAccount();
+  return <GroupView user={state === 'in' ? (me?.user ?? null) : null} choices={useChoices(profiles, lastInput)} preset={preset} onSignIn={() => onNavigate({ view: 'you' })} />;
+}
+
+/** What the next annual report would be, and what it takes: with the three read together where that can be had; null: none now. */
+export function planOf(b: Pick<NewYearBalance, 'gift' | 'combined' | 'available' | 'unlimited'>): { combined: boolean; cost: number } | null {
+  const price = priceNow(b.combined, b);
+  if (price === 0) return { combined: true, cost: 0 };
+  if (b.unlimited || b.gift === 'ready') return { combined: false, cost: 0 };
+  return price === null ? null : { combined: true, cost: price };
 }
 
 function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYearViewProps) {
@@ -73,10 +103,7 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
     void refreshQuota();
   }, [user]);
 
-  const choices = useMemo(() => {
-    const list = profiles.map((p) => ({ id: p.id, label: p.name, born: born(p.input), input: p.input }));
-    return lastInput && !profiles.some((p) => same(p.input, lastInput)) ? [...list, { id: CURRENT, label: tr(lang, T.open), born: born(lastInput), input: lastInput }] : list;
-  }, [profiles, lastInput, lang]);
+  const choices = useChoices(profiles, lastInput);
   const generationOn = (balance ?? offer)?.generationOn ?? false;
 
   if (sample) return <Sample onBack={() => setSample(false)} />;
@@ -95,8 +122,9 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
   }
 
   const report = balance?.report && !balance.unlimited ? reports.find(r => r.id === balance.report) : reports[0];
+  const plan = balance && generationOn ? planOf(balance) : null;
   if (report && !creating) {
-    return <MyReport key={report.id} report={report} waiting={waiting.filter((w) => w.kind === 'reading' && w.report === report.id)} draft={draft?.report === report.id ? draft.ask : null} choices={choices} contact={contact} onNavigate={onNavigate} onAnother={() => setCreating(true)} />;
+    return <MyReport key={report.id} report={report} upgrade={plan?.combined && !report.report.together ? plan.cost : null} waiting={waiting.filter((w) => w.kind === 'reading' && w.report === report.id)} draft={draft?.report === report.id ? draft.ask : null} choices={choices} contact={contact} onNavigate={onNavigate} onAnother={() => setCreating(true)} />;
   }
 
   // the site knows a report this device does not have
@@ -115,7 +143,7 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
         {balance.hasReport && !balance.unlimited && <PlayOption onNavigate={onNavigate} />}
         <p className="ny-lead">{tr(lang, balance.gift === 'held' ? T.cardWaitingSub : balance.report ? (gone ? T.fetchGone : T.elsewhere) : T.used)}</p>
         {balance.report && !gone && <button type="button" className="ny-gold" disabled={busy} onClick={() => void bring()}>{tr(lang, T.fetch)}</button>}
-        {balance.unlimited && <button type="button" className="ny-link" onClick={() => setCreating(true)}>{tr(lang, T.another)}</button>}
+        {plan && <button type="button" className="ny-link" onClick={() => setCreating(true)}>{tr(lang, T.another)}</button>}
         <button type="button" className="ny-link" onClick={toSample}>{tr(lang, T.sample)}</button>
       </section>
     );
@@ -125,7 +153,10 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
   const create = async () => {
     const chosen = choices.find((c) => c.id === form.profile);
     if (!chosen || !form.time) return;
-    const chart: ReportChart = { input: chosen.input, preset, time: form.time, focus: form.focus, ...(form.context.trim() ? { context: form.context.trim() } : {}) };
+    const chart: ReportChart = { input: chosen.input, preset, time: form.time, focus: form.focus, ...(form.context.trim() ? { context: form.context.trim() } : {}),
+      ...(form.time === 'approximate' && form.spread !== 120 ? { spread: form.spread } : {}), ...(plan?.combined ? { combined: true as const } : {}),
+      ...(form.love && grown(chosen.input) ? { love: form.love } : {}), ...(form.health ? { health: true as const } : {}),
+    };
     setBusy(true);
     setProblem(null);
     const r = await askReport(form.name.trim(), chart, lang);
@@ -133,7 +164,7 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
     if (r.ok) setCreating(false);
     else setProblem(refusedWords(r, lang));
   };
-  return <Confirm lang={lang} profiles={choices} form={form} onForm={setForm} unlimited={balance?.unlimited ?? false} busy={busy || !balance} problem={problem} onCreate={() => void create()} onProfile={() => onNavigate({ view: 'discover', discover: 'profile' })} onSample={toSample} />;
+  return <Confirm lang={lang} profiles={choices} form={form} onForm={setForm} unlimited={balance?.unlimited ?? false} cost={plan?.cost ?? 0} busy={busy || !plan} problem={problem} onCreate={() => void create()} onProfile={() => onNavigate({ view: 'discover', discover: 'profile' })} onSample={toSample} />;
 }
 
 const monthNow = (): number => (new Date().getFullYear() === 2027 ? new Date().getMonth() + 1 : 0);
@@ -143,13 +174,13 @@ const inAMonth = (): string => {
   return localDate(d);
 };
 
-function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnother }: {
-  report: SavedReport; waiting: Waiting[]; draft: ReadingAsk | null; choices: { id: string; label: string; born: string; input: BirthInput }[]; contact: string;
+function MyReport({ report, upgrade, waiting, draft, choices, contact, onNavigate, onAnother }: {
+  report: SavedReport; /** earned credits for a new one with the three read together, 0: free; null: nothing to offer */ upgrade: number | null; waiting: Waiting[]; draft: ReadingAsk | null; choices: { id: string; label: string; born: string; input: BirthInput }[]; contact: string;
   onNavigate: (t: NavigateTarget) => void; onAnother: () => void;
 }) {
   const lang = report.lang;
   const { balance } = useNewYear();
-  const [tab, setTab] = useState<ReportTab>('letter');
+  const [tab, setTab] = useState<ReportTab>('scroll');
   const [expert, setExpert] = useState(false);
   const [refs, setRefs] = useState<string[] | null>(null);
   const [ask, setAsk] = useState<ReadingAsk | null>(null);
@@ -210,12 +241,23 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
   );
   return (
     <div className="ny-wrap">
+      {upgrade !== null && (
+        <div className="ny-box ny-upgrade">
+          <div><b>{T.upgrade[lang]}</b><p>{T.upgradeSub[lang]}</p></div>
+          <button type="button" className="ny-gold" onClick={onAnother}>{upgrade ? costWords(upgrade, lang) : T.upgradeFree[lang]}</button>
+        </div>
+      )}
       {balance?.hasReport && !balance.unlimited && (tab !== 'readings' || !ask) &&
         <ReadingPrices key={report.readings.length} lang={lang} shop />}
       {balance?.hasReport && !balance.unlimited && <PlayOption onNavigate={onNavigate} />}
       <ReportView
         lang={lang} name={report.name} report={report.report} facts={report.facts} focus={report.focus} tab={tab} onTab={setTab} expert={expert} onExpert={setExpert}
         onEvidence={setRefs} onAsk={put} onAction={addAction} checkIn={inAMonth()} now={monthNow()}
+        scroll={(
+          <Kept lang={lang} title={report.report.title} file="zixi-2027" text={() => void saveTextFile('zixi-2027.md', reportText(report), 'text/markdown')} extra={<Details lang={lang} on={expert} onChange={setExpert} />}>
+            {(look) => <YearScroll lang={lang} look={look} name={report.name} report={report.report} facts={report.facts} focus={report.focus} readings={report.readings} at={report.at} basis={expert} />}
+          </Kept>
+        )}
         readings={
           <Readings
             lang={lang} report={report.report} focus={report.focus} readings={report.readings} ask={ask} onAskChange={put} saved={draft}
@@ -229,12 +271,12 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
                 onPick={(q) => { dismiss(w.id); put({ kind: w.ask?.kind ?? 'topic', ...(w.ask ?? {}), question: q.slice(0, 300) }); }}
               />
             ))}
-            open={open} onOpen={setOpen} onStart={() => void start()} onSaveQuestion={save} onInvite={invite} onEvidence={setRefs}
+            minor={!!report.facts.minor} love={report.chart?.love ?? report.report.love?.situation} open={open} onOpen={setOpen} onStart={() => void start()} onSaveQuestion={save} onInvite={invite} onEvidence={setRefs}
           />
         }
       />
       <div className="ny-row ny-tools">
-        <button type="button" className="chip-btn" onClick={() => void saveTextFile('zixi-2027.md', reportText(report), 'text/markdown')}>{T.export[lang]}</button>
+        {tab !== 'scroll' && <button type="button" className="chip-btn" onClick={() => setTab('scroll')}>{T.export[lang]}</button>}
         {balance?.unlimited && balance.generationOn && <button type="button" className="chip-btn" onClick={onAnother}>{T.another[lang]}</button>}
         <button type="button" className="chip-btn danger" disabled={busy || pendingPaid} onClick={() => setRemoving(true)}>{T.remove[lang]}</button>
       </div>
@@ -253,10 +295,14 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
   );
 }
 
+const Details = ({ lang, on, onChange }: { lang: ReportLang; on: boolean; onChange: (v: boolean) => void }) => (
+  <label className="ny-check ny-basis"><input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /><span>{T.groupShow[lang]}</span></label>
+);
+
 function Sample({ onBack }: { onBack: () => void }) {
   const lang = useLang();
   const facts = useMemo(sampleFacts, []);
-  const [tab, setTab] = useState<ReportTab>('letter');
+  const [tab, setTab] = useState<ReportTab>('scroll');
   const [expert, setExpert] = useState(false);
   const [refs, setRefs] = useState<string[] | null>(null);
   return (
@@ -264,6 +310,11 @@ function Sample({ onBack }: { onBack: () => void }) {
       <div className="ny-row ny-sample"><button type="button" className="chip-btn" onClick={onBack}>‹ {T.sampleBack[lang]}</button><span>{T.sampleNote[lang]}</span></div>
       <ReportView
         lang={lang} name={SAMPLE_NAME[lang]} report={SAMPLE_REPORT[lang]} facts={facts} focus="career" tab={tab} onTab={setTab} expert={expert} onExpert={setExpert} onEvidence={setRefs} checkIn="" now={0}
+        scroll={(
+          <Kept lang={lang} title={SAMPLE_REPORT[lang].title} file="zixi-2027-sample" extra={<Details lang={lang} on={expert} onChange={setExpert} />}>
+            {(look) => <YearScroll lang={lang} look={look} name={SAMPLE_NAME[lang]} report={SAMPLE_REPORT[lang]} facts={facts} focus="career" basis={expert} />}
+          </Kept>
+        )}
         readings={<div className="ny-readings"><section className="ny-box"><h4>{SAMPLE_ASK[lang].question}</h4><ReadingText lang={lang} reading={SAMPLE_READING[lang]} onEvidence={setRefs} /></section></div>}
       />
       {refs && <Evidence facts={facts} refs={refs} lang={lang} onClose={() => setRefs(null)} />}

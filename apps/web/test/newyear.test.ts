@@ -218,7 +218,7 @@ describe('the screens', () => {
   test('every part of a report is on the page, in both languages', () => {
     for (const lang of ['en', 'zh'] as const) {
       const report: NewYearReport = SAMPLE_REPORT[lang];
-      const all = REPORT_TABS.map(([tab]) => renderToStaticMarkup(createElement(ReportView, { lang, name: 'Lin', report, facts: sampleFacts(), focus: 'career', tab, onTab: nothing, expert: true, onExpert: nothing, onEvidence: nothing, onAsk: nothing, onAction: nothing, checkIn: '2027-02-01', now: 3, readings: null }))).join('');
+      const all = REPORT_TABS.map(([tab]) => renderToStaticMarkup(createElement(ReportView, { lang, name: 'Lin', report, facts: sampleFacts(), focus: 'career', tab, onTab: nothing, expert: true, onExpert: nothing, onEvidence: nothing, onAsk: nothing, onAction: nothing, checkIn: '2027-02-01', now: 3, readings: null, scroll: null }))).join('');
       const plain = all.replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
       for (const text of [report.title, ...report.letter, report.overlooked, ...report.systems.map((s) => s.text), ...report.areas.flatMap((a) => [a.headline, a.opportunity, a.constraint, a.action]), ...report.seasons, ...report.months.flatMap((m) => [m.observation, m.action]), ...report.actions.map((a) => a.title)]) expect(plain).toContain(text);
       expect(all).toContain('2027-02-04 09:46');

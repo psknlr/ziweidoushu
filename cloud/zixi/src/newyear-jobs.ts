@@ -7,8 +7,10 @@
  * anything is charged. The order is always the same:
  *
  *   1. the ledger has reserved the free report or a credit (./newyear-ledger.ts), and the job is queued here;
- *   2. the alarm writes it: facts → model → check, and two more tries when the check finds something. There is no
- *      limit on how long the text is. One call to the model has one (the relay's, its thinking included), and so has
+ *   2. the alarm writes it: facts → model → check. An answer with a part missing is written again, twice at most; one
+ *      that holds but for single sentences is kept, and only those places are put right: by the model, twice at most, and
+ *      what is then still wrong is taken out. So a stricter check never costs anyone a long text. There is no limit on
+ *      how long the text is. One call to the model has one (the relay's, its thinking included), and so has
  *      one alarm; an answer that stops at either, or breaks off, is kept (ny_draft) and written on from there;
  *   3. the result is stored, and only then is the ledger told to charge. A result the ledger no longer takes (its time
  *      ran out) is thrown away; a job that failed is released, and costs nothing.
@@ -18,7 +20,8 @@
  * Nothing of either is logged.
  */
 import {
-  ZiweiEngine, checkReading, checkReport, jsonOf, newYearFacts, readingMessages, repairNote, reportMessages, type AreaId, type BirthInput, type ChatLine, type NewYearFacts,
+  ZiweiEngine, checkGroup, checkReading, checkReport, fixGroup, fixNote, fixReading, fixReport, groupFacts, groupMessages, jsonOf, mendGroup, mendReading, mendReport, readingMessages, repairNote,
+  reportMessages, yearFacts, type AreaId, type BirthInput, type ChatLine, type Fault, type GroupFacts, type GroupKind, type GroupPerson, type GroupReport, type LoveSituation, type NewYearFacts,
   type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty,
 } from '@ziwei/core';
 import type { Sql } from './history.js';
@@ -40,6 +43,8 @@ const RUNAWAY = 400_000;
 /** calls in a row that add nothing, and answers that do not hold, before it is given up */
 const MOST_STUCK = 3;
 const MOST_TRIES = 3;
+/** rounds in which the model puts single places right, before they are taken out */
+const MOST_FIXES = 2;
 
 /** What a job was asked: the chart's own details, and what to write about. */
 export interface JobAsk {
@@ -53,6 +58,14 @@ export interface JobAsk {
   time: TimeCertainty;
   focus: AreaId;
   context?: string;
+  /** minutes either side of an approximate time */
+  spread?: number;
+  /** the three traditions read together as well; absent in a job from before there was such an edition */
+  combined?: true;
+  love?: LoveSituation;
+  health?: true;
+  /** for a group: who is in it, by letter and never by name. `input` and `time` above are the first one's */
+  group?: { kind: GroupKind; people: GroupPerson[] };
   /** for a reading: the report it belongs to, and the question */
   report?: string;
   reading?: ReadingAsk;
@@ -62,6 +75,7 @@ export interface JobAuth { pass: string; headers: Record<string, string> }
 
 export type JobResult =
   | { kind: 'report'; lang: ReportLang; focus: AreaId; facts: NewYearFacts; report: NewYearReport; model: string; at: number }
+  | { kind: 'group'; lang: ReportLang; facts: GroupFacts; report: GroupReport; model: string; at: number }
   | { kind: 'reading'; lang: ReportLang; ask: ReadingAsk; facts: NewYearFacts; reading: NewYearReading; model: string; at: number };
 
 export type Release = 'timeout' | 'model' | 'check' | 'pick_one' | 'sign_in' | 'busy' | 'payment';
@@ -104,11 +118,43 @@ export interface JobDeps {
 }
 
 /** The chart of a job, the birthday's hour set aside when the person does not know it. */
-export function factsOf(ask: Pick<JobAsk, 'input' | 'preset' | 'time' | 'year'>): NewYearFacts {
+export function factsOf(ask: Pick<JobAsk, 'input' | 'preset' | 'time' | 'year' | 'spread'>): NewYearFacts {
   if (!ask.input) throw new ModelError('check');
-  const engine = new ZiweiEngine(ask.preset);
-  const input: BirthInput = ask.time === 'unknown' ? { ...ask.input, hour: 12, minute: 0, useTrueSolarTime: false } : ask.input;
-  return newYearFacts(engine, engine.fromBirth(input), ask.year, ask.time);
+  return yearFacts(new ZiweiEngine(ask.preset), ask.input, ask.year, ask.time, ask.spread);
+}
+
+type Text = NewYearReport | NewYearReading | GroupReport;
+interface Found { ok: Text | null; problems: string[]; draft?: Text; faults?: Fault[]; pickOne?: string[] }
+/** One kind of text: what the model is asked, what is accepted of its answer, and how single places are put right. */
+interface Work { asked: Line[]; check(raw: unknown): Found; fix(draft: Text, raw: unknown): Text; mend(draft: Text): Text | null; result(text: Text, base: { model: string; at: number }): JobResult }
+
+function workOf(ask: JobAsk): Work {
+  const { lang } = ask;
+  const context = ask.context ?? '';
+  if (ask.kind === 'group') {
+    if (!ask.group) throw new ModelError('check');
+    const facts = groupFacts(new ZiweiEngine(ask.preset), ask.group.kind, ask.group.people, ask.year);
+    const of = { lang, context };
+    return {
+      asked: groupMessages(facts, of), check: (raw) => checkGroup(raw, facts, of), fix: (d, raw) => fixGroup(d as GroupReport, raw), mend: (d) => mendGroup(d as GroupReport, facts, of),
+      result: (report, base) => ({ kind: 'group', lang, facts, report: report as GroupReport, ...base }),
+    };
+  }
+  const facts = ask.kind === 'reading' && ask.restoredFacts ? ask.restoredFacts : factsOf(ask);
+  if (ask.kind === 'reading') {
+    const { reading } = ask;
+    if (!reading) throw new ModelError('check');
+    const of = { ...reading, lang };
+    return {
+      asked: readingMessages(facts, { ...of, context }), check: (raw) => checkReading(raw, facts, of), fix: (d, raw) => fixReading(d as NewYearReading, raw), mend: (d) => mendReading(d as NewYearReading, facts, of),
+      result: (text, base) => ({ kind: 'reading', lang, ask: reading, facts, reading: text as NewYearReading, ...base }),
+    };
+  }
+  const of = { lang, focus: ask.focus, context, combined: ask.combined === true, health: ask.health === true, ...(ask.love ? { love: ask.love } : {}) };
+  return {
+    asked: reportMessages(facts, of), check: (raw) => checkReport(raw, facts, of), fix: (d, raw) => fixReport(d as NewYearReport, raw), mend: (d) => mendReport(d as NewYearReport, facts, of),
+    result: (report, base) => ({ kind: 'report', lang, focus: ask.focus, facts, report: report as NewYearReport, ...base }),
+  };
 }
 
 type Stage = 'queued' | 'held' | 'stored' | 'ready' | 'failed' | 'paid_queue' | 'paid_stored' | 'paying' | 'charged' | 'declined';
@@ -124,6 +170,8 @@ interface Draft {
   tries: number;
   /** the last whole answer that did not hold, and why */
   note?: { answer: string; problems: string[] };
+  /** a whole text that holds but for these places */
+  fix?: { draft: Text; faults: Fault[]; rounds: number };
   /** new passes waited for */
   passes: number;
 }
@@ -132,6 +180,8 @@ const settling = new Set<Stage>(['paid_stored', 'paying', 'charged', 'declined']
 
 export class NewYearJobs {
   private readonly active = new Set<string>();
+  /** charts are computed once for a text, however many alarms it takes (a group's can be six people's) */
+  private readonly works = new Map<string, Work>();
   constructor(
     private readonly sql: Sql,
     private readonly deps: JobDeps,
@@ -199,7 +249,7 @@ export class NewYearJobs {
     const ended = await Promise.allSettled(waiting.map(async ({ id }) => {
       if (typeof id !== 'string' || this.active.has(id)) return;
       this.active.add(id);
-      try { await this.write(id); } finally { this.active.delete(id); }
+      try { await this.write(id); } finally { this.active.delete(id); if (!this.row(id)?.ask) this.works.delete(id); }
     }));
     const failed = ended.find((e) => e.status === 'rejected');
     if (failed) throw failed.reason;
@@ -273,43 +323,50 @@ export class NewYearJobs {
    * is kept. 'held': the relay's pass has ended, and the next one the page brings lets it go on.
    */
   private async compose(ask: JobAsk, auth: JobAuth, id: string, paid: boolean, created: number): Promise<JobResult | 'later' | 'held'> {
-    const facts = ask.kind === 'reading' && ask.restoredFacts ? ask.restoredFacts : factsOf(ask);
-    const reading = ask.reading;
-    if (ask.kind === 'reading' && !reading) throw new ModelError('check');
-    const asked: Line[] = reading
-      ? readingMessages(facts, { ...reading, lang: ask.lang, ...(ask.context ? { context: ask.context } : {}) })
-      : reportMessages(facts, { lang: ask.lang, focus: ask.focus, ...(ask.context ? { context: ask.context } : {}) });
+    const work = this.works.get(id) ?? workOf(ask);
+    this.works.set(id, work);
     const began = this.deps.now();
     const d = this.draft(id);
+    const done = (text: Text): JobResult => work.result(text, { model: this.deps.model, at: this.deps.now() });
+    // a whole text with a few places wrong is never lost to a model that stops: they are taken out, and the rest is given
+    const end = (reason: Release): JobResult => {
+      const text = d.fix && work.mend(d.fix.draft);
+      if (!text) throw new ModelError(reason);
+      return done(text);
+    };
     for (;;) {
       const now = this.deps.now();
       if (now - created >= NEW_YEAR_RULES.jobMs) throw new ModelError('timeout'); // the ledger has given it back by now
+      // so near its end, putting places right is over
+      if (d.fix && now - created >= NEW_YEAR_RULES.jobMs - CALL_MS) return end('timeout');
       if (now - began > ROUND_MS) return 'later';
       let said: Said;
       try {
         said = await this.deps.ask([
-          ...asked,
+          ...work.asked,
+          ...(d.fix ? [{ role: 'assistant' as const, content: JSON.stringify(d.fix.draft) }, { role: 'user' as const, content: fixNote(d.fix.faults, ask.lang) }] : []),
           ...(d.note ? [{ role: 'assistant' as const, content: d.note.answer || '{}' }, { role: 'user' as const, content: repairNote(d.note.problems, ask.lang) }] : []),
           ...(d.text ? [{ role: 'assistant' as const, content: d.text }, { role: 'user' as const, content: WRITE_ON[ask.lang] }] : []),
-        ], auth, id, d.lean || !!d.text);
+        ], auth, id, d.lean || !!d.text || !!d.fix);
       } catch (error) {
         // not one word of it yet: said at once. After that, what there is of it is worth another try
         const reason = error instanceof ModelError ? error.reason : 'model';
         if (!d.calls) throw error;
         if (reason === 'sign_in') {
+          if (d.fix) return end(reason); // it is whole: nobody has to come back for a few places
           if (++d.passes > 2) throw error;
           this.keep(id, paid, d);
           return 'held';
         }
-        if (++d.stuck >= MOST_STUCK) throw error;
+        if (++d.stuck >= MOST_STUCK) return end(reason);
         this.keep(id, paid, d);
         await (this.deps.pause ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))))(15_000);
         continue;
       }
-      if (said.end === 'filtered') throw new ModelError('model');
+      if (said.end === 'filtered') return end('model');
       d.calls++;
       const text = joined(d.text, said.text);
-      if (text.length > RUNAWAY) throw new ModelError('model');
+      if (text.length > RUNAWAY) return end('model');
       const { closed, safe } = scanned(text);
       // back to the last part that is whole, unless that would throw away a long one
       const kept = safe && text.length - safe < 4000 ? text.slice(0, safe) : text;
@@ -318,27 +375,27 @@ export class NewYearJobs {
       const spoken = said.end === 'whole' && !!text.trim() && (!text.includes('{') || jsonOf(text) !== null || !grew);
       if (!closed && !spoken) {
         d.stuck = grew ? 0 : d.stuck + 1;
-        if (d.stuck >= MOST_STUCK) throw new ModelError(said.end === 'late' ? 'timeout' : 'model');
+        if (d.stuck >= MOST_STUCK) return end(said.end === 'late' ? 'timeout' : 'model');
         if (grew) d.text = kept;
         d.lean = true;
         this.keep(id, paid, d);
         continue;
       }
       const raw = jsonOf(text);
-      const base = { lang: ask.lang, facts, model: this.deps.model, at: this.deps.now() };
-      let problems: string[];
-      if (reading) {
-        const checked = checkReading(raw, facts, { ...reading, lang: ask.lang });
-        if (checked.pickOne) throw new PickOne(checked.pickOne);
-        if (checked.ok) return { kind: 'reading', ask: reading, reading: checked.ok, ...base };
-        problems = checked.problems;
-      } else {
-        const checked = checkReport(raw, facts, { lang: ask.lang, focus: ask.focus });
-        if (checked.ok) return { kind: 'report', focus: ask.focus, report: checked.ok, ...base };
-        problems = checked.problems;
+      const found = d.fix ? work.check(work.fix(d.fix.draft, raw)) : work.check(raw);
+      if (found.pickOne) throw new PickOne(found.pickOne);
+      if (found.ok) return done(found.ok);
+      const rounds = d.fix?.rounds ?? 0;
+      if (found.draft && found.faults) {
+        d.fix = { draft: found.draft, faults: found.faults, rounds: rounds + 1 };
+        if (rounds >= MOST_FIXES) return end('check');
+        delete d.note;
+      } else if (d.fix) return end('check'); // a correction that broke the whole: the text as it was before it
+      else {
+        if (++d.tries >= MOST_TRIES) throw new ModelError('check');
+        d.note = { answer: text, problems: found.problems };
       }
-      if (++d.tries >= MOST_TRIES) throw new ModelError('check');
-      Object.assign(d, { note: { answer: text, problems }, text: '', stuck: 0 });
+      Object.assign(d, { text: '', stuck: 0 });
       this.keep(id, paid, d);
     }
   }

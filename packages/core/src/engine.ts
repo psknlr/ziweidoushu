@@ -113,15 +113,15 @@ export class ZiweiEngine {
    */
   horoscope(chart: Astrolabe, targetDate: string | Date, timeIndexOfTarget?: number): HoroscopeSnapshot {
     applySchool(chart.meta.school);
-    const raw = astro.bySolar(
-      chart.meta.input.solarDate,
-      chart.meta.input.timeIndex,
-      genderZh(chart.gender),
-      chart.meta.input.fixLeap,
-      'zh-CN',
-    );
-    return adaptHoroscope(raw.horoscope(targetDate, timeIndexOfTarget));
+    // a year is asked of one chart many times over: the chart is laid out once (the school is set again each time, above)
+    if (this.raw?.hash !== chart.meta.chartHash || this.raw.school !== chart.meta.school) {
+      const { solarDate, timeIndex, fixLeap } = chart.meta.input;
+      this.raw = { hash: chart.meta.chartHash, school: chart.meta.school, chart: astro.bySolar(solarDate, timeIndex, genderZh(chart.gender), fixLeap, 'zh-CN') };
+    }
+    return adaptHoroscope(this.raw.chart.horoscope(targetDate, timeIndexOfTarget));
   }
+
+  private raw?: { hash: string; school: SchoolConfig; chart: ReturnType<typeof astro.bySolar> };
 
   /** 盘面分析:三方四正 + 格局 + RAG 信号(可注入扩展格局库) */
   features(chart: Astrolabe, patternDefs?: readonly PatternDef[]): ChartFeatures {

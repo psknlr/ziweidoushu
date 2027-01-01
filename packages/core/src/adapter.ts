@@ -50,11 +50,19 @@ export const ENGINE_ID = '@ziwei/core';
 export const ENGINE_VERSION = '0.1.0';
 export const KERNEL_ID = 'iztro@2.5.8';
 
-const toStemKey = (v: string): StemKey => assertKey<StemKey>(kot<string>(v, 'Heavenly'), STEM_KEY_SET, '天干');
-const toBranchKey = (v: string): BranchKey => assertKey<BranchKey>(kot<string>(v, 'Earthly'), BRANCH_KEY_SET, '地支');
-const toPalaceKey = (v: string): PalaceKey => assertKey<PalaceKey>(kot<string>(v, 'Palace'), PALACE_KEY_SET, '宫名');
-const toStarKey = (v: string): StarKey => assertKey<StarKey>(kot<string>(v), STAR_KEY_SET, '星曜');
-const toBrightness = (v: string): BrightnessKey => assertKey<BrightnessKey>(kot<string>(v), BRIGHTNESS_KEY_SET, '亮度');
+/** kot 每次都遍历整张词表;同一个词的结果不变,查一次记住(流年要排几十张运限盘)。 */
+const looked = new Map<string, string>();
+const keyOf = (v: string, kind?: string): string => {
+  const at = `${kind ?? ''}|${v}`;
+  let key = looked.get(at);
+  if (key === undefined) looked.set(at, (key = kot<string>(v, kind)));
+  return key;
+};
+const toStemKey = (v: string): StemKey => assertKey<StemKey>(keyOf(v, 'Heavenly'), STEM_KEY_SET, '天干');
+const toBranchKey = (v: string): BranchKey => assertKey<BranchKey>(keyOf(v, 'Earthly'), BRANCH_KEY_SET, '地支');
+const toPalaceKey = (v: string): PalaceKey => assertKey<PalaceKey>(keyOf(v, 'Palace'), PALACE_KEY_SET, '宫名');
+const toStarKey = (v: string): StarKey => assertKey<StarKey>(keyOf(v), STAR_KEY_SET, '星曜');
+const toBrightness = (v: string): BrightnessKey => assertKey<BrightnessKey>(keyOf(v), BRIGHTNESS_KEY_SET, '亮度');
 const toMutagen = (v: string): MutagenKey => assertKey<MutagenKey>(kot<string>(v, 'sihua'), MUTAGEN_KEY_SET, '四化');
 
 function toStar(star: FunctionalStar): Star {

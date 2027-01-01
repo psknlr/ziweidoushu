@@ -1,0 +1,4 @@
+/* Where the pictures of the sheets are (drawn by scripts/new-year-art.py). A saved file gives the same names its own copies. */
+.sc-parchment { --sc-tile: url('./art/parchment.webp'); --sc-edge: url('./art/parchment-edge.webp'); }
+.sc-bamboo { --sc-tile: url('./art/bamboo.webp'); --sc-roll: url('./art/bamboo-roll.webp'); --sc-cord: url('./art/cord.webp'); }
+.sc { --sc-stamp: url('./art/seal.webp'); }

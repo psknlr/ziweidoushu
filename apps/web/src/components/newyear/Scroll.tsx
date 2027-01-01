@@ -1,0 +1,408 @@
+/**
+ * A finished New Year text as one continuous sheet, in the look its reader chose: vintage parchment, a bamboo scroll, or
+ * the app's own night. The same component is what the page shows, what is printed and what the saved file holds
+ * (lib/keepsake.ts), so that none of them can say or look otherwise. However long the text is, the sheet goes on.
+ *
+ * Everything drawn is original (scripts/new-year-art.py) or plain SVG, and hidden from a screen reader: with the
+ * pictures gone, what is left is headings, paragraphs and lists in reading order.
+ */
+import type { ReactNode } from 'react';
+import { LEANING, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
+import type { SavedReading } from '../../lib/newyear.js';
+import type { Look } from '../../lib/keepsake.js';
+import { SYSTEM, T, monthName } from './words.js';
+import './scroll.css';
+import './scroll-art.css';
+
+/**
+ * The three methods in one figure: the twelve palaces of Zi Wei Dou Shu as the square, BaZi's four pillars inside it, and
+ * the zodiac with the twenty-four solar terms as the ring around both.
+ */
+export function Emblem({ size = 132 }: { size?: number }) {
+  const at = (deg: number, r: number): string => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(100 + Math.cos(a) * r).toFixed(2)} ${(100 + Math.sin(a) * r).toFixed(2)}`;
+  };
+  const ticks = Array.from({ length: 72 }, (_, i) => `M${at(i * 5, i % 3 ? 91 : 88)}L${at(i * 5, 94)}`).join('');
+  const signs = Array.from({ length: 12 }, (_, i) => `M${at(i * 30, 72)}L${at(i * 30, 86)}`).join('');
+  const star = (deg: number, r: number, k: number): string => {
+    const [x, y] = at(deg, r).split(' ').map(Number) as [number, number];
+    return `M${x} ${y - k}L${x + k * 0.28} ${y - k * 0.28}L${x + k} ${y}L${x + k * 0.28} ${y + k * 0.28}L${x} ${y + k}L${x - k * 0.28} ${y + k * 0.28}L${x - k} ${y}L${x - k * 0.28} ${y - k * 0.28}Z`;
+  };
+  return (
+    <svg className="sc-emblem" viewBox="0 0 200 200" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1">
+      <circle cx="100" cy="100" r="96" strokeWidth="1.6" />
+      <circle cx="100" cy="100" r="86" />
+      <circle cx="100" cy="100" r="72" strokeWidth="1.4" />
+      <path d={ticks} strokeWidth="0.9" />
+      <path d={signs} strokeWidth="0.9" />
+      <path d={Array.from({ length: 12 }, (_, i) => star(i * 30 + 15, 79, i % 3 ? 2.2 : 4)).join('')} fill="currentColor" stroke="none" />
+      <path d="M50 50H150V150H50Z" strokeWidth="1.6" />
+      <path d="M75 75H125V125H75Z" strokeWidth="1.2" />
+      <path d="M75 50V75M100 50V75M125 50V75M75 125V150M100 125V150M125 125V150M50 75H75M50 100H75M50 125H75M125 75H150M125 100H150M125 125H150" strokeWidth="0.9" />
+      <path d="M83 82V118M94.3 82V118M105.7 82V118M117 82V118" strokeWidth="3.4" strokeLinecap="round" />
+      <path d="M80 100H120" strokeWidth="0.9" strokeDasharray="1.5 2.5" />
+    </svg>
+  );
+}
+
+const Rule = () => (
+  <div className="sc-rule" aria-hidden="true">
+    <i />
+    <svg viewBox="0 0 40 16" width="40" height="16" fill="currentColor"><path d="M20 1l1.9 5.1L27 8l-5.1 1.9L20 15l-1.9-5.1L13 8l5.1-1.9z" /><circle cx="6" cy="8" r="1.6" /><circle cx="34" cy="8" r="1.6" /></svg>
+    <i />
+  </div>
+);
+
+export function Part({ title, kicker, id, children, apart }: { title: string; kicker?: string | undefined; id?: string; children: ReactNode; apart?: boolean }) {
+  return (
+    <section className={apart ? 'sc-part sc-apart' : 'sc-part'} id={id}>
+      <Rule />
+      <header>
+        {kicker && <p className="sc-kicker">{kicker}</p>}
+        <h2>{title}</h2>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** The sheet itself: the head with the emblem, whatever it holds, and the foot with the seal. */
+export function Sheet({ lang, look, title, over, under, children, foot }: { lang: ReportLang; look: Look; title: string; over: string; under?: ReactNode; children: ReactNode; foot: ReactNode }) {
+  const zh = lang === 'zh';
+  return (
+    <article className={`sc sc-${look}`} lang={zh ? 'zh-CN' : 'en'}>
+      <header className="sc-head">
+        {zh && <p className="sc-label" aria-hidden="true">{[...'丁未新年'].map((c) => <span key={c}>{c}</span>)}</p>}
+        <Emblem />
+        <p className="sc-kicker">{over}</p>
+        <h1>{title}</h1>
+        {under}
+      </header>
+      {children}
+      <footer className="sc-foot">
+        <Rule />
+        <div className="sc-seal" aria-hidden="true" />
+        {foot}
+      </footer>
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------- what several texts share
+
+/** What the engine found a part of life to rest on, one line a tradition: who speaks, which way, and how they stand together. */
+export function Voices({ thread, lang }: { thread: Pick<NewYearThread, 'relation' | 'voices'>; lang: ReportLang }) {
+  return (
+    <div className="sc-voices">
+      <p className={`sc-relation ${thread.relation}`}>{T[thread.relation === 'differ' ? 'differs' : thread.relation][lang]}</p>
+      <ul>
+        {thread.voices.map((v) => (
+          <li key={v.system}>
+            <b>{SYSTEM[v.system][lang]}</b> <span>{LEANING[v.lean][lang]}</span> <small>{PACE_NAME[PACE[v.lean]][lang]}</small>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export const Basis = ({ facts, lang }: { facts: NewYearFact[]; lang: ReportLang }) =>
+  facts.length ? <ul className="sc-basis" aria-label={T.basisOf[lang]}>{facts.map((f) => <li key={f.id}>{f.said[lang]}</li>)}</ul> : null;
+
+const Lines = ({ of }: { of: string[] }) => <>{of.map((t, i) => <p key={i}>{t}</p>)}</>;
+
+// ---------------------------------------------------------------- one person's year
+
+export interface YearScrollProps {
+  lang: ReportLang;
+  look: Look;
+  name: string;
+  report: NewYearReport;
+  facts: NewYearFacts;
+  focus: AreaId;
+  readings?: SavedReading[];
+  /** the day it was written */
+  at?: number;
+  /** under each text, the chart facts it rests on */
+  basis: boolean;
+}
+
+export function YearScroll({ lang, look, name, report, facts, focus, readings = [], at, basis }: YearScrollProps) {
+  const zh = lang === 'zh';
+  const by = new Map(facts.facts.map((f) => [f.id, f]));
+  const rests = (refs: string[]) => basis && <Basis lang={lang} facts={refs.flatMap((id) => by.get(id) ?? [])} />;
+  const called = calledIn(facts, { love: report.love?.situation, health: report.health });
+  const own = new Set<AreaId>([...(report.love ? ['relationships' as const] : []), ...(report.health ? ['routines' as const] : [])]);
+  const areas = [...report.areas].sort((a, b) => Number(b.id === focus) - Number(a.id === focus)).filter((a) => !own.has(a.id));
+  const threads = new Map((facts.threads ?? []).map((t) => [t.id, t]));
+  const silent = report.together ? areas.filter((a) => !threads.has(a.id)) : [];
+  return (
+    <Sheet
+      lang={lang} look={look} title={report.title} over={T.edition[lang]}
+      under={name ? <p className="sc-for">{zh ? `写给${name}` : `For ${name}`}</p> : null}
+      foot={(
+        <>
+          <p>{T.generated[lang]}{zh ? '。' : '. '}{T.culture[lang]}</p>
+          <p>{T.school[lang]}{zh ? '：' : ': '}{facts.school.said[lang]}</p>
+          {at ? <p>{zh ? `紫析 · ${new Date(at).toISOString().slice(0, 10)}` : `ZiXi · ${new Date(at).toISOString().slice(0, 10)}`}</p> : null}
+        </>
+      )}
+    >
+      <section className="sc-letter">
+        <p className="sc-hello">{zh ? `${name ? `${name}，` : ''}新年好。` : `Happy New Year${name ? `, ${name}` : ''}.`}</p>
+        <Lines of={report.letter} />
+        <aside><b>{T.overlooked[lang]}</b><p>{report.overlooked}</p></aside>
+      </section>
+
+      {report.together && (
+        <Part title={T.togetherTitle[lang]} kicker={T.togetherSub[lang]} id="sc-together">
+          <p>{report.together.opening}</p>
+          {report.together.threads.map((t) => (
+            <section key={t.id} className="sc-thread">
+              <h3>{areaName(t.id, called)[lang]}</h3>
+              {threads.has(t.id) && <Voices thread={threads.get(t.id)!} lang={lang} />}
+              <p>{t.text}</p>
+              <p className="sc-ask">{t.ask}</p>
+              {threads.has(t.id) && rests(threads.get(t.id)!.voices.flatMap((v) => v.refs))}
+            </section>
+          ))}
+          {silent.length > 0 && <p className="sc-fine">{zh ? `${silent.map((a) => areaName(a.id, called).zh).join('、')}：${T.silent.zh}` : `${silent.map((a) => areaName(a.id, called).en).join(', ')}: ${T.silent.en}`}</p>}
+          <section className="sc-thread">
+            <h3>{T.turnsTitle[lang]}</h3>
+            <Turns facts={facts} lang={lang} />
+            <p>{report.together.dates}</p>
+          </section>
+          <p className="sc-fine">{T.leaningNote[lang]}</p>
+        </Part>
+      )}
+
+      <Chapters report={report} facts={facts} lang={lang} basis={basis} />
+
+      <Part title={own.size ? T.otherAreas[lang] : T.tabAreas[lang]} id="sc-areas">
+        {areas.map((a) => (
+          <section key={a.id} className="sc-area">
+            <p className="sc-kicker">{areaName(a.id, called)[lang]}</p>
+            <h3>{a.headline}</h3>
+            <dl>
+              <div><dt>{T.opportunity[lang]}</dt><dd>{a.opportunity}</dd></div>
+              <div><dt>{T.constraint[lang]}</dt><dd>{a.constraint}</dd></div>
+              <div><dt>{T.action[lang]}</dt><dd>{a.action}</dd></div>
+              {a.example && <div><dt>{T.example[lang]}</dt><dd>{a.example}</dd></div>}
+            </dl>
+            {rests(a.refs)}
+          </section>
+        ))}
+      </Part>
+
+      <Part title={T.tabMonths[lang]} id="sc-months">
+        {report.seasons.map((season, q) => (
+          <section key={q} className="sc-season">
+            <h3><span>{zh ? `第${'一二三四'[q]}季度` : `Q${q + 1}`}</span> {season}</h3>
+            <dl>
+              {report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => (
+                <div key={m.month}>
+                  <dt>{monthName(m.month, lang)}</dt>
+                  <dd><p>{m.observation}</p><p className="sc-ask">{m.action}</p>{rests(m.refs)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </Part>
+
+      <Part title={T.tabCharts[lang]} id="sc-charts">
+        {report.systems.map((s) => <section key={s.system} className="sc-area"><h3>{SYSTEM[s.system][lang]}</h3><p>{s.text}</p>{rests(s.refs)}</section>)}
+        {facts.omitted.length > 0 && <section className="sc-area"><h3>{T.omitted[lang]}</h3>{facts.omitted.map((o) => <p key={o.said.en}>{o.said[lang]}</p>)}</section>}
+      </Part>
+
+      <Part title={T.yourActions[lang]} id="sc-actions">
+        <ol className="sc-actions">{report.actions.map((a) => <li key={a.title}><b>{a.title}</b><p>{a.detail}</p></li>)}</ol>
+      </Part>
+
+      {readings.map((r) => (
+        <Part key={r.id} title={r.ask.question} kicker={T.tabReadings[lang]} apart>
+          <Lines of={r.reading.answer} />
+          <h3>{T.basis[lang]}</h3>
+          <p>{r.reading.basis.text}</p>
+          {rests(r.reading.basis.refs)}
+          <dl>{r.reading.situations.map((s) => <div key={s.when}><dt>{s.when}</dt><dd>{s.then}</dd></div>)}</dl>
+          <h3>{T.words[lang]}</h3>
+          <blockquote>{r.reading.words}</blockquote>
+          <h3>{T.check[lang]}</h3>
+          <p>{r.reading.check}</p>
+        </Part>
+      ))}
+    </Sheet>
+  );
+}
+
+/** The sections on love and on health, for those who asked for them: each opens with the report's own words on that part of life. */
+export function Chapters({ report, facts, lang, basis, only }: { report: NewYearReport; facts: NewYearFacts; lang: ReportLang; basis: boolean; only?: 'love' | 'health' }) {
+  const { love, health } = report;
+  const by = new Map(facts.facts.map((f) => [f.id, f]));
+  const chapter = (id: AreaId, title: string, kicker: string, text: string[], rows: [string, string][], refs: string[], quiet: string, note?: string) => {
+    const head = report.areas.find((a) => a.id === id);
+    const thread = facts.threads?.find((t) => t.id === id);
+    return (
+      <Part title={title} kicker={kicker} id={`sc-${id === 'relationships' ? 'love' : 'health'}`}>
+        {note && <p className="sc-note">{note}</p>}
+        {head && <h3 className="sc-lead">{head.headline}</h3>}
+        {thread ? <Voices thread={thread} lang={lang} /> : facts.threads && <p className="sc-fine">{quiet}</p>}
+        <Lines of={text} />
+        <dl>
+          {head && <div><dt>{T.opportunity[lang]}</dt><dd>{head.opportunity}</dd></div>}
+          {head && <div><dt>{T.constraint[lang]}</dt><dd>{head.constraint}</dd></div>}
+          {head && <div><dt>{T.action[lang]}</dt><dd>{head.action}</dd></div>}
+          {head?.example && <div><dt>{T.example[lang]}</dt><dd>{head.example}</dd></div>}
+          {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+        {basis && <Basis lang={lang} facts={[...new Set([...refs, ...(thread?.voices.flatMap((v) => v.refs) ?? [])])].flatMap((x) => by.get(x) ?? [])} />}
+      </Part>
+    );
+  };
+  return (
+    <>
+      {love && only !== 'health' && chapter('relationships', T.loveTitle[lang], T.loveSub[lang], love.text, [[T.notice[lang], love.notice], [T.words[lang], love.say], [T.twoWeeks[lang], love.tryThis], [T.goodDays[lang], love.dates], [T.forYourself[lang], love.ask]], love.refs, T.loveQuiet[lang])}
+      {health && only !== 'love' && chapter('routines', T.healthTitle[lang], T.healthSub[lang], health.text, [[T.rested[lang], health.rest], [T.energy[lang], health.energy], [T.twoWeeks[lang], health.tryThis], [T.goodDays[lang], health.dates], [T.forYourself[lang], health.ask]], health.refs, T.healthQuiet[lang], T.notMedical[lang])}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- several people's year
+
+export interface GroupScrollProps {
+  lang: ReportLang;
+  look: Look;
+  report: GroupReport;
+  facts: GroupFacts;
+  /** kept on this device only */
+  names: Partial<Record<MemberKey, string>>;
+  at?: number;
+  /** the chart details, which can give away a birthday */
+  basis: boolean;
+}
+
+export function GroupScroll({ lang, look, report, facts, names, at, basis }: GroupScrollProps) {
+  const zh = lang === 'zh';
+  const say = (t: string): string => namesPut(t, names);
+  const list = (keys: MemberKey[]): string => keys.map((k) => say(`{${k}}`)).join(zh ? '、' : ', ');
+  const by = new Map(groupEvidence(facts).map((f) => [f.id, f]));
+  const rests = (refs: string[]) => basis && <Basis lang={lang} facts={refs.flatMap((id) => by.get(id) ?? []).map((f) => ({ ...f, said: { zh: say(f.said.zh), en: say(f.said.en) } }))} />;
+  const member = new Map(facts.members.map((m) => [m.key, m]));
+  const pairs = new Map(facts.pairs.map((p) => [p.id, p]));
+  const threads = new Map(facts.threads.map((t) => [t.id, t]));
+  const sides = (t: GroupThread) => (
+    <ul className="sc-sides">
+      {([[T.groupForward, t.forward], [T.groupSteady, t.steady], [T.groupBoth, t.both]] as const).filter(([, k]) => k.length).map(([label, k]) => <li key={label.en}><b>{label[lang]}</b> <span>{list([...k])}</span></li>)}
+    </ul>
+  );
+  const pair = (p: GroupReport['pairs'][number]) => (
+    <>
+      {pairs.has(p.id) && <Voices thread={pairs.get(p.id)!} lang={lang} />}
+      <p>{say(p.text)}</p>
+      <p className="sc-ask">{T.groupTry[lang]}{zh ? '：' : ': '}{say(p.tryThis)}</p>
+      {rests(pairs.get(p.id)?.facts.map((f) => f.id) ?? [])}
+    </>
+  );
+  return (
+    <Sheet
+      lang={lang} look={look} title={say(report.title)} over={T.edition[lang]}
+      under={<p className="sc-for">{zh ? `写给${list(facts.members.map((m) => m.key))}` : `For ${list(facts.members.map((m) => m.key))}`}</p>}
+      foot={(
+        <>
+          <p>{T.generated[lang]}{zh ? '。' : '. '}{T.culture[lang]}</p>
+          {facts.kind === 'team' && <p>{T.groupTeam[lang]}</p>}
+          <p>{T.school[lang]}{zh ? '：' : ': '}{facts.school[lang]}</p>
+          {at ? <p>{zh ? `紫析 · ${new Date(at).toISOString().slice(0, 10)}` : `ZiXi · ${new Date(at).toISOString().slice(0, 10)}`}</p> : null}
+        </>
+      )}
+    >
+      <section className="sc-letter">
+        <p className="sc-hello">{zh ? '新年好。' : 'Happy New Year.'}</p>
+        <Lines of={report.letter.map(say)} />
+        <aside><b>{T.overlooked[lang]}</b><p>{say(report.overlooked)}</p></aside>
+      </section>
+
+      <Part title={T.groupPeople[lang]} id="sc-people">
+        {report.people.map((p) => (
+          <section key={p.key} className="sc-area">
+            <h3>{say(`{${p.key}}`)}</h3>
+            {member.get(p.key)?.time !== 'exact' && <p className="sc-fine">{T[member.get(p.key)?.time === 'unknown' ? 'groupUnknown' : 'groupRough'][lang]}</p>}
+            <p>{say(p.text)}</p>
+            <p className="sc-ask">{T[report.people.length === 2 ? 'coupleAsk' : 'groupAsk'][lang]}{zh ? '：' : ': '}{say(p.ask)}</p>
+            {p.health && <dl><div><dt>{T.groupRest[lang]}</dt><dd>{say(p.health)}<small>{T.notMedical[lang]}</small></dd></div></dl>}
+            {rests(p.refs)}
+          </section>
+        ))}
+      </Part>
+
+      {report.love ? (
+        <Part title={T.loveTitle[lang]} kicker={T.groupLoveSub[lang]} id="sc-love">
+          {facts.love?.refs.length ? sides(facts.love) : null}
+          <Lines of={report.love.text.map(say)} />
+          <dl>
+            {([[T.closer, report.love.closer], [T.careful, report.love.careful], [T.words, report.love.say], [T.evening, report.love.evening]] as const).map(([label, value]) => <div key={label.en}><dt>{label[lang]}</dt><dd>{say(value)}</dd></div>)}
+          </dl>
+          {report.pairs.map((p) => <section key={p.id} className="sc-thread">{<h3>{list(pairs.get(p.id)?.between ?? [])}</h3>}{pair(p)}</section>)}
+        </Part>
+      ) : (
+        <Part title={T.groupPairs[lang]} id="sc-pairs">
+          {report.pairs.map((p) => <section key={p.id} className="sc-thread"><h3>{pairs.get(p.id)?.between.map((k) => say(`{${k}}`)).join(zh ? '与' : ' and ')}</h3>{pair(p)}</section>)}
+        </Part>
+      )}
+
+      <Part title={T.groupTogether[lang]} kicker={T.groupTogetherSub[lang]} id="sc-together">
+        <p>{say(report.together.opening)}</p>
+        {report.together.threads.map((t) => (
+          <section key={t.id} className="sc-thread">
+            <h3>{groupArea(t.id, facts.kind)[lang]}</h3>
+            {threads.has(t.id) && sides(threads.get(t.id)!)}
+            <p>{say(t.text)}</p>
+            <p className="sc-ask">{T.groupPlan[lang]}{zh ? '：' : ': '}{say(t.plan)}</p>
+            {rests(threads.get(t.id)?.refs ?? [])}
+          </section>
+        ))}
+        <section className="sc-thread"><h3>{T.turnsTitle[lang]}</h3><p>{say(report.together.dates)}</p></section>
+        <p className="sc-fine">{T.leaningNote[lang]}</p>
+      </Part>
+
+      <Part title={T.groupQuarters[lang]} id="sc-quarters">
+        {report.quarters.map((q, i) => (
+          <section key={q.theme} className="sc-season">
+            <h3><span>{zh ? `第${'一二三四'[i]}季度` : `Q${i + 1}`}</span> {say(q.theme)}</h3>
+            <p>{say(q.text)}</p>
+            <p className="sc-ask">{T.groupTodo[lang]}{zh ? '：' : ': '}{say(q.plan)}</p>
+            {rests(q.refs)}
+          </section>
+        ))}
+      </Part>
+
+      <Part title={T.groupAgree[lang]} id="sc-agree">
+        <ol className="sc-actions">{report.agreements.map((a) => <li key={a.title}><b>{say(a.title)}</b><p>{say(a.detail)}</p></li>)}</ol>
+      </Part>
+      <Part title={T.groupTalk[lang]} id="sc-talk">
+        <ol className="sc-actions">{report.talk.map((t) => <li key={t}><p>{say(t)}</p></li>)}</ol>
+      </Part>
+    </Sheet>
+  );
+}
+
+const shortDay = (d: string, lang: ReportLang): string => {
+  const [, m, n] = d.split('-').map(Number) as [number, number, number];
+  return lang === 'zh' ? `${m} 月 ${n} 日` : `${monthName(m, 'en')} ${n}`;
+};
+export function Turns({ facts, lang }: { facts: NewYearFacts; lang: ReportLang }) {
+  const by = new Map(facts.facts.map((f) => [f.id, f]));
+  return (
+    <ol className="sc-turns">
+      {(facts.turns ?? []).map((t) => (
+        <li key={t.ref}>
+          <b>{shortDay(t.date, lang)}</b>
+          <span>{SYSTEM[t.system][lang]}{lang === 'zh' ? '：' : ': '}{T[t.ref.startsWith('as.') ? 'turnBirthday' : t.ref.includes('decade') ? 'turnDecade' : 'turnYear'][lang]}{t.at ? (lang === 'zh' ? `（北京时间 ${t.at.slice(11)}）` : ` (${t.at.slice(11)}, Beijing time)`) : ''}</span>
+          {by.get(t.ref)?.theme && !t.ref.startsWith('as.') ? <small>{by.get(t.ref)!.theme![lang]}</small> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}

@@ -7,14 +7,17 @@
  * belongs to: another account on the same browser does not see it. It is in the backup file with everything else
  * (keys that begin with `ziwei.`); deleting it is for good, and does not bring the free report back.
  */
-import { AREA_NAME, type AreaId, type BirthInput, type NewYearFacts, type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty } from '@ziwei/core';
+import { areaName, calledIn, type AreaId, type BirthInput, type LoveSituation, type NewYearFacts, type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty } from '@ziwei/core';
 import { localStore } from './local-store.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
 import { getNewYear, noteNewYear } from './newyear-status.js';
 
 export interface SavedReading { id: string; at: number; lang: ReportLang; ask: ReadingAsk; reading: NewYearReading }
 /** The chart a report is of: what a reading must be asked with again, unchanged. */
-export interface ReportChart { input: BirthInput; preset: string; time: TimeCertainty; focus: AreaId; context?: string }
+export interface ReportChart { input: BirthInput; preset: string; time: TimeCertainty; focus: AreaId; context?: string;
+  /** minutes either side of an approximate time, where it is not the usual two hours */
+  spread?: number;
+  combined?: true; love?: LoveSituation; health?: true }
 export interface SavedReport {
   id: string;
   /** the account it belongs to */
@@ -88,9 +91,10 @@ const me = (): string | null => (getTaoAccount().state === 'in' ? (getTaoAccount
 
 const bodyOf = (w: Waiting): unknown => ({
   requestId: w.id, type: w.kind, lang: w.lang,
-  ...(w.chart ? { input: w.chart.input, preset: w.chart.preset, time: w.chart.time, focus: w.chart.focus }
+  ...(w.chart ? { input: w.chart.input, preset: w.chart.preset, time: w.chart.time, focus: w.chart.focus, ...(w.chart.spread ? { spread: w.chart.spread } : {}) }
     : { restoredFacts: w.restoredFacts, preset: w.restoredFacts?.school.preset, time: w.restoredFacts?.time, focus: w.ask?.area ?? 'career' }),
   ...(w.chart?.context ? { context: w.chart.context } : {}),
+  ...(w.kind === 'report' ? { ...(w.chart?.combined ? { combined: true } : {}), ...(w.chart?.love ? { love: w.chart.love } : {}), ...(w.chart?.health ? { health: true } : {}) } : {}),
   ...(w.kind === 'reading' ? { reportId: w.report, reading: w.ask, ...(w.usePaid === true && { usePaid: true }) } : {}),
 });
 
@@ -228,7 +232,7 @@ export async function fetchReport(id: string): Promise<'ok' | 'gone' | 'unavaila
 export async function matchesReport(report: SavedReport): Promise<'ok' | 'mismatch' | 'unavailable'> {
   if (me() !== report.user) return 'unavailable';
   const data = report.chart
-    ? { input: report.chart.input, preset: report.chart.preset, time: report.chart.time }
+    ? { input: report.chart.input, preset: report.chart.preset, time: report.chart.time, ...(report.chart.spread ? { spread: report.chart.spread } : {}) }
     : { restoredFacts: report.facts, preset: report.facts.school.preset, time: report.facts.time };
   const r = await zixiApi('POST', '/api/newyear/match', { reportId: report.id, ...data });
   if (!r.ok || me() !== report.user) return 'unavailable';
@@ -257,21 +261,32 @@ export function newCredits(user: string, earned: number): number {
   return before === undefined ? 0 : Math.max(0, earned - before);
 }
 
+/** Said with every text on health, by the page and never by the model. */
+export const NOT_MEDICAL: Record<ReportLang, string> = {
+  en: 'This is not medical advice, and no chart can show the state of anyone’s body. Please take symptoms, or anything that worries you, to a doctor.',
+  zh: '这不是医疗建议，任何命盘都看不出身体状况。有不舒服，或者有担心的事，请去看医生。',
+};
 /** A report and its readings as a text file: labelled as written by a model, with what each part rests on. */
 export function reportText(r: SavedReport): string {
   const zh = r.lang === 'zh';
   const said = new Map(r.facts.facts.map((f) => [f.id, f.said[r.lang]]));
   const rests = (refs: string[]) => refs.map((id) => said.get(id)).filter(Boolean).map((x) => `> ${x}`).join('\n');
   const { report } = r;
-  const area = (id: AreaId) => AREA_NAME[id][r.lang];
+  const called = calledIn(r.facts, { love: report.love?.situation, health: report.health });
+  const area = (id: AreaId) => areaName(id, called)[r.lang];
+  const threads = new Map((r.facts.threads ?? []).map((t) => [t.id, t.voices.flatMap((v) => v.refs)]));
+  const { together, love, health } = report;
   return [
     `# ${report.title}`,
     zh ? `紫析 2027 年度报告 · 内容由 AI 生成，仅供文化探索与自我思考 · ${new Date(r.at).toISOString().slice(0, 10)}` : `ZiXi 2027 annual report · AI-generated, for cultural exploration and personal reflection · ${new Date(r.at).toISOString().slice(0, 10)}`,
     zh ? `${r.name ? `${r.name}，` : ''}新年好。` : `Happy New Year${r.name ? `, ${r.name}` : ''}.`,
     ...report.letter, report.overlooked,
+    ...(together ? [`## ${zh ? '三盘合参' : 'Three charts, read together'}`, together.opening, ...together.threads.flatMap((t) => [`### ${area(t.id)}`, t.text, t.ask, rests(threads.get(t.id) ?? [])]), together.dates] : []),
+    ...(love ? [`## ${zh ? '感情' : 'Love'}`, ...love.text, love.notice, `> ${love.say}`, love.tryThis, love.dates, love.ask, rests(love.refs)] : []),
+    ...(health ? [`## ${zh ? '健康' : 'Health'}`, NOT_MEDICAL[r.lang], ...health.text, health.rest, health.energy, health.tryThis, health.dates, health.ask, rests(health.refs)] : []),
     ...report.systems.flatMap((s) => [s.text, rests(s.refs)]),
     ...report.areas.flatMap((a) => [`## ${area(a.id)}: ${a.headline}`, a.opportunity, a.constraint, a.action, a.example ?? '', rests(a.refs)]),
-    ...report.seasons.flatMap((s, q) => [`## ${zh ? `第 ${q + 1} 季度` : `Q${q + 1}`}: ${s}`, ...report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => `- ${zh ? `${m.month} 月` : `Month ${m.month}`}: ${m.observation} ${m.action}`)]),
+    ...report.seasons.flatMap((s, q) => [`## ${zh ? `第 ${q + 1} 季度` : `Q${q + 1}`}: ${s}`, ...report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => `- ${zh ? `${m.month} 月` : `Month ${m.month}`}: ${m.observation} ${m.action}\n${rests(m.refs).replace(/^/gm, '  ')}`)]),
     `## ${zh ? '可以做的事' : 'Actions'}`, ...report.actions.map((a) => `- ${a.title}: ${a.detail}`),
     ...r.readings.flatMap((x) => [`## ${x.ask.question}`, ...x.reading.answer, x.reading.basis.text, rests(x.reading.basis.refs), ...x.reading.situations.map((s) => `- ${s.when}: ${s.then}`), `> ${x.reading.words}`, x.reading.check]),
     `---\n${r.facts.school.said[r.lang]}`,

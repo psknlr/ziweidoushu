@@ -79,7 +79,7 @@ function site(settings: Partial<Env> = {}) {
       return answer();
     },
   };
-  const env = { ASSETS: { fetch: async () => new Response('a file') }, CONSOLE, RELAY, NEWYEAR_CAMPAIGN: 'on', NEWYEAR_GRANTS: 'on', NEWYEAR_GENERATION: 'on', NEWYEAR_PER_REFERRAL: '2', ...settings } as Env;
+  const env = { ASSETS: { fetch: async () => new Response('a file') }, CONSOLE, RELAY, NEWYEAR_CAMPAIGN: 'on', NEWYEAR_GRANTS: 'on', NEWYEAR_GENERATION: 'on', NEWYEAR_PER_REFERRAL: '2', NEWYEAR_COMBINED: 'free', NEWYEAR_GROUP: 'free:2', ...settings } as Env;
   const promoStore = storage();
   const promo = new ZixiPromo({ storage: promoStore }, env);
   env.PROMO = { idFromName: (n) => n, get: () => promo };
@@ -113,7 +113,9 @@ function site(settings: Partial<Env> = {}) {
 type Site = ReturnType<typeof site>;
 
 const uuid = () => crypto.randomUUID();
-const reportAsk = (requestId: string, more: Record<string, unknown> = {}) => ({ requestId, type: 'report', lang: 'en', input: SAMPLE_BIRTH, preset: SAMPLE_PRESET, time: 'exact', focus: 'career', ...more });
+// the sample's own request: every section, and a note that says what its letter takes up
+const NOTE = 'My manager asked me to lead a project with my team and a colleague. I want weekends with my partner. 主管请我牵头项目，团队里有同事，也想多陪伴侣。';
+const reportAsk = (requestId: string, more: Record<string, unknown> = {}) => ({ requestId, type: 'report', lang: 'en', input: SAMPLE_BIRTH, preset: SAMPLE_PRESET, time: 'exact', focus: 'career', combined: true, love: 'together', health: true, context: NOTE, ...more });
 const readingAsk = (requestId: string, reportId: string, more: Record<string, unknown> = {}) => ({ ...reportAsk(requestId), type: 'reading', reportId, reading: SAMPLE_ASK.en, ...more });
 const balance = async (s: Site, who: string) => (await s.call(who, 'GET', '/api/promo')).body.newYear;
 
@@ -212,7 +214,7 @@ describe('a report', () => {
   test('asked for, written, kept for its owner, charged once; none of the questions a day is used', async () => {
     const s = site();
     const id = uuid();
-    const first = await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id, { context: 'I may lead a project.' }));
+    const first = await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id, { context: `I may lead a project. ${NOTE}` }));
     expect(first).toMatchObject({ status: 202, body: { outcome: 'ok', job: { id, kind: 'report', state: 'pending', basis: 'gift' }, balance: { gift: 'held' } } });
     expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body.state).toBe('pending');
     // nobody waits for it: the page may close; the alarm writes it
@@ -432,7 +434,7 @@ describe('who may ask, and when', () => {
 
   test('the three switches', async () => {
     const off = site({ NEWYEAR_GENERATION: 'off' });
-    expect((await off.call(null, 'GET', '/api/newyear')).body).toEqual({ year: 2027, campaignOn: true, generationOn: false, perReferral: 2 });
+    expect((await off.call(null, 'GET', '/api/newyear')).body).toEqual({ year: 2027, campaignOn: true, generationOn: false, perReferral: 2, combined: { free: true, cost: null }, group: { free: true, cost: 2 } });
     expect((await off.call(ANN, 'POST', '/api/newyear/read', reportAsk(uuid())))).toMatchObject({ status: 503, body: { outcome: 'generation_off' } });
     for (const settings of [{ NEWYEAR_CAMPAIGN: 'off' }, { NEWYEAR_GRANTS: 'off' }]) {
       const s = site(settings);
@@ -461,7 +463,7 @@ describe('a text of any length arrives whole', () => {
   /** the sample, every part of it written out at length */
   const long = <T,>(v: T, lang: 'en' | 'zh', times: number): T => {
     const grow = (x: unknown, key = ''): unknown =>
-      typeof x === 'string' ? (['title', 'headline', 'id', 'system', 'area', 'refs'].includes(key) || !x ? x : x + more[lang].repeat(times))
+      typeof x === 'string' ? (['title', 'headline', 'id', 'system', 'area', 'refs', 'situation'].includes(key) || !x ? x : x + more[lang].repeat(times))
         : Array.isArray(x) ? x.map((y) => grow(y, key)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, grow(y, k)])) : x;
     return grow(v) as T;
   };
