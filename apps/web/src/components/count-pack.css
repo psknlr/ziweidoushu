@@ -1,0 +1,21 @@
+.count-pack { overflow-wrap: anywhere; }
+.pack-balance { font-size: 14px; color: var(--text-dim); }
+.pack-balance b { font-size: 30px; margin-right: 8px; color: var(--jade); font-variant-numeric: tabular-nums; }
+.pack-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 10px; margin-top: 14px; }
+.pack-options button {
+  display: grid; gap: 5px; text-align: left; padding: 13px 15px; font: inherit; font-size: 14px;
+  background: var(--surface-1); color: var(--text); border: 1px solid var(--line-strong); border-radius: 14px; cursor: pointer;
+}
+.pack-options button:enabled:is(:hover, :focus-visible) { border-color: var(--jade); background: var(--jade-soft); }
+.pack-options button:disabled { cursor: wait; opacity: 0.65; }
+.pack-options strong { color: var(--gold-bright); font-size: 20px; font-variant-numeric: tabular-nums; }
+.pack-options small { color: var(--text-dim); font-size: 13px; }
+.pack-actions, .pack-checkout { margin-top: 14px; }
+.pack-checkout { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.pack-checkout div { flex: 1 1 180px; min-width: 0; font-size: 14px; }
+.pack-checkout img { width: min(100%, 185px); padding: 8px; background: white; border-radius: 10px; }
+.pack-checkout a { text-decoration: none; }
+.count-pack .pack-info { margin-bottom: 14px; }
+.pack-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(112px, 100%), 1fr)); gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
+.pack-tiers li { display: grid; gap: 5px; padding: 12px 14px; font-size: 13.5px; color: var(--text-dim); background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; }
+.pack-tiers strong { color: var(--gold-bright); font-size: 19px; font-variant-numeric: tabular-nums; }

@@ -217,6 +217,13 @@ export function inviteTerms(lang: Lang): string {
     : 'Only accounts made in the last 7 days can accept an invitation, each account only once, and not its own. Days and months are Beijing time: questions start again at midnight, and invitations count from the 1st of each month.';
 }
 
+/** What an invitation gives besides, while the New Year campaign is on: reading credits, once for each new person. */
+export function newYearTerms(perReferral: number, lang: Lang): string {
+  return lang === 'zh'
+    ? `新年活动期间，每位受邀的新朋友另给你 ${perReferral} 次深度解读，可以留到下个月。只计活动开始后的邀请；活动结束后不再新增，已有的次数保留。`
+    : `During the New Year campaign, each new person also gives you ${perReferral} in-depth reading credits, which carry over from month to month. Only invitations accepted after the campaign began count; when it ends, no more are added and the ones you have stay.`;
+}
+
 /** The rule, said every time it matters. */
 export function quotaRule(q: Pick<QuotaStatus, 'base' | 'perReferral'>, lang: Lang): string {
   return lang === 'zh'

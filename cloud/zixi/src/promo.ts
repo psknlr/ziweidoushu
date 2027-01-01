@@ -22,6 +22,7 @@
  * accepted, and the ids of today's questions; never what was asked.
  */
 import type { Atomic, Sql } from './history.js';
+import { type NewYearLedger, newYearApi } from './newyear-ledger.js';
 
 export interface PromoRules {
   /** questions a day without invitations */
@@ -93,6 +94,8 @@ export class PromoCore {
     private readonly rules: PromoRules = PROMO_RULES,
     private readonly atomic: Atomic = (change) => change(),
     private readonly random?: (n: number) => Uint8Array,
+    /** what an invitation accepted for the first time gives besides (./newyear-ledger.ts), in the same transaction */
+    private readonly accepted?: (referee: string, referrer: string, now: number) => void,
   ) {
     sql.exec('CREATE TABLE IF NOT EXISTS invites (user TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, created INTEGER NOT NULL)');
     sql.exec('CREATE TABLE IF NOT EXISTS referrals (referee TEXT PRIMARY KEY, referrer TEXT NOT NULL, month TEXT NOT NULL, at INTEGER NOT NULL)');
@@ -179,6 +182,7 @@ export class PromoCore {
       if (!Number.isFinite(created) || created <= 0 || now - created > this.rules.newDays * DAY) return { ok: false, error: 'not_new' } as const;
       const month = promoMonth(now);
       this.sql.exec('INSERT INTO referrals (referee, referrer, month, at) VALUES (?, ?, ?, ?)', referee, referrer, month, now);
+      this.accepted?.(referee, referrer, now);
       return { ok: true, month } as const;
     });
   }
@@ -195,13 +199,15 @@ const json = (data: unknown, status = 200): Response =>
  *   POST /admit   { user, turn, unlimited }        → Admission
  *   POST /refund  { user, turn, day }              → { ok }
  *   POST /claim   { referee, code, created }       → ClaimResult
+ *   POST /newyear/…                                → ./newyear-ledger.ts: newYearApi
  */
-export async function promoApi(request: Request, core: PromoCore, now: number): Promise<Response> {
+export async function promoApi(request: Request, core: PromoCore, now: number, newYear?: NewYearLedger): Promise<Response> {
   if (request.method !== 'POST') return json({ error: 'method' }, 405);
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object') return json({ error: 'body' }, 400);
   const user = String(body.user ?? '');
   const path = new URL(request.url).pathname;
+  if (newYear && path.startsWith('/newyear/')) return newYearApi(path, body, newYear, now);
   switch (path) {
     case '/status':
       if (!USER.test(user)) return json({ error: 'user' }, 400);

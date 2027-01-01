@@ -7,6 +7,9 @@ import { getLang } from './i18n.js';
 import { claimInvite, getTaoAccount, onTaoAccount, refreshQuota } from './taochronos.js';
 import { toast } from './toast.js';
 import { claimSaid, getQuota } from './zixi-quota.js';
+import { creditsCame } from '../components/newyear/words.js';
+import { getNewYear } from './newyear-status.js';
+import { kick, newCredits } from './newyear.js';
 
 /** the page reads the day again when it comes back into view at least this long after it last did */
 const STALE_MS = 5 * 60_000;
@@ -19,6 +22,13 @@ export function watchQuota(): () => void {
   const read = async () => {
     readAt = Date.now();
     await refreshQuota();
+    const credits = getNewYear().balance;
+    if (user && credits) {
+      const came = newCredits(user, credits.earned);
+      const people = came / Math.max(credits.perReferral, 1);
+      if (came) toast(creditsCame(came, people * (getQuota()?.perReferral ?? 0), getLang()), { tone: 'success', duration: 9000 });
+      if (credits.pending.length) kick(0);
+    }
     schedule();
   };
 

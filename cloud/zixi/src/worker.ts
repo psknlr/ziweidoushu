@@ -16,10 +16,17 @@
  *
  * Without the binding (a deploy on an account that has no console) nobody signs in and the site still serves.
  *
- * /api/me/… is a signed-in person's conversation history (./history.ts): the one thing of a person's that is
- * stored here, when they keep their history in their account. The Worker asks the console whose session the
+ * /api/me/… is a signed-in person's optional cloud conversation history (./history.ts).
+ * The Worker asks the console whose session the
  * request carries, and passes the request to that person's own store (a Durable Object named after their account
- * id). Everything else of a person's (profile, food log, memory, charts) stays in the browser.
+ * id). Profiles, food logs, memory and charts stay in the browser.
+ *
+ * /api/newyear… is the New Year edition (./newyear.ts): a yearly report and readings, written on the server from a chart
+ * computed on the server, each person's in an object of their own for a day. What they cost is in the ledger beside the
+ * invitations (./newyear-ledger.ts), never in the questions a day.
+ *
+ * /api/pay/… is the optional count-pack checkout. Payment records live in their own object.
+ * No metering of chat, invitations or chart readings goes through it.
  *
  * /api/chat and /api/promo… are a signed-in person's questions to ZiXi's model and their invitations
  * (./promo.ts): a question is counted against the person's number for the day before it goes on to TaoChronos's
@@ -37,7 +44,12 @@
  * stand in for a page later; so the Worker answers it with the page itself.
  */
 
+import { type PackEnv, packConfig, publicPack } from './count-pack.js';
+export { ZixiPayments } from './count-pack.js';
 import { type Atomic, HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
+import { NewYearLedger, type NewYearStatus } from './newyear-ledger.js';
+import { type NewYearDeps, type NewYearEnv, newYearJob, newYearPublic, newYearRead, newYearRules } from './newyear.js';
+import { CALL_MS, type JobAsk, type JobAuth, ModelError, NewYearJobs, readAnswer } from './newyear-jobs.js';
 import { type Admission, CODE, PROMO_RULES, PromoCore, type PromoRules, type PromoStatus, TURN, promoApi } from './promo.js';
 
 /** The Workers types this module needs, declared here instead of depending on @cloudflare/workers-types. */
@@ -56,7 +68,7 @@ export interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-export interface Env {
+export interface Env extends PackEnv, NewYearEnv {
   /** The files of the web build (wrangler.toml: [assets]). */
   ASSETS: Fetcher;
   /** The TaoChronos console Worker; bound at deploy time only when the account has it (deploy.sh). */
@@ -67,6 +79,8 @@ export interface Env {
   HISTORY_LIMIT?: RateLimit;
   /** Questions a day and invitations: one object for all (wrangler.toml: ZixiPromo). */
   PROMO?: ObjectNamespace;
+  /** A person's New Year reports and readings while they are written: one object a person (wrangler.toml: ZixiNewYear). */
+  NEWYEAR?: ObjectNamespace;
   /** TaoChronos's model relay (the Worker taochronos-relay); bound at deploy time when the account has it (deploy.sh). */
   RELAY?: Fetcher;
   /** The relay's address, asked over the public internet when RELAY is not bound. */
@@ -215,12 +229,12 @@ const sessionToken = (request: Request): string => {
  * Whose session a request carries, or null (no session, or one the console does not know).
  * Throws when the console cannot be asked: that is the site's failure, not a person signed out.
  */
-async function signedIn(request: Request, console_: Fetcher, now: number): Promise<Person | null> {
+async function signedIn(request: Request, console_: Fetcher, now: number, fresh = false): Promise<Person | null> {
   const token = sessionToken(request);
   if (!token) return null;
   const key = await digest(token);
   const known = sessions.get(key);
-  if (known && known.until > now) return { user: known.user, tier: known.tier };
+  if (!fresh && known && known.until > now) return { user: known.user, tier: known.tier };
   const res = await console_.fetch(new Request('https://console.internal/auth/me', { headers: { Cookie: `${SESSION}=${token}`, Accept: 'application/json' } }));
   if (res.status === 401) {
     sessions.delete(key);
@@ -242,7 +256,7 @@ async function signedIn(request: Request, console_: Fetcher, now: number): Promi
  * (same origin, and it names the person it is for), it is within its address's limit, and its session is the
  * console's and that person's. The person, or the answer that refuses the request.
  */
-async function person(request: Request, env: Env, url: URL): Promise<Person | Response> {
+async function person(request: Request, env: Env, url: URL, fresh = false): Promise<Person | Response> {
   if (!env.CONSOLE) return json({ error: 'accounts_off' }, 404);
   // only this site's own page: a browser says where a request comes from, and another site's page cannot add the
   // X-Zixi-User header without asking first (and this API answers no such asking)
@@ -264,7 +278,8 @@ async function person(request: Request, env: Env, url: URL): Promise<Person | Re
   }
   let who: Person | null;
   try {
-    who = await signedIn(request, env.CONSOLE, Date.now());
+    // The payment routes always check the current session, even on the next request within a minute.
+    who = await signedIn(request, env.CONSOLE, Date.now(), fresh || url.pathname.startsWith('/api/pay/'));
   } catch (err) {
     console.error('accounts', err instanceof Error ? err.name : 'Error');
     return json({ error: 'unavailable' }, 503, { 'Retry-After': '10' });
@@ -332,13 +347,14 @@ function quotaHeaders(status: PromoStatus): Record<string, string> {
 /**
  * The relay's pass for the person whose session this is, asked of the console as the page used to ask it
  * (POST /auth/pass, from this origin) and kept until two minutes before it ends. null: the session has ended.
+ * `least`: how long it must still hold, for work that goes on after this request (a kept one that ends sooner is not used).
  */
-async function relayPass(request: Request, env: Env, url: URL, now: number): Promise<string | null> {
+async function relayPass(request: Request, env: Env, url: URL, now: number, least = 0): Promise<string | null> {
   const token = sessionToken(request);
   if (!token || !env.CONSOLE) return null;
   const key = await digest(token);
   const known = passes.get(key);
-  if (known && known.until > now) return known.pass;
+  if (known && known.until > now + least) return known.pass;
   const headers = new Headers({ Cookie: `${SESSION}=${token}`, Accept: 'application/json', 'Content-Type': 'application/json', Origin: url.origin, 'Sec-Fetch-Site': 'same-origin' });
   for (const name of ['User-Agent', ...EDGE]) {
     const value = request.headers.get(name);
@@ -468,11 +484,13 @@ async function promoRoute(request: Request, env: Env, url: URL): Promise<Respons
   if (who instanceof Response) return who;
   try {
     if (!claiming) {
-      const [status, invite] = await Promise.all([
+      const [status, invite, newYear] = await Promise.all([
         promo<PromoStatus>(env, 'status', { user: who.user, unlimited: unlimited(who) }),
         promo<{ code: string }>(env, 'invite', { user: who.user }),
+        // the New Year edition's own balance, under its own name: the questions a day never overwrite it, nor it them
+        promo<NewYearStatus>(env, 'newyear/status', { user: who.user, unlimited: unlimited(who) }),
       ]);
-      return json({ ...status, tier: who.tier, invite: invite.code }, 200, quotaHeaders(status));
+      return json({ ...status, tier: who.tier, invite: invite.code, newYear }, 200, quotaHeaders(status));
     }
     const asked = (await request.json().catch(() => null)) as { code?: unknown } | null;
     const code = String(asked?.code ?? '').trim().toLowerCase();
@@ -529,13 +547,118 @@ export function promoRules(env: Partial<Env>): PromoRules {
  */
 export class ZixiPromo {
   private readonly core: PromoCore;
+  private readonly newYear: NewYearLedger;
 
   constructor(state: { storage: { sql: Sql; transactionSync: Atomic } }, env: Partial<Env> = {}) {
-    this.core = new PromoCore(state.storage.sql, promoRules(env), (change) => state.storage.transactionSync(change));
+    const atomic: Atomic = (change) => state.storage.transactionSync(change);
+    this.newYear = new NewYearLedger(state.storage.sql, newYearRules(env), atomic);
+    // an invitation and the reading credits it gives are one transaction
+    this.core = new PromoCore(state.storage.sql, promoRules(env), atomic, undefined, (referee, referrer, now) => this.newYear.award(referee, referrer, now));
   }
 
   async fetch(request: Request): Promise<Response> {
-    return promoApi(request, this.core, Date.now());
+    return promoApi(request, this.core, Date.now(), this.newYear);
+  }
+}
+
+// ---------------------------------------------------------------- the New Year edition (./newyear.ts)
+
+/** /api/newyear…: what only this module can say — who asks, their tier, their pass — and the two objects. */
+async function newYearRoute(request: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === '/api/newyear') return request.method === 'GET' ? newYearPublic(env) : json({ error: 'method' }, 405);
+  if (!env.CONSOLE || !env.PROMO || !env.NEWYEAR) return json({ error: 'newyear_off' }, 404);
+  const reading = url.pathname === '/api/newyear/read';
+  const job = /^\/api\/newyear\/jobs\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1];
+  if (!reading && !job) return json({ error: 'not_found' }, 404);
+  if (reading && request.method !== 'POST') return json({ error: 'method' }, 405);
+  if (Number(request.headers.get('Content-Length') || '0') > 64 * 1024) return json({ error: 'too_large' }, 413);
+  // the tier is asked afresh when something is to be drawn on: it counts as it is when the request is accepted
+  const who = await person(request, env, url, reading);
+  if (who instanceof Response) return who;
+  const store = env.NEWYEAR.get(env.NEWYEAR.idFromName(`newyear:${who.user}`));
+  const deps: NewYearDeps = {
+    user: who.user,
+    unlimited: unlimited(who),
+    ledger: (op, body) => promo(env, op, { ...body, user: who.user, unlimited: unlimited(who) }),
+    jobs: (method, id, body) => store.fetch(new Request(`https://newyear.internal/${id}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify({ ...body, user: who.user }) } : {}) })),
+    auth: async () => {
+      const pass = await relayPass(request, env, url, Date.now(), 5 * MINUTE);
+      if (!pass) return null;
+      const headers: Record<string, string> = {};
+      for (const name of TO_RELAY) {
+        const value = request.headers.get(name);
+        if (value) headers[name] = value;
+      }
+      return { pass, headers };
+    },
+  };
+  return reading ? newYearRead(request, deps) : newYearJob(request.method, job as string, url.searchParams.get('report') === '1', deps);
+}
+
+/**
+ * One person's New Year reports and readings (./newyear-jobs.ts), named `newyear:<account id>` by the Worker above. The
+ * alarm does the writing, so that it goes on when the page is closed. Never renamed.
+ */
+export class ZixiNewYear {
+  private readonly jobs: NewYearJobs;
+
+  constructor(
+    private readonly state: { storage: { sql: Sql; setAlarm(at: number): Promise<void> } },
+    private readonly env: Env,
+  ) {
+    const { sql } = state.storage;
+    sql.exec('CREATE TABLE IF NOT EXISTS whose (one INTEGER PRIMARY KEY, user TEXT NOT NULL)');
+    this.jobs = new NewYearJobs(sql, {
+      now: () => Date.now(),
+      model: 'Tao-R1',
+      schedule: (at) => state.storage.setAlarm(at),
+      settle: async (id, end) => (await promo<{ outcome: 'ok' | 'ignored' }>(env, 'newyear/settle', { user: this.user(), id, state: end })).outcome,
+      ask: (messages, auth, turn) => this.ask(messages, auth, turn),
+    });
+  }
+
+  private user(): string {
+    return String(this.state.storage.sql.exec('SELECT user FROM whose').toArray()[0]?.user ?? '');
+  }
+
+  private async ask(messages: unknown[], auth: JobAuth, turn: string): Promise<string> {
+    const base = (this.env.RELAY_URL || 'https://chat-api.impf.ai').replace(/\/+$/, '');
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), CALL_MS);
+    try {
+      const ask = new Request(`${base}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { ...auth.headers, 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Tao-Account': auth.pass, 'X-Tao-Turn': turn },
+        body: JSON.stringify({ model: 'Tao-R1', messages, stream: true, stream_options: { include_usage: true }, max_completion_tokens: 24_000 }),
+        signal: abort.signal,
+      });
+      return await readAnswer(await (this.env.RELAY ? this.env.RELAY.fetch(ask) : fetch(ask)));
+    } catch (error) {
+      if (error instanceof ModelError) throw error;
+      throw new ModelError(abort.signal.aborted ? 'timeout' : 'model');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const id = new URL(request.url).pathname.slice(1);
+    if (request.method === 'POST') {
+      const { ask, auth, user } = (await request.json()) as { ask: JobAsk; auth: JobAuth; user: string };
+      this.state.storage.sql.exec('INSERT INTO whose (one, user) VALUES (1, ?) ON CONFLICT(one) DO NOTHING', user);
+      await this.jobs.start(id, ask, auth);
+      return json({ ok: true }, 202);
+    }
+    if (request.method === 'DELETE') {
+      this.jobs.remove(id);
+      return json({ ok: true }, 200);
+    }
+    const view = this.jobs.view(id);
+    return view ? json(view, 200) : json({ error: 'not_found' }, 404);
+  }
+
+  async alarm(): Promise<void> {
+    await this.jobs.run();
   }
 }
 
@@ -583,8 +706,16 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (ACCOUNT_PATH.test(url.pathname)) return proxy(request, env, url);
+    if (url.pathname.startsWith('/api/pay/')) {
+      if (!packConfig(env) || !env.PAYMENTS || !['/api/pay/catalog', '/api/pay/quota', '/api/pay/purchase'].includes(url.pathname))
+        return json({ error: 'pay_off' }, 404);
+      const who = await person(request, env, url);
+      if (who instanceof Response) return who;
+      return publicPack(request, env, who, url.pathname);
+    }
     if (url.pathname === '/api/chat') return chat(request, env, url);
     if (url.pathname === '/api/promo' || url.pathname === '/api/promo/claim') return promoRoute(request, env, url);
+    if (url.pathname === '/api/newyear' || url.pathname.startsWith('/api/newyear/')) return newYearRoute(request, env, url);
     if (url.pathname === '/api/direct') return direct(request, env, url);
     if (url.pathname.startsWith('/api/')) return history(request, env, url);
     // the entry page by its file name: the file at /, with the headers `_headers` gives that page, and no redirect

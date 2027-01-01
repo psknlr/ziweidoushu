@@ -34,6 +34,7 @@ import { applyUpdate, parseLaunchView, usePwa } from './lib/pwa.js';
 import { chatRuntime, chatStore, useRuntimeSnapshot } from './lib/runtime-instance.js';
 import { isNativeApp } from './lib/sw-lifecycle.js';
 import { loadTaoConfig, probeTao, taoHere } from './lib/taochronos.js';
+import { NewYearView } from './components/newyear/NewYearView.js';
 import { watchQuota } from './lib/quota-watch.js';
 import { toast } from './lib/toast.js';
 import { consumeUsage, isUnlocked, remainingToday } from './lib/usage-limit.js';
@@ -51,6 +52,7 @@ const NAV_ITEMS: { id: View; label: Text; icon: (size: number) => ReactNode }[] 
   { id: 'you', label: { en: 'You', zh: '我' }, icon: (size) => <IconYou size={size} /> },
 ];
 const DISCOVER_ITEMS: { id: DiscoverSection; label: Text }[] = [
+  { id: 'newyear', label: { en: '2027', zh: '2027 年报' } },
   { id: 'profile', label: { en: 'Birth details', zh: '排盘与档案' } },
   { id: 'chart', label: { en: 'Chart', zh: '星盘' } },
   { id: 'tarot', label: { en: 'Tarot', zh: '塔罗' } },
@@ -683,6 +685,8 @@ export function App() {
                   maxGroup={MAX_GROUP_MEMBERS}
                 />
               </div>
+            ) : discoverSection === 'newyear' ? (
+              <NewYearView profiles={profiles} lastInput={lastInput} preset={preset} contact={CONTACT_EMAIL} onNavigate={navigate} />
             ) : discoverSection === 'tarot' ? (
               <TarotView active={view === 'discover'} onAsk={askCore} />
             ) : (
