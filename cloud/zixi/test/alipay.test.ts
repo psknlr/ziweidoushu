@@ -117,3 +117,15 @@ test('the gateway does not follow or accept a redirect carrying a signed body', 
   await expect(callAlipay(config, 'quota.query', BIZ, send)).rejects.toThrow('alipay_unconfirmed');
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+test('inspection stages never echo the response body or change the generic message', async () => {
+  for (const [stage, response] of [
+    ['http_403', new Response('private text', { status: 403 })],
+    ['unsigned', new Response('{"error_response":{"code":"40001","sub_msg":"private text"}}')],
+    ['envelope', new Response('private text')],
+    ['reply_signature', new Response(signed().replace('10000', '40001'))],
+  ] as const) {
+    await expect(callAlipay(config, 'quota.query', BIZ, async () => response))
+      .rejects.toMatchObject({ message: 'alipay_unconfirmed', stage });
+  }
+});

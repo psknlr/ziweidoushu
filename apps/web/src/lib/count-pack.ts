@@ -58,6 +58,8 @@ export function packClient(user: string, lifetime: AbortSignal) {
       if (res.status === 409 && (error === 'expired' || error === 'sku_unavailable' || error === 'unavailable')) {
         throw new PackError('unavailable');
       }
+      if (!intent && res.status === 503 && object(data) && typeof data.inspection === 'string' &&
+          /^[A-Za-z0-9._-]{1,80}$/.test(data.inspection)) throw new PackError('inspect:' + data.inspection);
       if (res.status !== 200 || !object(data)) throw new PackError('retry');
       return data;
     } finally {

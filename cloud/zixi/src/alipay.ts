@@ -12,6 +12,12 @@ export interface AlipayConfig {
 const ACTIONS = ['charge.query', 'purchase.create', 'quota.query', 'quota.verify', 'quota.refresh'] as const;
 export type AlipayAction = (typeof ACTIONS)[number];
 const GATEWAY = 'https://openapi.alipay.com/gateway.do';
+// Only fixed, non-sensitive diagnostics may leave the gateway adapter.
+export class GatewayError extends Error {
+  readonly stage: string;
+  constructor(stage: string) { super('alipay_unconfirmed'); this.stage = stage; }
+}
+
 const RSA2 = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 const utf8 = new TextEncoder();
 const MAX_BYTES = 256 * 1024;
@@ -31,7 +37,7 @@ async function importKey(value: string, privateKey: boolean): Promise<CryptoKey>
 
 /** Bound the decoded response even when Content-Length is absent or only counts compressed bytes. */
 async function responseText(response: Response): Promise<string> {
-  if (response.status !== 200 || !response.body) throw new Error();
+  if (response.status !== 200 || !response.body) throw new GatewayError('http_' + response.status);
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let bytes = 0;
@@ -87,8 +93,8 @@ async function verify(raw: string, method: string, publicKey: CryptoKey): Promis
   if (fields.has(name) === isError) throw new Error();
   const payload = fields.get(isError ? 'error_response' : name);
   const signature: unknown = JSON.parse(fields.get('sign') ?? 'null');
-  if (!payload?.startsWith('{') || typeof signature !== 'string') throw new Error();
-  if (!await crypto.subtle.verify(RSA2.name, publicKey, decode(signature), utf8.encode(payload))) throw new Error();
+  if (!payload?.startsWith('{') || typeof signature !== 'string') throw new GatewayError('unsigned');
+  if (!await crypto.subtle.verify(RSA2.name, publicKey, decode(signature), utf8.encode(payload))) throw new GatewayError('reply_signature');
   const data: Record<string, unknown> = JSON.parse(payload);
   if (typeof data.code !== 'string' || !/^\d{5}$/.test(data.code) || (isError && data.code === '10000')) throw new Error();
   return data;
@@ -102,15 +108,17 @@ export async function callAlipay(
   biz: Record<string, unknown>,
   send: typeof fetch = fetch,
 ): Promise<Record<string, unknown>> {
+  let stage = 'app';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
     if (!ACTIONS.includes(action) || !/^\d{1,32}$/.test(config.ALIPAY_APP_ID)) throw new Error();
     // Check both keys before submitting even a single request to Alipay.
-    const [privateKey, publicKey] = await Promise.all([
-      importKey(config.ALIPAY_PRIVATE_KEY, true),
-      importKey(config.ALIPAY_PUBLIC_KEY, false),
-    ]);
+    stage = 'key_private';
+    const privateKey = await importKey(config.ALIPAY_PRIVATE_KEY, true);
+    stage = 'key_public';
+    const publicKey = await importKey(config.ALIPAY_PUBLIC_KEY, false);
+    stage = 'sign';
     const method = 'alipay.aipay.nowpaydirect.' + action;
     const params: Record<string, string> = {
       app_id: config.ALIPAY_APP_ID,
@@ -129,6 +137,7 @@ export async function callAlipay(
     const timeout = new Promise<never>((_, reject) => {
       controller.signal.addEventListener('abort', () => reject(new Error()), { once: true });
     });
+    stage = 'network';
     const reply = send(GATEWAY, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', Accept: 'application/json' },
@@ -136,11 +145,13 @@ export async function callAlipay(
       signal: controller.signal,
       // Workers support manual/follow. Reject all non-200 responses before decoding.
       redirect: 'manual',
-    }).then(responseText);
-    return await verify(await Promise.race([reply, timeout]), method, publicKey);
-  } catch {
+    }).then(r => { stage = 'read'; return responseText(r); });
+    const raw = await Promise.race([reply, timeout]);
+    stage = 'envelope';
+    return await verify(raw, method, publicKey);
+  } catch (e) {
     // Upstream errors and parser messages may contain signed parameters, user IDs or purchase URLs.
-    throw new Error('alipay_unconfirmed');
+    throw new GatewayError(controller.signal.aborted ? 'timeout' : e instanceof GatewayError ? e.stage : stage);
   } finally {
     clearTimeout(timer);
   }

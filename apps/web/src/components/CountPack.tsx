@@ -23,6 +23,7 @@ function Wallet({ user }: { user: string }) {
   const [intent, setIntent] = useState(() => pendingPack(user));
   const [link, setLink] = useState<Checkout | null>(null);
   const [qrError, setQrError] = useState(false);
+  const [inspectionError, setInspectionError] = useState('');
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState<false | 'off' | 'session'>(false);
@@ -43,6 +44,7 @@ function Wallet({ user }: { user: string }) {
       pendingPack(user, p);
     };
     setBusy(true);
+    setInspectionError('');
     let stage: Notice = 'catalog';
     try {
       if (purchase) {
@@ -79,6 +81,7 @@ function Wallet({ user }: { user: string }) {
     } catch (error) {
       if (signal.aborted) return;
       const code = error instanceof PackError ? error.message : '';
+      if (code.startsWith('inspect:')) setInspectionError(code.slice(8));
       if (code === 'off' || code === 'session') {
         setHidden(code);
         setLink(null);
@@ -183,6 +186,7 @@ function Wallet({ user }: { user: string }) {
       </div>
       <div role="status">
         {notice && <p className={notice === 'updated' ? 'z-note ok' : 'z-note bad'}>{text[notice]}</p>}
+        {inspectionError && <p className="z-note">{zh ? '只读核对' : 'Read-only inspection'} · {inspectionError}</p>}
         {checking && <p className="z-note">{zh ? '若已付款，请等待次数到账，勿重复付款。' : 'If you have paid, allow time for your balance to update. Do not pay again.'}</p>}
       </div>
       {catalog && !sale && <p className="z-note">{zh ? '暂不开放购买。' : 'Purchases are currently closed.'}</p>}

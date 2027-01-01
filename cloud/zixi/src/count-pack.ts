@@ -3,7 +3,7 @@
  * see the catalogue, ask for a purchase link and read their own count.
  * https://aipay.alipay.com/docs/vibe-pay/nowpay/direct/nowpay-direct.html
  */
-import { callAlipay, type AlipayAction, type AlipayConfig } from './alipay.js';
+import { callAlipay, GatewayError, type AlipayAction, type AlipayConfig } from './alipay.js';
 import type { Sql } from './history.js';
 import type { ObjectNamespace, Person } from './worker.js';
 
@@ -72,9 +72,17 @@ const json = ({ status, body }: Reply) => Response.json(body, { status, headers:
 const unavailable = () => fail('pay_unconfirmed', 503);
 const disabled = () => fail('pay_off', 404);
 
+// This is called only after verification. Never forward a message, URL, identifier or raw body.
+function businessFailure(r: RecordData, fallback: string) {
+  if (typeof r.code !== 'string' || !/^\d{5}$/.test(r.code) || r.code === '10000') return new GatewayError(fallback);
+  const sub = typeof r.sub_code === 'string' && /^(?:isv[.][a-z-]{1,48}|isp[.][a-z-]{1,48}|NOW_PAY_[A-Z_]{1,48})$/.test(r.sub_code)
+    ? '_' + r.sub_code : '';
+  return new GatewayError('gateway_' + r.code + sub);
+}
+
 export async function catalogue(call: Call, cfg: PackConfig) {
   const r = await call('charge.query', { out_product_id: cfg.outProductId });
-  if (r.code !== '10000' || !str(r.capability_status, 32)) throw new Error('catalog');
+  if (r.code !== '10000' || !str(r.capability_status, 32)) throw businessFailure(r, 'catalog_fields');
   const options: { skuId: string; name: string; amount: number; price: string }[] = [];
   const isCount = r.billing_mode === 'QUANTITY' && r.quota_unit === 'COUNT';
   if (isCount && Array.isArray(r.charging_options)) {
@@ -103,7 +111,7 @@ export async function catalogue(call: Call, cfg: PackConfig) {
 async function balance(call: Call, identity: RecordData) {
   const r = await call('quota.query', identity);
   if (r.code !== '10000' || r.quota_unit !== 'COUNT' || !count(r.total) || !count(r.used) || !count(r.remaining) ||
-      r.remaining + r.used > r.total || !Number.isFinite(validTime(r.as_of_time))) throw new Error('balance');
+      r.remaining + r.used > r.total || !Number.isFinite(validTime(r.as_of_time))) throw businessFailure(r, 'balance_fields');
   // Reserved quota is neither available nor used.
   return { remaining: r.remaining, used: r.used, total: r.total, asOf: r.as_of_time };
 }
@@ -312,7 +320,12 @@ export class ZixiPayments {
     if (++this.hits > 36) return json(fail('rate_limited', 429));
     try {
       return json(await this.ledger.run(task, user, input));
-    } catch {
+    } catch (e) {
+      if (this.env.ZIXI_PAY_MODE === 'inspect' && user === this.env.ZIXI_PAY_TEST_USER &&
+          (task === 'catalog' || task === 'quota')) {
+        const stage = e instanceof GatewayError ? e.stage : 'ledger';
+        return json({ status: 503, body: { error: 'pay_unconfirmed', inspection: stage } });
+      }
       // Do not log signed payloads, links, secrets, account IDs or user-supplied data.
       return json(unavailable());
     }
