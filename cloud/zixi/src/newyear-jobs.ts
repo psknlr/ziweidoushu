@@ -11,8 +11,8 @@
  *   3. the result is stored, and only then is the ledger told to charge. A result the ledger no longer takes (its time
  *      ran out) is thrown away; a job that failed is released, and costs nothing.
  *
- * Kept: the birth details and what the person wrote, only until the job ends; the result, for 24 hours, for this person
- * only, so that a page that was closed can still fetch it. Then it is gone from here, and the copy is the person's own.
+ * Clear inputs and relay credentials as soon as the answer is stored. Keep an undelivered
+ * result during settlement, then give the owner 24 hours from delivery to retrieve it.
  * Nothing of either is logged.
  */
 import {
@@ -48,7 +48,7 @@ export type JobResult =
   | { kind: 'report'; lang: ReportLang; focus: AreaId; facts: NewYearFacts; report: NewYearReport; model: string; at: number }
   | { kind: 'reading'; lang: ReportLang; ask: ReadingAsk; facts: NewYearFacts; reading: NewYearReading; model: string; at: number };
 
-export type Release = 'timeout' | 'model' | 'check' | 'pick_one' | 'sign_in' | 'busy';
+export type Release = 'timeout' | 'model' | 'check' | 'pick_one' | 'sign_in' | 'busy' | 'payment';
 export interface JobView {
   id: string;
   kind: JobKind;
@@ -72,6 +72,9 @@ export interface JobDeps {
   /** one call to the model: its whole answer, thinking left out */
   ask(messages: ({ role: 'assistant'; content: string } | ChatLine)[], auth: JobAuth, turn: string): Promise<string>;
   settle(id: string, state: 'completed' | 'released'): Promise<'ok' | 'ignored'>;
+  lockPaid?(id: string): Promise<'ok' | 'ignored'>;
+  /** Idempotent by job ID. A retry resolves the original debit, never a different one. */
+  pay?(id: string): Promise<'ok' | 'failed' | 'pending'>;
   schedule(at: number): Promise<void>;
   model: string;
 }
@@ -83,10 +86,13 @@ export function factsOf(ask: Pick<JobAsk, 'input' | 'preset' | 'time' | 'year'>)
   return newYearFacts(engine, engine.fromBirth(input), ask.year, ask.time);
 }
 
-type Stage = 'queued' | 'stored' | 'ready' | 'failed';
-interface Row { id: string; kind: JobKind; ask: string | null; auth: string | null; stage: Stage; result: string | null; note: string | null; until: number }
+type Stage = 'queued' | 'stored' | 'ready' | 'failed' | 'paid_queue' | 'paid_stored' | 'paying' | 'charged' | 'declined';
+interface Row { id: string; kind: JobKind; ask: string | null; auth: string | null; stage: Stage; result: string | null; note: string | null; until: number; created: number }
+// In these stages until is a retry deadline, never permission to destroy the only copy.
+const settling = new Set<Stage>(['paid_stored', 'paying', 'charged', 'declined']);
 
 export class NewYearJobs {
+  private readonly active = new Set<string>();
   constructor(
     private readonly sql: Sql,
     private readonly deps: JobDeps,
@@ -99,16 +105,18 @@ export class NewYearJobs {
     return r ? ({ ...r, until: Number(r.until) } as unknown as Row) : null;
   }
 
-  async start(id: string, ask: JobAsk, auth: JobAuth): Promise<void> {
+  async start(id: string, ask: JobAsk, auth: JobAuth, paid = false): Promise<void> {
     if (!this.row(id)) {
+      if (paid && (ask.kind !== 'reading' || !this.deps.lockPaid || !this.deps.pay)) throw new Error('payment unavailable');
       const now = this.deps.now();
-      this.sql.exec("INSERT INTO ny_work (id, kind, ask, auth, stage, until, created) VALUES (?, ?, ?, ?, 'queued', ?, ?)", id, ask.kind, JSON.stringify(ask), JSON.stringify(auth), now + KEEP_MS, now);
+      this.sql.exec('INSERT INTO ny_work (id, kind, ask, auth, stage, until, created) VALUES (?, ?, ?, ?, ?, ?, ?)', id, ask.kind, JSON.stringify(ask), JSON.stringify(auth), paid ? 'paid_queue' : 'queued', now + KEEP_MS, now);
     }
     await this.deps.schedule(this.deps.now());
   }
 
   view(id: string): JobView | null {
     const r = this.row(id);
+    if (r && settling.has(r.stage)) return { id, kind: r.kind, state: 'pending' };
     if (!r || r.until <= this.deps.now()) return null;
     if (r.stage === 'ready' && r.result) return { id, kind: r.kind, state: 'completed', result: JSON.parse(r.result) as JobResult, until: r.until };
     if (r.stage === 'failed') return { id, kind: r.kind, state: 'released', ...(r.note ? (JSON.parse(r.note) as Pick<JobView, 'reason' | 'pickOne'>) : {}) };
@@ -120,25 +128,35 @@ export class NewYearJobs {
     this.sql.exec("DELETE FROM ny_work WHERE id = ? AND stage IN ('ready', 'failed')", id);
   }
 
-  /** The alarm: write what waits, then drop what is a day old. A throw has it run again (the platform's own retry). */
+  private async arm(): Promise<void> {
+    // An alarm may have been scheduled for another submission while the model was running.
+    const next = this.sql.exec("SELECT MIN(CASE WHEN stage IN ('queued','paid_queue','stored') THEN ? ELSE until END) AS n FROM ny_work", this.deps.now()).toArray()[0]?.n;
+    if (typeof next === 'number' || typeof next === 'bigint') await this.deps.schedule(Number(next));
+  }
+
   async run(): Promise<void> {
-    const waiting = this.sql.exec("SELECT id FROM ny_work WHERE stage IN ('queued', 'stored') ORDER BY created").toArray().map((r) => String(r.id));
-    const ended = await Promise.allSettled(waiting.map((id) => this.write(id)));
-    this.sql.exec('DELETE FROM ny_work WHERE until <= ?', this.deps.now());
-    const next = this.sql.exec('SELECT MIN(until) AS n FROM ny_work').toArray()[0]?.n;
+    const now = this.deps.now();
+    this.sql.exec("DELETE FROM ny_work WHERE stage IN ('ready','failed','queued','paid_queue','stored') AND until <= ?", now);
+    const waiting = this.sql.exec("SELECT id FROM ny_work WHERE stage IN ('queued','paid_queue','stored') OR (stage IN ('paid_stored','paying','charged','declined') AND until <= ?) ORDER BY created", now).toArray();
+    const ended = await Promise.allSettled(waiting.map(async ({ id }) => {
+      if (typeof id !== 'string' || this.active.has(id)) return;
+      this.active.add(id);
+      try { await this.write(id); } finally { this.active.delete(id); }
+    }));
     const failed = ended.find((e) => e.status === 'rejected');
     if (failed) throw failed.reason;
-    if (typeof next === 'number' || typeof next === 'bigint') await this.deps.schedule(Number(next));
+    await this.arm();
   }
 
   private async write(id: string): Promise<void> {
     const r = this.row(id);
     if (!r) return;
-    if (r.stage === 'queued') {
+    if (r.stage === 'queued' || r.stage === 'paid_queue') {
       try {
         const result = await this.compose(JSON.parse(r.ask ?? '{}') as JobAsk, JSON.parse(r.auth ?? '{}') as JobAuth, id);
-        // the result first: from here on it can be read, and only then is it charged
-        this.sql.exec("UPDATE ny_work SET stage = 'stored', result = ?, ask = NULL, auth = NULL WHERE id = ?", JSON.stringify(result), id);
+        const paid = r.stage === 'paid_queue';
+        this.sql.exec('UPDATE ny_work SET stage = ?, result = ?, ask = NULL, auth = NULL, until = ? WHERE id = ? AND stage = ?',
+          paid ? 'paid_stored' : 'stored', JSON.stringify(result), paid ? this.deps.now() : r.until, id, r.stage);
       } catch (error) {
         const note = error instanceof PickOne ? { reason: 'pick_one' as const, pickOne: error.questions } : { reason: error instanceof ModelError ? error.reason : ('model' as const) };
         console.error('newyear', note.reason, error instanceof ModelError || error instanceof PickOne ? '' : error instanceof Error ? error.name : 'Error'); // never what was asked or written
@@ -149,10 +167,39 @@ export class NewYearJobs {
         return;
       }
     }
+    if (r.stage === 'paid_queue' || settling.has(r.stage)) return this.collect(id);
     const outcome = await this.deps.settle(id, 'completed');
     if (outcome === 'ok') this.sql.exec("UPDATE ny_work SET stage = 'ready', until = ? WHERE id = ?", this.deps.now() + KEEP_MS, id);
     // the ledger gave the reservation back in the meantime: it is not delivered, and not charged
     else this.fail(id, { reason: 'timeout' });
+  }
+
+  /** Persist the recovery point before each remote step. A lost reply never means failure. */
+  private async collect(id: string): Promise<void> {
+    const r = this.row(id);
+    if (!r || !settling.has(r.stage)) return;
+    const age = this.deps.now() - Number(r.created);
+    const delay = age < 600_000 ? 12_000 : age < 3_600_000 ? 120_000 : 3_600_000;
+    this.sql.exec('UPDATE ny_work SET until = ? WHERE id = ?', this.deps.now() + delay, id);
+    await this.arm();
+    if (r.stage === 'paid_stored') {
+      const lock = await this.deps.lockPaid?.(id).catch(() => undefined);
+      if (lock === 'ignored') return this.fail(id, { reason: 'timeout' });
+      if (lock !== 'ok') return;
+      this.sql.exec("UPDATE ny_work SET stage = 'paying' WHERE id = ? AND stage = 'paid_stored'", id);
+    }
+    if (this.row(id)?.stage === 'paying') {
+      const debit = await this.deps.pay?.(id).catch(() => undefined);
+      if (debit !== 'ok' && debit !== 'failed') return;
+      if (debit === 'ok') this.sql.exec("UPDATE ny_work SET stage = 'charged' WHERE id = ? AND stage = 'paying'", id);
+      else this.sql.exec("UPDATE ny_work SET stage = 'declined', result = NULL WHERE id = ? AND stage = 'paying'", id);
+    }
+    const stage = this.row(id)?.stage;
+    if (stage !== 'charged' && stage !== 'declined') return;
+    const outcome = await this.deps.settle(id, stage === 'charged' ? 'completed' : 'released').catch(() => undefined);
+    if (outcome !== 'ok') return;
+    if (stage === 'declined') return this.fail(id, { reason: 'payment' });
+    this.sql.exec("UPDATE ny_work SET stage = 'ready', until = ? WHERE id = ? AND stage = 'charged'", this.deps.now() + KEEP_MS, id);
   }
 
   private fail(id: string, note: Pick<JobView, 'reason' | 'pickOne'>): void {

@@ -2,6 +2,7 @@
  * /api/newyear… from the page's request to the stored letter (cloud/zixi/src/newyear.ts, newyear-jobs.ts and the two
  * objects in worker.ts), over SQLite, with a stand-in for the account service and the model.
  */
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Atomic, Sql } from '../src/history.js';
@@ -9,6 +10,11 @@ import { birthOf } from '../src/newyear.js';
 import { readAnswer } from '../src/newyear-jobs.js';
 import worker, { ZixiNewYear, ZixiPromo, passes, sessions, type Env, type Fetcher } from '../src/worker.js';
 import { SAMPLE_ASK, SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT } from '../../../apps/web/src/components/newyear/sample.js';
+
+const gateway = vi.hoisted(() => vi.fn());
+vi.mock('../src/alipay.js', async (original) => ({
+  ...await original<typeof import('../src/alipay.js')>(), callAlipay: gateway,
+}));
 
 const SITE = 'https://zixi.impf.ai';
 const ANN = 'usr_00000000000000000000000ann';
@@ -123,9 +129,78 @@ async function withReport(s: Site): Promise<string> {
 }
 
 beforeEach(() => {
+  gateway.mockReset();
   sessions.clear();
   passes.clear();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+
+test('web reading checkout: confirmed balance, explicit use, one delivery, no TaoChronos debit', async () => {
+  const tiers = [{ amount: 1, price: '9.9' }, { amount: 3, price: '19.9' }, { amount: 5, price: '29.9' }, { amount: 20, price: '99.9' }];
+  const ids = tiers.map((_, i) => 'DIRECT_' + String(i + 1).repeat(32));
+  const tao = vi.fn(() => { throw new Error('unexpected question wallet access'); });
+  const s = site({
+    ALIPAY_APP_ID: '123', ALIPAY_PRIVATE_KEY: 'mock', ALIPAY_PUBLIC_KEY: 'mock',
+    ZIXI_PAY_MODE: 'inspect', ZIXI_PAY_TEST_USER: BEN, ZIXI_PAY_TIERS: '5:9.9', ZIXI_PAY_PRODUCT_ID: ids[2]!,
+    ZIXI_NY_INSPECT_PRODUCTS: [ids[3], ids[1], ids[0]].join(','), ZIXI_NY_PAY_MODE: 'live',
+    ZIXI_NY_SET_SHA256: createHash('sha256').update(ids.join(',')).digest('hex'),
+    PAYMENTS: { idFromName: n => n, get: tao },
+  });
+  let purchased = 0;
+  let used = 0;
+  gateway.mockImplementation(async (_cfg, method: string, args: Record<string, unknown>) => {
+    const tier = tiers[ids.indexOf(String(args.out_product_id))];
+    if (!tier) throw new Error('unknown product');
+    if (method === 'charge.query') return {
+      code: '10000', capability_status: 'ENABLED', billing_mode: 'QUANTITY', quota_unit: 'COUNT',
+      charging_options: [{ sku_id: 'mock_' + tier.amount, display_name: 'Sample', price: tier.price, quota_amount: tier.amount }],
+    };
+    if (args.external_buyer_id !== ANN) throw new Error('wrong beneficiary');
+    const selected = tier.amount === 3;
+    if (method === 'quota.query') return {
+      code: '10000', quota_unit: 'COUNT', total: selected ? purchased : 0, used: selected ? used : 0,
+      remaining: selected ? purchased - used : 0, as_of_time: '2027-01-01 00:00:00',
+    };
+    if (selected && method === 'purchase.create' && args.sku_id === 'mock_3') return {
+      code: '10000', purchase_url: 'https://alipay.com/mock', purchase_qr_code: 'https://mobilecodec.alipay.com/mock',
+      expire_time: '2099-01-01 00:00:00',
+    };
+    if (selected && method === 'quota.verify' && args.amount === 1 && purchased > used) {
+      used++;
+      return { code: '10000', consume_status: 'SUCCEEDED', quota_unit: 'COUNT', consumed: 1, remaining: purchased - used };
+    }
+    throw new Error('unexpected request');
+  });
+  const status = () => s.call(ANN, 'GET', '/api/pay/newyear/status');
+  const submit = (data: unknown) => s.call(ANN, 'POST', '/api/newyear/read', data);
+  expect((await status()).status).toBe(404);
+  const report = uuid();
+  expect((await submit(reportAsk(report))).status).toBe(202);
+  await s.write(ANN);
+  expect(gateway).not.toHaveBeenCalled();
+  expect(await status()).toMatchObject({ status: 200, body: { total: 0, remaining: 0, options: tiers, sale: true } });
+  const id = uuid();
+  const paid = readingAsk(id, report, { usePaid: true });
+  expect((await submit(paid)).body.outcome).toBe('invite_required');
+  const order = await s.call(ANN, 'POST', '/api/pay/newyear/purchase', { requestId: uuid(), amount: 3 });
+  expect(order).toMatchObject({ status: 200, body: { purchaseUrl: 'https://alipay.com/mock' } });
+  expect((await status()).body.remaining).toBe(0);
+  purchased = 3; // Only the provider's next balance query confirms the simulated payment.
+  expect((await status()).body.remaining).toBe(3);
+  expect((await submit(readingAsk(id, report))).body.outcome).toBe('invite_required');
+  s.answers(goodReading);
+  expect(await submit(paid)).toMatchObject({ status: 202, body: { job: { basis: 'paid', state: 'pending' } } });
+  expect(used).toBe(0);
+  await s.write(ANN);
+  expect((await s.call(ANN, 'GET', '/api/newyear/jobs/' + id)).body).toMatchObject({
+    state: 'completed', basis: 'paid', result: { reading: { title: SAMPLE_READING.en.title } },
+  });
+  expect((await submit(paid)).body.outcome).toBe('reuse');
+  expect((await status()).body.remaining).toBe(2);
+  expect(await balance(s, ANN)).toMatchObject({ earned: 0, held: 0, spent: 0, available: 0 });
+  expect(gateway.mock.calls.filter(([, method]) => method === 'quota.verify')).toHaveLength(1);
+  expect((await s.call(ANN, 'GET', '/api/pay/catalog')).status).toBe(404);
+  expect(tao).not.toHaveBeenCalled();
 });
 
 describe('a report', () => {

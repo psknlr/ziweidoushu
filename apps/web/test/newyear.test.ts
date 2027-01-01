@@ -218,10 +218,10 @@ describe('the way in', () => {
   });
 });
 
-test('New Year prices are a bilingual preview separate from the TaoChronos wallet', () => {
+test('New Year prices are informational before eligibility and separate from the TaoChronos wallet', () => {
   for (const lang of ['zh', 'en'] as const) {
     const screen = readings({ lang, ask: null, available: 0 });
-    expect(screen).toContain(lang === 'zh' ? '暂未开售' : 'Not yet on sale');
+    expect(screen).toContain(lang === 'zh' ? '领取免费年报后可查看可购档位' : 'Get your free annual report to see available packs.');
     expect(screen).toContain(lang === 'zh' ? '免费领取一份年度报告' : 'one free annual report');
     const prices = screen.match(/<section class="ny-prices"[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(prices.match(/<dd>/g)).toHaveLength(4);

@@ -122,6 +122,8 @@ const json = (data: unknown, status = 200, headers: Record<string, string> = {})
 export interface NewYearDeps {
   user: string;
   unlimited: boolean;
+  /** Absent by default. The account's reading balance must be confirmed by the server. */
+  canPay?(): Promise<boolean>;
   /** one of the ledger's operations (promo.ts, /newyear/…) */
   ledger<T>(op: string, body: Record<string, unknown>): Promise<T>;
   /** the person's own job object */
@@ -154,7 +156,13 @@ export async function newYearRead(request: Request, deps: NewYearDeps): Promise<
   const { id, ask } = asked;
   let started: StartResult;
   try {
-    started = await deps.ledger<StartResult>('newyear/start', { id, kind: ask.kind, digest: await askDigest(ask), profile: await profileDigest(ask), ...(ask.report ? { report: ask.report } : {}) });
+    const claim = { id, kind: ask.kind, digest: await askDigest(ask), profile: await profileDigest(ask), ...(ask.report ? { report: ask.report } : {}) };
+    started = await deps.ledger<StartResult>('newyear/start', claim);
+    if (started.outcome === 'invite_required' && ask.kind === 'reading' && !deps.unlimited &&
+        isData(body) && body.usePaid === true && await deps.canPay?.() === true) {
+      // Recheck the report, grants, concurrency and request identity in one ledger transaction.
+      started = await deps.ledger<StartResult>('newyear/start', { ...claim, paid: true });
+    }
   } catch (error) {
     return down('ledger', error);
   }
@@ -169,15 +177,20 @@ export async function newYearRead(request: Request, deps: NewYearDeps): Promise<
       console.error('newyear release', error instanceof Error ? error.name : 'Error'); // its time runs out by itself
     }
   };
+  let paidDispatch = false;
   try {
     const auth = await deps.auth();
     if (!auth) {
       await giveBack();
       return json({ error: 'sign_in' }, 401);
     }
-    const queued = await deps.jobs('POST', id, { ask, auth });
+    paidDispatch = started.job?.basis === 'paid';
+    const queued = await deps.jobs('POST', id, { ask, auth, paid: paidDispatch });
     if (!queued.ok) throw new Error(`jobs ${queued.status}`);
   } catch (error) {
+    // The job may already be running. A lost acknowledgement must not release a locked
+    // debit. Poll this reservation by ID. If never queued it will expire before payment.
+    if (paidDispatch) return json(said, 202);
     await giveBack();
     return down('queue', error);
   }
@@ -202,6 +215,8 @@ export async function newYearJob(method: string, id: string, forGood: boolean, d
     const view = res.ok ? ((await res.json()) as JobView) : null;
     const base = { id, kind: job.kind, basis: job.basis, at: job.at };
     if (job.state === 'released') return json({ ...base, state: 'released', reason: view?.reason ?? 'timeout', ...(view?.pickOne ? { pickOne: view.pickOne } : {}) });
+    // The ledger may have committed before its acknowledgement reached the job.
+    if (job.basis === 'paid' && view?.state === 'pending') return json({ ...base, state: 'pending' });
     // charged: the result, or, a day later, only that it was
     if (job.state === 'completed') return json({ ...base, state: 'completed', ...(view?.result ? { result: view.result, until: view.until } : { gone: true }) });
     return json({ ...base, state: 'pending' });

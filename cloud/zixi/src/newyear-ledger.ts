@@ -29,7 +29,7 @@ export interface NewYearRules {
   generationOn: boolean;
   /** credits for each new person invited */
   perReferral: number;
-  /** a job not finished within this long is released */
+  /** a generation not finished within this long is released, before any paid settlement */
   jobMs: number;
   /** jobs of one account under way at once */
   atOnce: number;
@@ -37,8 +37,8 @@ export interface NewYearRules {
 export const NEW_YEAR_RULES: NewYearRules = { campaign: 'ny2027', campaignOn: false, grantsOn: false, generationOn: false, perReferral: 2, jobMs: 10 * 60_000, atOnce: 3 };
 
 export type JobKind = 'report' | 'reading';
-/** what a job draws on: the free report, a credit, or nothing (a super VIP) */
-export type JobBasis = 'gift' | 'credit' | 'vip';
+/** The paid balance is held by the payment provider, separate from invitation credits. */
+export type JobBasis = 'gift' | 'credit' | 'vip' | 'paid';
 export type JobState = 'pending' | 'completed' | 'released';
 export interface LedgerJob {
   id: string;
@@ -79,6 +79,8 @@ export interface StartAsk {
   profile: string;
   /** for a reading: the report it belongs to (absent: the newest) */
   report?: string;
+  /** Internal authorization after a balance check, never copied from the page. */
+  paid?: boolean;
 }
 
 const num = (v: unknown): number => Number(v ?? 0);
@@ -95,6 +97,7 @@ export class NewYearLedger {
     sql.exec('CREATE INDEX IF NOT EXISTS ny_jobs_live ON ny_jobs (user, state)');
     // the rule itself, kept by the database: one free report an account, reserved or used
     sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ny_one_gift ON ny_jobs (user) WHERE basis = 'gift' AND state <> 'released'");
+    sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ny_one_paid ON ny_jobs (user) WHERE basis = 'paid' AND state = 'pending'");
   }
 
   /** An invitation was accepted for the first time: called inside its transaction (promo.ts: claim). */
@@ -114,9 +117,9 @@ export class NewYearLedger {
       : null;
   }
 
-  /** Jobs whose time ran out give back what they held. */
+  /** A paid job with until=0 is already settling. A clock cannot tell if a debit succeeded. */
   private sweep(user: string, now: number): void {
-    this.sql.exec("UPDATE ny_jobs SET state = 'released', done = ? WHERE user = ? AND state = 'pending' AND until <= ?", now, user, now);
+    this.sql.exec("UPDATE ny_jobs SET state = 'released', done = ? WHERE user = ? AND state = 'pending' AND until <= ? AND NOT (basis = 'paid' AND until = 0)", now, user, now);
   }
 
   private view(user: string, unlimited: boolean): NewYearStatus {
@@ -180,13 +183,34 @@ export class NewYearLedger {
         // a reading is of the chart its report was of, and of no other
         if (of.profile !== ask.profile) return end('profile_changed');
         if (!unlimited) {
-          if (now_.available <= 0) return end('invite_required');
-          basis = 'credit';
+          if (now_.available > 0) basis = 'credit';
+          else {
+            if (ask.paid !== true || !ask.report || now_.available !== 0) return end('invite_required');
+            if (now_.pending.some((job) => job.basis === 'paid')) return end('busy');
+            basis = 'paid';
+          }
         }
       }
       if (now_.pending.length >= this.rules.atOnce) return end('busy');
       this.sql.exec("INSERT INTO ny_jobs (user, id, kind, basis, state, digest, profile, report, at, until) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)", user, ask.id, ask.kind, basis, ask.digest, ask.profile, report, now, now + this.rules.jobMs);
       return end('ok', this.job(user, ask.id));
+    });
+  }
+
+  /** Only the job owner calls this after storing a checked reading. Safe to repeat on a lost reply. */
+  lockPaid(user: string, id: string, now: number): 'ok' | 'ignored' {
+    return this.atomic(() => {
+      this.sweep(user, now);
+      const job = this.job(user, id);
+      if (job?.basis !== 'paid' || job.kind !== 'reading' || job.state !== 'pending') return 'ignored';
+      if (this.count('user = ? AND id = ? AND until = 0', user, id)) return 'ok';
+      const report = job.report && this.job(user, job.report);
+      if (!report || report.deleted || report.state !== 'completed' || report.profile !== job.profile) {
+        this.sql.exec("UPDATE ny_jobs SET state = 'released', done = ? WHERE user = ? AND id = ?", now, user, id);
+        return 'ignored';
+      }
+      this.sql.exec('UPDATE ny_jobs SET until = 0 WHERE user = ? AND id = ?', user, id);
+      return 'ok';
     });
   }
 
@@ -198,7 +222,10 @@ export class NewYearLedger {
     return this.atomic(() => {
       this.sweep(user, now);
       const known = this.job(user, id);
+      // A lost completion acknowledgement must not strand a confirmed payment.
+      if (known?.basis === 'paid' && known.state === state) return 'ok';
       if (!known || known.state !== 'pending') return 'ignored';
+      if (known.basis === 'paid' && state === 'completed' && !this.count('user = ? AND id = ? AND until = 0', user, id)) return 'ignored';
       this.sql.exec("UPDATE ny_jobs SET state = ?, done = ? WHERE user = ? AND id = ? AND state = 'pending'", state, now, user, id);
       return 'ok';
     });
@@ -243,7 +270,8 @@ const DIGEST = /^[0-9a-f]{64}$/;
  * reached only by the Worker and by the person's own job object:
  *
  *   POST /newyear/status { user, unlimited }                                      → NewYearStatus
- *   POST /newyear/start  { user, unlimited, id, kind, digest, profile, report? }  → StartResult
+ *   POST /newyear/start  { user, unlimited, id, kind, digest, profile, report?, paid? } → StartResult
+ *   POST /newyear/lock-paid { user, id }                                          → { outcome }
  *   POST /newyear/settle { user, id, state }                                      → { outcome }
  *   POST /newyear/find   { user, id }                                             → { job }
  *   POST /newyear/remove { user, id }                                             → { ok }
@@ -262,8 +290,10 @@ export function newYearApi(path: string, body: Record<string, unknown>, ledger: 
       const profile = String(body.profile ?? '');
       const report = body.report === undefined ? undefined : String(body.report);
       if ((kind !== 'report' && kind !== 'reading') || !DIGEST.test(digest) || !DIGEST.test(profile) || (report !== undefined && !JOB_ID.test(report))) return json({ error: 'body' }, 400);
-      return json(ledger.start(user, { id, kind, digest, profile, ...(report ? { report } : {}) }, unlimited, now));
+      return json(ledger.start(user, { id, kind, digest, profile, ...(report ? { report } : {}), paid: body.paid === true }, unlimited, now));
     }
+    case '/newyear/lock-paid':
+      return json({ outcome: ledger.lockPaid(user, id, now) });
     case '/newyear/settle':
       if (body.state !== 'completed' && body.state !== 'released') return json({ error: 'body' }, 400);
       return json({ outcome: ledger.settle(user, id, body.state, now) });

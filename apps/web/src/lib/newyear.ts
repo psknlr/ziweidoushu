@@ -10,7 +10,7 @@
 import { AREA_NAME, type AreaId, type BirthInput, type NewYearFacts, type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty } from '@ziwei/core';
 import { localStore } from './local-store.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
-import { noteNewYear } from './newyear-status.js';
+import { getNewYear, noteNewYear } from './newyear-status.js';
 
 export interface SavedReading { id: string; at: number; lang: ReportLang; ask: ReadingAsk; reading: NewYearReading }
 /** The chart a report is of: what a reading must be asked with again, unchanged. */
@@ -31,7 +31,7 @@ export interface SavedReport {
   report: NewYearReport;
   readings: SavedReading[];
 }
-export type EndReason = 'timeout' | 'model' | 'check' | 'pick_one' | 'sign_in' | 'busy';
+export type EndReason = 'timeout' | 'model' | 'check' | 'pick_one' | 'sign_in' | 'busy' | 'payment' | 'expired' | 'unknown';
 export interface Waiting {
   id: string;
   user: string;
@@ -42,7 +42,9 @@ export interface Waiting {
   chart: ReportChart;
   report?: string;
   ask?: ReadingAsk;
-  /** it ended without a result: nothing was used, and the person can ask again */
+  /** Records the explicit opt-in for this request only. The watcher only ever reads a job. */
+  usePaid?: true;
+  /** An expired or unknown outcome does not establish whether a credit was used. */
   ended?: { reason: EndReason; pickOne?: string[] };
 }
 /** A question kept for when there is a credit for it. */
@@ -84,7 +86,7 @@ const me = (): string | null => (getTaoAccount().state === 'in' ? (getTaoAccount
 const bodyOf = (w: Waiting): unknown => ({
   requestId: w.id, type: w.kind, lang: w.lang, input: w.chart.input, preset: w.chart.preset, time: w.chart.time, focus: w.chart.focus,
   ...(w.chart.context ? { context: w.chart.context } : {}),
-  ...(w.kind === 'reading' ? { reportId: w.report, reading: w.ask } : {}),
+  ...(w.kind === 'reading' ? { reportId: w.report, reading: w.ask, ...(w.usePaid === true && { usePaid: true }) } : {}),
 });
 
 /**
@@ -95,7 +97,8 @@ async function ask(w: Waiting): Promise<Asked> {
   shelf.set((s) => ({ ...s, waiting: [...s.waiting.filter((x) => x.id !== w.id && !(x.user === w.user && x.ended)), w] }));
   const drop = () => shelf.set((s) => ({ ...s, waiting: s.waiting.filter((x) => x.id !== w.id) }));
   let r = await zixiApi('POST', '/api/newyear/read', bodyOf(w));
-  if (r.status === 0) r = await zixiApi('POST', '/api/newyear/read', bodyOf(w));
+  if (r.status === 0 && !w.usePaid && me() === w.user) r = await zixiApi('POST', '/api/newyear/read', bodyOf(w));
+  if (me() !== w.user) return { ok: false, why: 'sign_in' };
   noteNewYear(r.balance);
   const outcome = typeof r.outcome === 'string' ? r.outcome : '';
   if (outcome === 'ok' || outcome === 'reuse') {
@@ -103,7 +106,7 @@ async function ask(w: Waiting): Promise<Asked> {
     return { ok: true };
   }
   // no word at all: the request may have arrived. It stays, and the watcher finds out what became of it
-  if (r.status === 0) {
+  if (r.status === 0 || (w.usePaid && (r.status >= 500 && !outcome || (r.ok && !outcome)))) {
     kick();
     return { ok: true };
   }
@@ -126,11 +129,16 @@ export function askReport(name: string, chart: ReportChart, lang: ReportLang): P
   return ask({ id: crypto.randomUUID(), user, kind: 'report', at: Date.now(), name, lang, chart });
 }
 
-export async function askReading(of: SavedReport, reading: ReadingAsk, lang: ReportLang): Promise<Asked> {
+export async function askReading(of: SavedReport, reading: ReadingAsk, lang: ReportLang, usePaid = false): Promise<Asked> {
   const user = me();
-  if (!user) return { ok: false, why: 'sign_in' };
+  if (!user || user !== of.user) return { ok: false, why: 'sign_in' };
+  const balance = getNewYear().balance;
+  if (usePaid && (!balance?.generationOn || !balance.hasReport)) return { ok: false, why: 'unavailable' };
+  const paid = usePaid === true && balance?.available === 0 && !balance.unlimited;
+  if (paid && shelf.get().waiting.some(w => w.user === user && w.usePaid && !w.ended)) return { ok: false, why: 'busy' };
   if (!of.chart) return { ok: false, why: 'profile_changed' };
-  const r = await ask({ id: crypto.randomUUID(), user, kind: 'reading', at: Date.now(), name: of.name, lang, chart: of.chart, report: of.id, ask: reading });
+  const r = await ask({ id: crypto.randomUUID(), user, kind: 'reading', at: Date.now(), name: of.name, lang, chart: of.chart, report: of.id, ask: reading, ...(paid && { usePaid: true as const }) });
+  if (me() !== user) return { ok: false, why: 'sign_in' };
   if (r.ok) keepDraft(null);
   else if (r.why === 'invite_required') keepDraft({ user, report: of.id, ask: reading });
   return r;
@@ -143,16 +151,16 @@ interface JobAnswer { state?: string; reason?: EndReason; pickOne?: string[]; go
 /** Look once at a job: its result is put on the shelf. Whether it is still under way. */
 async function look(w: Waiting): Promise<boolean> {
   const r = await zixiApi('GET', `/api/newyear/jobs/${w.id}`);
-  if (r.status === 401 || r.status === 0 || r.status === 429 || r.status >= 500) return true; // not now: asked again
+  if (me() !== w.user || r.status === 409 || r.status === 401 || r.status === 0 || r.status === 429 || r.status >= 500) return true; // not now: asked again
   const done = (ended?: Waiting['ended']) => shelf.set((s) => ({ ...s, waiting: s.waiting.flatMap((x) => (x.id !== w.id ? [x] : ended ? [{ ...x, ended }] : [])) }));
   if (r.status === 404) {
     // the site never got it: a request sent into a dead connection, given a little time first
     if (Date.now() - w.at < 60_000) return true;
-    done({ reason: 'timeout' });
+    done({ reason: w.usePaid ? 'unknown' : 'timeout' });
     return false;
   }
   const j = r as unknown as JobAnswer;
-  if (j.state === 'pending') return true;
+  if (j.state === 'pending' || (w.usePaid && j.state !== 'completed' && j.state !== 'released')) return true;
   if (j.state === 'completed' && j.result) {
     const { result } = j;
     shelf.set((s) => {
@@ -165,7 +173,7 @@ async function look(w: Waiting): Promise<boolean> {
       const reading: SavedReading = { id: w.id, at: result.at, lang: result.lang, ask: w.ask, reading: result.reading };
       return { ...s, waiting, reports: s.reports.map((x) => (x.id === w.report ? { ...x, readings: [reading, ...x.readings.filter((y) => y.id !== w.id)] } : x)) };
     });
-  } else done({ reason: j.gone ? 'timeout' : (j.reason ?? 'model'), ...(j.pickOne ? { pickOne: j.pickOne } : {}) });
+  } else done({ reason: j.gone ? 'expired' : (j.reason ?? (w.usePaid ? 'unknown' : 'model')), ...(j.pickOne ? { pickOne: j.pickOne } : {}) });
   void refreshQuota();
   return false;
 }
@@ -188,7 +196,7 @@ async function turn(): Promise<void> {
   } finally {
     looking = false;
   }
-  if (more) kick(typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 15_000 : 5000);
+  if (more && me()) kick(typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 15_000 : 5000);
 }
 
 /** A report made on another device, while the site still has its copy (a day). */

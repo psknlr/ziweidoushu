@@ -44,6 +44,7 @@
  * stand in for a page later; so the Worker answers it with the page itself.
  */
 
+import { ReadingWallet, readingConfig, publicReadingPay } from './newyear-pay.js';
 import { type PackEnv, packConfig, publicPack } from './count-pack.js';
 export { ZixiPayments } from './count-pack.js';
 import { type Atomic, HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
@@ -565,7 +566,15 @@ export class ZixiPromo {
 
 /** /api/newyear…: what only this module can say — who asks, their tier, their pass — and the two objects. */
 async function newYearRoute(request: Request, env: Env, url: URL): Promise<Response> {
-  if (url.pathname === '/api/newyear') return request.method === 'GET' ? newYearPublic(env) : json({ error: 'method' }, 405);
+  if (url.pathname === '/api/newyear') {
+    if (request.method !== 'GET') return json({ error: 'method' }, 405);
+    const info = newYearPublic(env);
+    if (url.origin === 'https://zixi.impf.ai' && env.NEWYEAR && env.CONSOLE && env.PROMO && newYearRules(env).generationOn &&
+        !APP_MARK.test(request.headers.get('User-Agent') ?? '') && await readingConfig(env)) {
+      return json({ ...await info.json() as Record<string, unknown>, readingCheckout: env.ZIXI_NY_PAY_MODE }, 200);
+    }
+    return info;
+  }
   if (!env.CONSOLE || !env.PROMO || !env.NEWYEAR) return json({ error: 'newyear_off' }, 404);
   const reading = url.pathname === '/api/newyear/read';
   const job = /^\/api\/newyear\/jobs\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1];
@@ -579,6 +588,15 @@ async function newYearRoute(request: Request, env: Env, url: URL): Promise<Respo
   const deps: NewYearDeps = {
     user: who.user,
     unlimited: unlimited(who),
+    canPay: async () => {
+      if (url.origin !== 'https://zixi.impf.ai' || request.headers.get('Origin') !== url.origin ||
+          APP_MARK.test(request.headers.get('User-Agent') ?? '') || !await readingConfig(env)) return false;
+      const res = await store.fetch(new Request('https://newyear.internal/available', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: who.user }),
+      }));
+      if (!res.ok) throw new Error('balance unavailable');
+      return ((await res.json()) as { available?: boolean }).available === true;
+    },
     ledger: (op, body) => promo(env, op, { ...body, user: who.user, unlimited: unlimited(who) }),
     jobs: (method, id, body) => store.fetch(new Request(`https://newyear.internal/${id}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify({ ...body, user: who.user }) } : {}) })),
     auth: async () => {
@@ -601,6 +619,12 @@ async function newYearRoute(request: Request, env: Env, url: URL): Promise<Respo
  */
 export class ZixiNewYear {
   private readonly jobs: NewYearJobs;
+  private wallet?: Promise<ReadingWallet | null>;
+
+  private paid() {
+    return this.wallet ??= readingConfig(this.env).then(configs => configs
+      ? new ReadingWallet(this.state.storage.sql, configs, due => this.state.storage.setAlarm(due)) : null);
+  }
 
   constructor(
     private readonly state: { storage: { sql: Sql; setAlarm(at: number): Promise<void> } },
@@ -612,6 +636,11 @@ export class ZixiNewYear {
       now: () => Date.now(),
       model: 'Tao-R1',
       schedule: (at) => state.storage.setAlarm(at),
+      lockPaid: async id => (await promo<{ outcome: 'ok' | 'ignored' }>(env, 'newyear/lock-paid', { user: this.user(), id })).outcome,
+      pay: async id => {
+        const wallet = await this.paid();
+        return wallet ? wallet.consume(this.user(), id) : 'pending';
+      },
       settle: async (id, end) => (await promo<{ outcome: 'ok' | 'ignored' }>(env, 'newyear/settle', { user: this.user(), id, state: end })).outcome,
       ask: (messages, auth, turn) => this.ask(messages, auth, turn),
     });
@@ -644,9 +673,21 @@ export class ZixiNewYear {
   async fetch(request: Request): Promise<Response> {
     const id = new URL(request.url).pathname.slice(1);
     if (request.method === 'POST') {
-      const { ask, auth, user } = (await request.json()) as { ask: JobAsk; auth: JobAuth; user: string };
+      const { ask, auth, user, paid, intent } = (await request.json()) as {
+        ask: JobAsk; auth: JobAuth; user: string; paid?: boolean; intent?: { amount: number; requestId: string };
+      };
+      if (!USER.test(user)) return json({ error: 'user' }, 400);
       this.state.storage.sql.exec('INSERT INTO whose (one, user) VALUES (1, ?) ON CONFLICT(one) DO NOTHING', user);
-      await this.jobs.start(id, ask, auth);
+      if (user !== this.user()) return json({ error: 'user' }, 409);
+      if (id === 'wallet' || id === 'available') {
+        const wallet = await this.paid();
+        if (!wallet) return json({ error: 'pay_off' }, 404);
+        if (id === 'wallet') return wallet.handle(user, intent);
+        try { return json({ available: await wallet.canPay(user) }, 200); }
+        catch { return json({ error: 'pay_unconfirmed' }, 503); }
+      }
+      if (paid && !await this.paid()) return json({ error: 'pay_off' }, 404);
+      await this.jobs.start(id, ask, auth, paid === true);
       return json({ ok: true }, 202);
     }
     if (request.method === 'DELETE') {
@@ -706,6 +747,21 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (ACCOUNT_PATH.test(url.pathname)) return proxy(request, env, url);
+    if (url.pathname.startsWith('/api/pay/newyear/')) {
+      const unavailable = () => json({ error: 'pay_off' }, 404);
+      if (url.origin !== 'https://zixi.impf.ai' || !env.NEWYEAR || !env.PROMO || !env.CONSOLE ||
+          APP_MARK.test(request.headers.get('User-Agent') ?? '') ||
+          !newYearRules(env).generationOn || !await readingConfig(env)) return unavailable();
+      const who = await person(request, env, url, true);
+      if (who instanceof Response) return who;
+      if (unlimited(who)) return unavailable();
+      try {
+        const account = await promo<NewYearStatus>(env, 'newyear/status', { user: who.user, unlimited: false });
+        if (!account.hasReport || !account.generationOn) return unavailable();
+        const store = env.NEWYEAR.get(env.NEWYEAR.idFromName(`newyear:${who.user}`));
+        return publicReadingPay(request, store, who.user, env.ZIXI_NY_PAY_MODE === 'live');
+      } catch { return json({ error: 'pay_unconfirmed' }, 503); }
+    }
     if (url.pathname.startsWith('/api/pay/')) {
       if (!packConfig(env) || !env.PAYMENTS || !['/api/pay/catalog', '/api/pay/quota', '/api/pay/purchase', '/api/pay/inspect-products'].includes(url.pathname))
         return json({ error: 'pay_off' }, 404);

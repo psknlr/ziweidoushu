@@ -142,11 +142,11 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
     setAsk(a);
     if (a) setTab('readings');
   };
-  const start = async (a: ReadingAsk | null = ask) => {
-    if (!a) return;
+  const start = async (a: ReadingAsk | null = ask, usePaid = false) => {
+    if (!a || busy) return;
     setBusy(true);
     setProblem(null);
-    const r = await askReading(report, { ...a, question: a.question.trim() }, lang);
+    const r = await askReading(report, { ...a, question: a.question.trim() }, lang, usePaid);
     setBusy(false);
     if (r.ok) setAsk(null);
     else setProblem(refusedWords(r, lang));
@@ -195,10 +195,11 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
             lang={lang} report={report.report} focus={report.focus} readings={report.readings} ask={ask} onAskChange={put} saved={draft}
             available={balance?.available ?? 0} perReferral={balance?.perReferral ?? 0} campaignOn={balance?.campaignOn ?? false} unlimited={balance?.unlimited ?? false} generationOn={balance?.generationOn ?? false}
             busy={busy || !balance} problem={problem} rechoose={rechoose}
+            paid={balance?.hasReport && !waiting.some(w => w.usePaid && !w.ended) ? { user: report.user, onUse: () => void start(ask, true) } : undefined}
             waiting={waiting.map((w) => (
               <Writing
-                key={w.id} lang={lang} kind="reading" ended={w.ended ? endedWords(w.ended.reason, lang) : null} picks={w.ended?.pickOne ?? []} onClose={() => dismiss(w.id)}
-                onAgain={() => { dismiss(w.id); void start(w.ask); }}
+                key={w.id} lang={lang} kind="reading" paid={w.usePaid} ended={w.ended ? endedWords(w.ended.reason, lang) : null} picks={w.ended?.pickOne ?? []} onClose={() => dismiss(w.id)}
+                onAgain={() => { dismiss(w.id); if (w.usePaid) put(w.ask ?? null); else void start(w.ask); }}
                 onPick={(q) => { dismiss(w.id); put({ kind: w.ask?.kind ?? 'topic', ...(w.ask ?? {}), question: q.slice(0, 300) }); }}
               />
             ))}
@@ -209,7 +210,7 @@ function MyReport({ report, waiting, draft, choices, contact, onNavigate, onAnot
       <div className="ny-row ny-tools">
         <button type="button" className="chip-btn" onClick={() => void saveTextFile('zixi-2027.md', reportText(report), 'text/markdown')}>{T.export[lang]}</button>
         {balance?.unlimited && balance.generationOn && <button type="button" className="chip-btn" onClick={onAnother}>{T.another[lang]}</button>}
-        <button type="button" className="chip-btn danger" onClick={() => setRemoving(true)}>{T.remove[lang]}</button>
+        <button type="button" className="chip-btn danger" disabled={busy || waiting.some(w => w.usePaid && !w.ended)} onClick={() => setRemoving(true)}>{T.remove[lang]}</button>
       </div>
       {removing && (
         <div className="ny-box" role="alertdialog" aria-label={T.remove[lang]}>
