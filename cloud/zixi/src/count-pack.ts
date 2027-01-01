@@ -209,7 +209,7 @@ export class CountLedger {
     const buy = task === 'purchase';
     if ((this.cfg.mode !== 'live' && buy) || (this.cfg.mode === 'inspect' && task === 'redeem')) return fail('unavailable');
     if (!str(input.requestId, 96) || !(buy ? UUID : DELIVERY).test(input.requestId)) return fail('id', 400);
-    if (buy && !str(input.skuId, 32)) return fail('sku', 400);
+    if (buy && !this.cfg.newYear && !str(input.skuId, 32)) return fail('sku', 400);
     if (task === 'redeem' && (!str(input.reason, 256) || /[\u0000-\u001f]/.test(input.reason))) return fail('reason', 400);
     const id = (buy ? 'p:' : 'c:') + input.requestId;
     const signature = JSON.stringify([user, input.skuId, input.reason]);
@@ -232,14 +232,17 @@ export class CountLedger {
   private async perform(task: Task, id: string, identity: RecordData, input: RecordData): Promise<Reply> {
     const old = this.read(id);
     const orig = old && this.match(old, String(identity.external_buyer_id));
-    if (orig && ((task === 'purchase' && orig.sku_id !== input.skuId) ||
+    if (orig && ((task === 'purchase' && !this.cfg.newYear && orig.sku_id !== input.skuId) ||
         (task === 'redeem' && orig.consume_reason !== input.reason))) return fail('conflict');
     if (task === 'purchase') {
       if (old?.receipt && JSON.parse(old.receipt).expiresAt <= Date.now()) return fail('expired');
       const catalog = await catalogue(this.call, this.cfg);
       if (!catalog.sale) return fail('unavailable');
-      if (!catalog.options.some((s) => s.skuId === input.skuId)) return fail('sku_unavailable');
-      const args = orig ?? { ...identity, out_request_no: 'buy_' + crypto.randomUUID(), sku_id: input.skuId, callback_url: this.cfg.newYear ? 'https://zixi.impf.ai/?view=you&ny_pay=return' : CALLBACK };
+      // Each pinned New Year product has exactly one verified option. Select it here,
+      // inside the journal, without a second round trip. Never change a retry's SKU.
+      const skuId = this.cfg.newYear ? catalog.options[0]?.skuId : input.skuId;
+      if (!skuId || (orig && orig.sku_id !== skuId) || !catalog.options.some((s) => s.skuId === skuId)) return fail('sku_unavailable');
+      const args = orig ?? { ...identity, out_request_no: 'buy_' + crypto.randomUUID(), sku_id: skuId, callback_url: this.cfg.newYear ? 'https://zixi.impf.ai/?view=you&ny_pay=return' : CALLBACK };
       if (!old) this.save(id, args, 0);
       // Keep purchase tokens out of storage. The same key always addresses the same provider intent.
       const result = purchaseLinks(await this.call('purchase.create', args));

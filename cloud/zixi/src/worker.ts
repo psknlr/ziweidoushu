@@ -44,12 +44,13 @@
  * stand in for a page later; so the Worker answers it with the page itself.
  */
 
+import { withCheckoutImage } from './checkout-qr.js';
 import { ReadingWallet, readingConfig, publicReadingPay } from './newyear-pay.js';
 import { type PackEnv, packConfig, publicPack } from './count-pack.js';
 export { ZixiPayments } from './count-pack.js';
 import { type Atomic, HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
 import { NewYearLedger, type NewYearStatus } from './newyear-ledger.js';
-import { type NewYearDeps, type NewYearEnv, newYearJob, newYearPublic, newYearRead, newYearRules } from './newyear.js';
+import { type NewYearDeps, type NewYearEnv, matchReport, newYearJob, newYearPublic, newYearRead, newYearRules } from './newyear.js';
 import { CALL_MS, CALL_TOKENS, type JobAsk, type JobAuth, ModelError, NewYearJobs, readAnswer, type Said, SILENT_MS, THINK_MS } from './newyear-jobs.js';
 import { type Admission, CODE, PROMO_RULES, PromoCore, type PromoRules, type PromoStatus, TURN, promoApi } from './promo.js';
 
@@ -576,7 +577,8 @@ async function newYearRoute(request: Request, env: Env, url: URL): Promise<Respo
     return info;
   }
   if (!env.CONSOLE || !env.PROMO || !env.NEWYEAR) return json({ error: 'newyear_off' }, 404);
-  const reading = url.pathname === '/api/newyear/read';
+  const matching = url.pathname === '/api/newyear/match';
+  const reading = matching || url.pathname === '/api/newyear/read';
   const job = /^\/api\/newyear\/jobs\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1];
   if (!reading && !job) return json({ error: 'not_found' }, 404);
   if (reading && request.method !== 'POST') return json({ error: 'method' }, 405);
@@ -610,6 +612,7 @@ async function newYearRoute(request: Request, env: Env, url: URL): Promise<Respo
       return { pass, headers };
     },
   };
+  if (matching) return matchReport(request, deps);
   return reading ? newYearRead(request, deps) : newYearJob(request.method, job as string, url.searchParams.get('report') === '1', deps);
 }
 
@@ -770,7 +773,8 @@ export default {
         const account = await promo<NewYearStatus>(env, 'newyear/status', { user: who.user, unlimited: false });
         if (!account.hasReport || !account.generationOn) return unavailable();
         const store = env.NEWYEAR.get(env.NEWYEAR.idFromName(`newyear:${who.user}`));
-        return publicReadingPay(request, store, who.user, env.ZIXI_NY_PAY_MODE === 'live');
+        const response = await publicReadingPay(request, store, who.user, env.ZIXI_NY_PAY_MODE === 'live');
+        return url.pathname.endsWith('/purchase') ? await withCheckoutImage(response) : response;
       } catch { return json({ error: 'pay_unconfirmed' }, 503); }
     }
     if (url.pathname.startsWith('/api/pay/')) {

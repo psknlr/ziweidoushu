@@ -10,7 +10,7 @@
  * asked and the birth details; the tier, the balance, the chart and the price are the server's. The person's questions
  * a day are neither asked nor touched.
  */
-import { AREAS, PRESETS, outOfScope, type AreaId, type BirthInput, type ReadingAsk, type ReadingKind } from '@ziwei/core';
+import { AREAS, PRESETS, outOfScope, type AreaId, type BirthInput, type NewYearFacts, type ReadingAsk, type ReadingKind } from '@ziwei/core';
 import type { JobAsk, JobAuth, JobView } from './newyear-jobs.js';
 import { JOB_ID, NEW_YEAR_RULES, type LedgerJob, type NewYearRules, type NewYearStatus, type StartResult } from './newyear-ledger.js';
 
@@ -80,7 +80,9 @@ export function askOf(body: unknown): { id: string; ask: JobAsk } | { error: str
   const kind = body.type;
   if (kind !== 'report' && kind !== 'reading') return { error: 'type' };
   const input = birthOf(body.input);
-  if (!input) return { error: 'birth' };
+  const restored = kind === 'reading' && body.input === undefined && isData(body.restoredFacts);
+  if (!input && !restored) return { error: 'birth' };
+  if (input && body.restoredFacts !== undefined) return { error: 'birth' };
   const preset = String(body.preset ?? '');
   if (!Object.hasOwn(PRESETS, preset)) return { error: 'preset' };
   if (body.lang !== 'en' && body.lang !== 'zh') return { error: 'lang' };
@@ -90,7 +92,7 @@ export function askOf(body: unknown): { id: string; ask: JobAsk } | { error: str
   if (context === null) return { error: 'context' };
   // someone in danger is not written a letter about their year
   if (outOfScope(context) === 'crisis') return { error: 'out_of_scope', scope: 'crisis' };
-  const ask: JobAsk = { kind, year: NEW_YEAR, lang: body.lang, input, preset, time: body.time, focus: body.focus, ...(context ? { context } : {}) };
+  const ask: JobAsk = { kind, year: NEW_YEAR, lang: body.lang, ...(input ? { input } : { restoredFacts: body.restoredFacts as NewYearFacts }), preset, time: body.time, focus: body.focus, ...(context ? { context } : {}) };
   if (kind === 'report') return { id, ask };
 
   const report = String(body.reportId ?? '');
@@ -113,7 +115,11 @@ const hex = (bytes: ArrayBuffer): string => Array.from(new Uint8Array(bytes), (b
 const digest = async (value: unknown): Promise<string> => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value))));
 
 /** The same details in the same order whatever order they came in: birthOf builds them so. */
-export const profileDigest = (ask: JobAsk): Promise<string> => digest([ask.input, ask.preset, ask.time, ask.year]);
+const proof = (id: string, facts: NewYearFacts, preset: string, time: string) =>
+  digest(['report-facts-v1', NEW_YEAR, id, preset, time, facts]);
+export const profileDigest = (ask: JobAsk): Promise<string> => ask.restoredFacts && ask.report
+  ? proof(ask.report, ask.restoredFacts, ask.preset, ask.time)
+  : digest([ask.input, ask.preset, ask.time, ask.year]);
 export const askDigest = (ask: JobAsk): Promise<string> => digest(ask);
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}): Response =>
@@ -142,6 +148,26 @@ const STATUS: Record<StartResult['outcome'], number> = {
   ok: 202, reuse: 200, gift_unavailable: 200, report_required: 200, invite_required: 200, id_conflict: 409, profile_changed: 409, busy: 429, generation_off: 503,
 };
 
+// Preflight never reserves a job or talks to Alipay. No digest leaves the server.
+export async function matchReport(request: Request, deps: NewYearDeps): Promise<Response> {
+  try {
+    const raw = await request.text();
+    if (raw.length > MOST_READ) return json({ error: 'too_large' }, 413);
+    const v: unknown = JSON.parse(raw);
+    if (!isData(v) || typeof v.reportId !== 'string' || !JOB_ID.test(v.reportId) ||
+        typeof v.preset !== 'string' || typeof v.time !== 'string') return json({ error: 'fields' }, 400);
+    const input = birthOf(v.input);
+    const restored = !input && isData(v.restoredFacts);
+    if (!input && !restored) return json({ error: 'fields' }, 400);
+    const hash = restored ? await proof(v.reportId, v.restoredFacts as NewYearFacts, v.preset, v.time)
+      : await digest([input, v.preset, v.time, NEW_YEAR]);
+    const match = await deps.ledger<{ ok: boolean }>('newyear/matches', { id: v.reportId, digest: hash, restored });
+    return json({ matched: match.ok });
+  } catch (error) {
+    return error instanceof SyntaxError ? json({ error: 'body' }, 400) : down('match', error);
+  }
+}
+
 export async function newYearRead(request: Request, deps: NewYearDeps): Promise<Response> {
   const raw = await request.text();
   if (raw.length > MOST_READ) return json({ error: 'too_large' }, 413);
@@ -156,7 +182,7 @@ export async function newYearRead(request: Request, deps: NewYearDeps): Promise<
   const { id, ask } = asked;
   let started: StartResult;
   try {
-    const claim = { id, kind: ask.kind, digest: await askDigest(ask), profile: await profileDigest(ask), ...(ask.report ? { report: ask.report } : {}) };
+    const claim = { id, kind: ask.kind, digest: await askDigest(ask), profile: await profileDigest(ask), restored: !!ask.restoredFacts, ...(ask.report ? { report: ask.report } : {}) };
     started = await deps.ledger<StartResult>('newyear/start', claim);
     if (started.outcome === 'invite_required' && ask.kind === 'reading' && !deps.unlimited &&
         isData(body) && body.usePaid === true && await deps.canPay?.() === true) {
@@ -219,7 +245,18 @@ export async function newYearJob(method: string, id: string, forGood: boolean, d
     // The ledger may have committed before its acknowledgement reached the job.
     if (job.basis === 'paid' && view?.state === 'pending' && !view.needsPass) return json({ ...base, state: 'pending' });
     // charged: the result, or, a day later, only that it was
-    if (job.state === 'completed') return json({ ...base, state: 'completed', ...(view?.result ? { result: view.result, until: view.until } : { gone: true }) });
+    if (job.state === 'completed') {
+      const result = view?.result;
+      let restorable = false;
+      if (job.kind === 'report' && result?.kind === 'report') {
+        // Verifiable on another device without retaining or returning raw birth details.
+        const hash = await proof(id, result.facts, result.facts.school.preset, result.facts.time);
+        const binding = await deps.ledger<{ ok: boolean }>('newyear/bind', { id, digest: hash });
+        if (!binding.ok) return json({ error: 'not_found' }, 404);
+        restorable = true;
+      }
+      return json({ ...base, state: 'completed', ...(restorable ? { restorable } : {}), ...(result ? { result, until: view?.until } : { gone: true }) });
+    }
     // a long text outlived the relay's pass: the person is here, so it gets a new one and is written on
     if (view?.needsPass) {
       const auth = await deps.auth();

@@ -135,6 +135,12 @@ describe('asking, waiting and keeping', () => {
     expect(fetch.mock.calls[0]![0]).toBe('/api/pay/newyear/purchase');
     expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ amount: 3, requestId: intent.requestId });
     await expect(purchaseReading(ANN, signal, intent)).rejects.toThrow();
+    const qrImage = 'data:image/png;base64,AAAB';
+    fetch.mockResolvedValueOnce(Response.json({ ...link, qrImage }));
+    expect((await purchaseReading(ANN, signal, intent)).qrImage).toBe(qrImage);
+    fetch.mockResolvedValueOnce(Response.json({ ...link, qrImage: 'data:image/svg+xml;base64,AAAB' }));
+    expect(await purchaseReading(ANN, signal, intent)).toEqual(link);
+    expect(JSON.stringify(readingIntent(ANN))).not.toContain('alipay');
   });
 
   test('credits that came are said once, and never for what was there before', () => {

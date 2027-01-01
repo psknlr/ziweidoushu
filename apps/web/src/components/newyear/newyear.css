@@ -188,3 +188,8 @@
   .ny-card.lead { grid-template-columns: 1fr; gap: 8px; }
   .ny-choices { grid-column: 1; }
 }
+.ny-card .ny-shop-shortcut { grid-column: 2; display: flex; width: 100%; padding: 10px 14px; }
+.ny-card.month .ny-shop-shortcut { margin: 12px 0 8px; }
+@media (max-width: 650px) {
+  .ny-card .ny-shop-shortcut { grid-column: 1 / -1; }
+}

@@ -21,7 +21,7 @@ export interface NavigateTarget {
   castle?: boolean;
   chartReading?: boolean;
   /** a part of the view to bring into sight once it is open (its element id) */
-  anchor?: 'invite';
+  anchor?: 'invite' | 'ny-shop';
 }
 
 export interface TodayViewProps {
