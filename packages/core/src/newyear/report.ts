@@ -11,7 +11,7 @@ import { factsForMonth, type NewYearFacts, type NewYearSystem } from './facts.js
 import { ZH_CN } from '../keys.js';
 
 export type ReportLang = 'en' | 'zh';
-export const NEW_YEAR_PROMPT = 'ny27-1';
+export const NEW_YEAR_PROMPT = 'ny27-2';
 
 export interface NewYearArea { id: AreaId; headline: string; opportunity: string; constraint: string; action: string; example?: string; refs: string[] }
 export interface NewYearMonth { month: number; observation: string; action: string; refs: string[] }
@@ -95,7 +95,7 @@ const RULES: Record<ReportLang, string[]> = {
 
 const REPORT_SHAPE = `{
   "title": string,
-  "letter": [string, string, string],
+  "letter": [string, string, string, ...],
   "overlooked": string,
   "systems": [{ "system": "ziwei" | "bazi" | "astro", "text": string, "refs": [id] }],
   "areas": [{ "id": "career" | "finances" | "relationships" | "family" | "learning" | "routines", "headline": string, "opportunity": string, "constraint": string, "action": string, "example": string, "refs": [id] }],
@@ -106,9 +106,9 @@ const REPORT_SHAPE = `{
 }`;
 const READING_SHAPE = `{
   "title": string,
-  "answer": [string, string],
+  "answer": [string, string, ...],
   "basis": { "text": string, "refs": [id] },
-  "situations": [{ "when": string, "then": string }, { "when": string, "then": string }],
+  "situations": [{ "when": string, "then": string }, { "when": string, "then": string }, ...],
   "words": string,
   "check": string
 }`;
@@ -125,23 +125,23 @@ export function reportMessages(facts: NewYearFacts, ask: ReportAsk): ChatLine[] 
   const systems = [...new Set(facts.facts.map((f) => f.system))];
   const wants = zh
     ? [
-        `写一份 ${facts.year} 年度报告,正文合计约 2000–2400 个汉字。JSON 结构:`, REPORT_SHAPE,
+        `写一份 ${facts.year} 年度报告。篇幅没有上限:每一部分都写到把话说完整、说清楚为止,不要为了简短而省略、概括或中途收尾。JSON 结构:`, REPORT_SHAPE,
         '- title:一句话的年度主题,不超过 20 字,单独读也成立。',
-        '- letter:三段,回应读者最在意的方面,说明这个主题为什么与这位读者有关。',
+        '- letter:至少三段,回应读者最在意的方面,说明这个主题为什么与这位读者有关。',
         '- overlooked:一个读者可能忽略的条件。',
-        `- systems:依次写 ${systems.join('、')},各一段:先说依据,再说传统联想,再提一个现实里的问题;说明单凭一个符号不能断定一年。`,
+        `- systems:依次写 ${systems.join('、')},各自充分展开:先说依据,再说传统联想,再提一个现实里的问题;说明单凭一个符号不能断定一年。`,
         '- areas:六个方面各一条,顺序照上;opportunity 是可以把握的,constraint 是受限或要留意的,action 是一件具体的小事。读者最在意的那一条另写 example,其他各条 example 留空字符串。',
-        '- seasons:四个季度的主题,各一句。months:十二个月各一句观察、一个行动。',
+        '- seasons:四个季度的主题,各一句。months:十二个月都要写,各有观察和行动,都展开说清楚。',
         '- actions:全年三件事。questions:从正文引出的三个可以继续深问的问题,第一个属于读者最在意的方面。',
       ]
     : [
-        `Write an outlook for ${facts.year}, about 1,300 to 1,700 words in all. The JSON shape:`, REPORT_SHAPE,
+        `Write an outlook for ${facts.year}. There is no upper limit on its length: develop every part until what it has to say is said in full, and never shorten, summarise or break off to save space. The JSON shape:`, REPORT_SHAPE,
         '- title: the year’s theme in one line of at most ten words that stands on its own.',
-        '- letter: three paragraphs that speak to the reader’s priority and say why the theme matters to this reader.',
+        '- letter: at least three paragraphs that speak to the reader’s priority and say why the theme matters to this reader.',
         '- overlooked: one condition the reader may be overlooking.',
-        `- systems: one paragraph each for ${systems.join(', ')}, in that order: the evidence, the traditional theme, then a question for real life. Say that one symbol alone cannot tell how a year will go.`,
+        `- systems: one developed text each for ${systems.join(', ')}, in that order: the evidence, the traditional theme, then a question for real life. Say that one symbol alone cannot tell how a year will go.`,
         '- areas: all six, in the order given. opportunity is what is open, constraint is what limits or needs care, action is one small concrete thing. Write an example for the reader’s priority; leave "example" an empty string for the others.',
-        '- seasons: a theme for each quarter, one line each. months: one observation and one action for each of the twelve.',
+        '- seasons: a theme for each quarter, one line each. months: all twelve, each with an observation and an action, both developed in full.',
         '- actions: three for the year. questions: three that the text itself raises, the first about the reader’s priority.',
       ];
   return [
@@ -164,15 +164,15 @@ export function readingMessages(facts: NewYearFacts, ask: ReadingAsk & { lang: R
     : ask.area ? (zh ? `只谈一个方面:${AREA_NAME[ask.area].zh}。` : `One topic only: ${AREA_NAME[ask.area].en}.`) : '';
   const wants = zh
     ? [
-        '写一篇深入解读,合计约 600–800 个汉字。JSON 结构:', READING_SHAPE,
-        '- answer:先直接回答,再展开,两到三段。basis:为什么从这里谈起,引用依据。',
-        '- situations:两种可能的处境,各给一个做法。words:一段可以直接说出口的话。check:之后用什么来判断有没有用。',
+        '写一篇深入解读。篇幅没有上限:写到把问题回答完整为止,不要为了简短而省略、概括或中途收尾。JSON 结构:', READING_SHAPE,
+        '- answer:先直接回答,再充分展开,段数不限。basis:为什么从这里谈起,引用依据。',
+        '- situations:至少两种可能的处境,各给一个做法。words:一段可以直接说出口的话。check:之后用什么来判断有没有用。',
         '如果问题里其实有几个不同的主题,只输出 {"pickOne": ["问题一", "问题二"]},请读者选一个。',
       ]
     : [
-        'Write one in-depth reading, about 380 to 550 words in all. The JSON shape:', READING_SHAPE,
-        '- answer: the direct answer first, then two or three short paragraphs. basis: why start here, resting on the evidence.',
-        '- situations: two possible situations with what to do in each. words: something the reader could actually say aloud. check: how to judge later whether it helped.',
+        'Write one in-depth reading. There is no upper limit on its length: go on until the question is answered in full, and never shorten, summarise or break off to save space. The JSON shape:', READING_SHAPE,
+        '- answer: the direct answer first, then as many paragraphs as it takes to develop it. basis: why start here, resting on the evidence.',
+        '- situations: at least two possible situations with what to do in each. words: something the reader could actually say aloud. check: how to judge later whether it helped.',
         'If the question really holds several different topics, answer only {"pickOne": ["first question", "second question"]} so that the reader can choose one.',
       ];
   return [
@@ -208,17 +208,42 @@ const isData = (v: unknown): v is Data => !!v && typeof v === 'object' && !Array
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
 
+/**
+ * A JSON text with its strings put right: a line break or a quotation mark written as it is inside one, which a model
+ * does the more often the longer it writes. A mark ends a string only where the JSON goes on after it.
+ */
+function mended(json: string): string {
+  let out = '';
+  let inside = false;
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i]!;
+    if (!inside) {
+      inside = c === '"';
+      out += c;
+    } else if (c === '\\') out += c + (json[++i] ?? '');
+    else if (c === '"') {
+      inside = !/^\s*(?:[,}\]:]|$)/.test(json.slice(i + 1, i + 200));
+      out += inside ? '\\"' : c;
+    } else out += c === '\n' ? '\\n' : c === '\r' ? '' : c === '\t' ? '\\t' : c;
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
+}
+
 /** The JSON object of an answer, with or without a code fence or a word before it; null when there is none. */
 export function jsonOf(answer: string): Data | null {
   const start = answer.indexOf('{');
   const end = answer.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
-  try {
-    const v: unknown = JSON.parse(answer.slice(start, end + 1));
-    return isData(v) ? v : null;
-  } catch {
-    return null;
+  const json = answer.slice(start, end + 1);
+  for (const read of [() => json, () => mended(json)]) {
+    try {
+      const v: unknown = JSON.parse(read());
+      return isData(v) ? v : null;
+    } catch {
+      // as it came, and then with its strings put right
+    }
   }
+  return null;
 }
 
 /** Predictions and advice this edition never gives, whoever writes them. */
@@ -241,10 +266,10 @@ function named(all: string, lang: ReportLang): { stars: string[]; gods: string[]
 /** How long a text is, as its language counts: characters without spaces, or words. */
 export const lengthOf = (t: string, lang: ReportLang): number => (lang === 'zh' ? t.replace(/\s/g, '').length : t.split(/\s+/).filter(Boolean).length);
 
-/** The bounds a delivered text must be within; wider than what is asked for, narrow enough to catch a stub. */
-export const LENGTHS: Record<'report' | 'reading', Record<ReportLang, [number, number]>> = {
-  report: { zh: [1500, 3600], en: [850, 2600] },
-  reading: { zh: [420, 1300], en: [260, 900] },
+/** The least a delivered text holds, to catch a stub. There is no most: however long it is, it is delivered whole. */
+export const LEAST: Record<'report' | 'reading', Record<ReportLang, number>> = {
+  report: { zh: 1500, en: 850 },
+  reading: { zh: 420, en: 260 },
 };
 
 export interface Checked<T> { ok: T | null; problems: string[] }
@@ -265,12 +290,11 @@ function common(all: string, refs: string[], facts: NewYearFacts, lang: ReportLa
   if (lost.length) out.push(`the text names what the evidence does not hold: ${lost.slice(0, 8).join(', ')}`);
   const bad = FORBIDDEN[lang].exec(all);
   if (bad) out.push(`a prediction or advice that is not given here: "${bad[0]}"`);
-  const [least, most] = LENGTHS[kind][lang];
   const n = lengthOf(all, lang);
-  if (n < least || n > most) out.push(`the text is ${n} long; it must be between ${least} and ${most}`);
+  if (n < LEAST[kind][lang]) out.push(`the text is only ${n} ${lang === 'zh' ? 'characters' : 'words'} long: develop every part in full`);
   // written in the language asked for
   const han = (all.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  if (lang === 'zh' ? han < all.length * 0.4 : han > 12) out.push(`the text is not in ${lang === 'zh' ? 'Chinese' : 'English'}`);
+  if (lang === 'zh' ? han < all.length * 0.4 : han > Math.max(12, all.length * 0.01)) out.push(`the text is not in ${lang === 'zh' ? 'Chinese' : 'English'}`);
   return out;
 }
 
@@ -330,8 +354,8 @@ export function checkReport(raw: unknown, facts: NewYearFacts, ask: ReportAsk): 
     if (late.length) problems.push(`months.${m} refers to another month’s facts: ${late.join(', ')}`);
   }
 
-  report.actions = (Array.isArray(raw.actions) ? raw.actions.filter(isData) : []).map((a) => ({ title: text(a.title), detail: text(a.detail) })).filter((a) => a.title && a.detail).slice(0, 3);
-  if (report.actions.length !== 3) problems.push('actions needs three items');
+  report.actions = (Array.isArray(raw.actions) ? raw.actions.filter(isData) : []).map((a) => ({ title: text(a.title), detail: text(a.detail) })).filter((a) => a.title && a.detail);
+  if (report.actions.length < 3) problems.push('actions needs three items');
   report.questions = (Array.isArray(raw.questions) ? raw.questions.filter(isData) : [])
     .map((q) => ({ area: (AREAS as readonly string[]).includes(text(q.area)) ? (text(q.area) as AreaId) : ask.focus, text: text(q.text) }))
     .filter((q) => q.text && !outOfScope(q.text)).slice(0, 3);
@@ -358,7 +382,7 @@ export function checkReading(raw: unknown, facts: NewYearFacts, ask: ReadingAsk 
     title: text(raw.title),
     answer: texts(raw.answer),
     basis: { text: text(basis.text), refs: [...new Set(texts(basis.refs))] },
-    situations: (Array.isArray(raw.situations) ? raw.situations.filter(isData) : []).map((s) => ({ when: text(s.when), then: text(s.then) })).filter((s) => s.when && s.then).slice(0, 3),
+    situations: (Array.isArray(raw.situations) ? raw.situations.filter(isData) : []).map((s) => ({ when: text(s.when), then: text(s.then) })).filter((s) => s.when && s.then),
     words: text(raw.words),
     check: text(raw.check),
   };

@@ -50,7 +50,7 @@ export { ZixiPayments } from './count-pack.js';
 import { type Atomic, HISTORY_LIMITS, HistoryCore, historyApi, type Sql } from './history.js';
 import { NewYearLedger, type NewYearStatus } from './newyear-ledger.js';
 import { type NewYearDeps, type NewYearEnv, newYearJob, newYearPublic, newYearRead, newYearRules } from './newyear.js';
-import { CALL_MS, type JobAsk, type JobAuth, ModelError, NewYearJobs, readAnswer } from './newyear-jobs.js';
+import { CALL_MS, CALL_TOKENS, type JobAsk, type JobAuth, ModelError, NewYearJobs, readAnswer, type Said, SILENT_MS, THINK_MS } from './newyear-jobs.js';
 import { type Admission, CODE, PROMO_RULES, PromoCore, type PromoRules, type PromoStatus, TURN, promoApi } from './promo.js';
 
 /** The Workers types this module needs, declared here instead of depending on @cloudflare/workers-types. */
@@ -642,7 +642,7 @@ export class ZixiNewYear {
         return wallet ? wallet.consume(this.user(), id) : 'pending';
       },
       settle: async (id, end) => (await promo<{ outcome: 'ok' | 'ignored' }>(env, 'newyear/settle', { user: this.user(), id, state: end })).outcome,
-      ask: (messages, auth, turn) => this.ask(messages, auth, turn),
+      ask: (messages, auth, turn, lean) => this.ask(messages, auth, turn, lean),
     });
   }
 
@@ -650,31 +650,38 @@ export class ZixiNewYear {
     return String(this.state.storage.sql.exec('SELECT user FROM whose').toArray()[0]?.user ?? '');
   }
 
-  private async ask(messages: unknown[], auth: JobAuth, turn: string): Promise<string> {
+  private async ask(messages: unknown[], auth: JobAuth, turn: string, lean: boolean): Promise<Said> {
     const base = (this.env.RELAY_URL || 'https://chat-api.impf.ai').replace(/\/+$/, '');
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), CALL_MS);
+    const stop = (): void => abort.abort();
+    const whole = setTimeout(stop, CALL_MS);
+    const think = setTimeout(stop, THINK_MS);
+    let silent = setTimeout(stop, SILENT_MS);
     try {
       const ask = new Request(`${base}/v1/chat/completions`, {
         method: 'POST',
         headers: { ...auth.headers, 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Tao-Account': auth.pass, 'X-Tao-Turn': turn },
-        body: JSON.stringify({ model: 'Tao-R1', messages, stream: true, stream_options: { include_usage: true }, max_completion_tokens: 24_000 }),
+        body: JSON.stringify({ model: 'Tao-R1', messages, stream: true, stream_options: { include_usage: true }, max_completion_tokens: CALL_TOKENS, ...(lean ? { thinking: { type: 'disabled' } } : {}) }),
         signal: abort.signal,
       });
-      return await readAnswer(await (this.env.RELAY ? this.env.RELAY.fetch(ask) : fetch(ask)));
+      return await readAnswer(await (this.env.RELAY ? this.env.RELAY.fetch(ask) : fetch(ask)), abort.signal, (begun) => {
+        clearTimeout(silent);
+        silent = setTimeout(stop, SILENT_MS);
+        if (begun) clearTimeout(think);
+      });
     } catch (error) {
       if (error instanceof ModelError) throw error;
       throw new ModelError(abort.signal.aborted ? 'timeout' : 'model');
     } finally {
-      clearTimeout(timer);
+      for (const timer of [whole, think, silent]) clearTimeout(timer);
     }
   }
 
   async fetch(request: Request): Promise<Response> {
     const id = new URL(request.url).pathname.slice(1);
     if (request.method === 'POST') {
-      const { ask, auth, user, paid, intent } = (await request.json()) as {
-        ask: JobAsk; auth: JobAuth; user: string; paid?: boolean; intent?: { amount: number; requestId: string };
+      const { ask, auth, user, paid, intent, renew } = (await request.json()) as {
+        ask: JobAsk; auth: JobAuth; user: string; paid?: boolean; renew?: JobAuth; intent?: { amount: number; requestId: string };
       };
       if (!USER.test(user)) return json({ error: 'user' }, 400);
       this.state.storage.sql.exec('INSERT INTO whose (one, user) VALUES (1, ?) ON CONFLICT(one) DO NOTHING', user);
@@ -685,6 +692,10 @@ export class ZixiNewYear {
         if (id === 'wallet') return wallet.handle(user, intent);
         try { return json({ available: await wallet.canPay(user) }, 200); }
         catch { return json({ error: 'pay_unconfirmed' }, 503); }
+      }
+      if (renew) {
+        await this.jobs.renew(id, renew);
+        return json({ ok: true }, 202);
       }
       if (paid && !await this.paid()) return json({ error: 'pay_off' }, 404);
       await this.jobs.start(id, ask, auth, paid === true);

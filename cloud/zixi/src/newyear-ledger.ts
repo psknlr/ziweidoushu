@@ -34,7 +34,7 @@ export interface NewYearRules {
   /** jobs of one account under way at once */
   atOnce: number;
 }
-export const NEW_YEAR_RULES: NewYearRules = { campaign: 'ny2027', campaignOn: false, grantsOn: false, generationOn: false, perReferral: 2, jobMs: 10 * 60_000, atOnce: 3 };
+export const NEW_YEAR_RULES: NewYearRules = { campaign: 'ny2027', campaignOn: false, grantsOn: false, generationOn: false, perReferral: 2, jobMs: 45 * 60_000, atOnce: 3 };
 
 export type JobKind = 'report' | 'reading';
 /** The paid balance is held by the payment provider, separate from invitation credits. */

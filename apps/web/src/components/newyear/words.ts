@@ -84,7 +84,7 @@ export const T = {
   askMonth: { en: 'Ask about this month', zh: '就这个月提问' },
   dates: { en: 'Chart periods this month', zh: '本月的历法区间' },
   datesNote: { en: 'These are calendar periods of each tradition. The action above is a suggestion for your own plans.', zh: '这些是各传统历法的区间；上面的行动只是给你自己安排的建议。' },
-  yourActions: { en: 'Three things to look back on', zh: '到年底可以回看的三件事' },
+  yourActions: { en: 'Things to look back on', zh: '到年底可以回看的事' },
   toToday: { en: 'Add to Today', zh: '加入今日' },
   checkOn: { en: 'Check in on', zh: '回看日期' },
   added: { en: 'Added. It will show in Today from the date you chose.', zh: '已加入，会从你选的日期起出现在“今日”。' },

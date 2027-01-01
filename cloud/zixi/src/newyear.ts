@@ -15,8 +15,8 @@ import type { JobAsk, JobAuth, JobView } from './newyear-jobs.js';
 import { JOB_ID, NEW_YEAR_RULES, type LedgerJob, type NewYearRules, type NewYearStatus, type StartResult } from './newyear-ledger.js';
 
 export const NEW_YEAR = 2027;
-export const MOST_READ = 16 * 1024;
-const MOST = { context: 600, question: 300, passage: 900, city: 80 } as const;
+export const MOST_READ = 48 * 1024;
+const MOST = { context: 600, question: 300, passage: 8000, city: 80 } as const;
 
 export interface NewYearEnv {
   /** each "on" or anything else for off: new invitations earn credits; credits are written; reports and readings are generated */
@@ -217,9 +217,14 @@ export async function newYearJob(method: string, id: string, forGood: boolean, d
     const base = { id, kind: job.kind, basis: job.basis, at: job.at };
     if (job.state === 'released') return json({ ...base, state: 'released', reason: view?.reason ?? 'timeout', ...(view?.pickOne ? { pickOne: view.pickOne } : {}) });
     // The ledger may have committed before its acknowledgement reached the job.
-    if (job.basis === 'paid' && view?.state === 'pending') return json({ ...base, state: 'pending' });
+    if (job.basis === 'paid' && view?.state === 'pending' && !view.needsPass) return json({ ...base, state: 'pending' });
     // charged: the result, or, a day later, only that it was
     if (job.state === 'completed') return json({ ...base, state: 'completed', ...(view?.result ? { result: view.result, until: view.until } : { gone: true }) });
+    // a long text outlived the relay's pass: the person is here, so it gets a new one and is written on
+    if (view?.needsPass) {
+      const auth = await deps.auth();
+      if (auth) await deps.jobs('POST', id, { renew: auth });
+    }
     return json({ ...base, state: 'pending' });
   } catch (error) {
     return down('job', error);

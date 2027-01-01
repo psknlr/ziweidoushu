@@ -52,7 +52,7 @@ async function setup(t) {
   const rpc = (op, args) => newYearApi('/' + op, { user, unlimited: route.unlimited, ...args }, ledger, f.now).json();
   const deps = {
     now: () => f.now, model: 'mock', schedule: async at => { f.alarm = at; },
-    ask: async () => { f.model++; return '{"valid":true}'; },
+    ask: async () => { f.model++; return { text: '{"valid":true}', end: 'whole' }; },
     lockPaid: async id => (await rpc('newyear/lock-paid', { id })).outcome,
     pay: async id => { f.calls.push(id); return 'ok'; },
     settle: async (id, state) => (await rpc('newyear/settle', { id, state })).outcome,
