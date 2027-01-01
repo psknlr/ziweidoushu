@@ -161,8 +161,15 @@ free report and the credits for later. None of it touches the questions a day.
 **How one is written.** The page sends birth details and a question, never a placement. The Worker checks who asks and
 their tier (asked of the console afresh), the ledger reserves the report or a credit, and the person's own object writes
 it in its alarm, so that a closed page changes nothing: the engine's facts (`packages/core/src/newyear/facts.ts`) → Tao-R1
-over the relay → the check (`report.ts`), with one more try when the check finds something. The result is stored first and
-charged second. Whatever fails, is empty, is cut, takes over ten minutes or does not hold against the chart is given back.
+over the relay → the check (`report.ts`), with two more tries when the check finds something. The result is stored first and
+charged second. Whatever fails, takes over 45 minutes or does not hold against the chart is given back.
+
+**How long it may be.** As long as it needs: the prompt and the check set no most, only a least that catches a stub. One
+call to Tao-R1 does have a limit (the relay's 32,768 tokens, thinking included; 6 minutes here), so an answer that stops at
+it or breaks off is kept (`ny_draft`) and written on from its last finished part, with the least thinking the model does,
+in the next alarm when this one has run for 8 minutes. A reply that was all thinking is asked for again without it. When
+the relay's pass ends first, the text waits for the page's next look at the job, which brings a new one. A text that is
+still unfinished is never delivered as if it were whole.
 
 **Where it is kept.** The ledger is in `ZixiPromo` beside the invitations (`src/newyear-ledger.ts`: account ids, job ids,
 digests; no birth date, question or text). The job is in `ZixiNewYear` (binding `NEWYEAR`, migration `v4`), one object a

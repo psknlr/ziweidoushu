@@ -252,7 +252,7 @@ export function reportText(r: SavedReport): string {
     ...report.systems.flatMap((s) => [s.text, rests(s.refs)]),
     ...report.areas.flatMap((a) => [`## ${area(a.id)}: ${a.headline}`, a.opportunity, a.constraint, a.action, a.example ?? '', rests(a.refs)]),
     ...report.seasons.flatMap((s, q) => [`## ${zh ? `第 ${q + 1} 季度` : `Q${q + 1}`}: ${s}`, ...report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => `- ${zh ? `${m.month} 月` : `Month ${m.month}`}: ${m.observation} ${m.action}`)]),
-    `## ${zh ? '三件事' : 'Three actions'}`, ...report.actions.map((a) => `- ${a.title}: ${a.detail}`),
+    `## ${zh ? '可以做的事' : 'Actions'}`, ...report.actions.map((a) => `- ${a.title}: ${a.detail}`),
     ...r.readings.flatMap((x) => [`## ${x.ask.question}`, ...x.reading.answer, x.reading.basis.text, rests(x.reading.basis.refs), ...x.reading.situations.map((s) => `- ${s.when}: ${s.then}`), `> ${x.reading.words}`, x.reading.check]),
     `---\n${r.facts.school.said[r.lang]}`,
   ].filter(Boolean).join('\n\n') + '\n';

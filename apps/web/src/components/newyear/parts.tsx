@@ -248,7 +248,7 @@ export function ReportView(p: ReportViewProps) {
       {expert && <ul className="ny-refs">{factsOf(facts, refs).map((f) => <li key={f.id}>{f.said[lang]} <span>{span(f, lang)}</span></li>)}</ul>}
       <div className="ny-row ny-why">
         <button type="button" className="ny-text" onClick={() => p.onEvidence(refs)}>{line(lang, T.why)}</button>
-        {p.onAsk && <button type="button" className="ny-text" onClick={() => p.onAsk!({ kind: 'followup', question: '', passage: passage.slice(0, 900), ...(area ? { area } : {}) })}>{line(lang, T.askThis)}</button>}
+        {p.onAsk && <button type="button" className="ny-text" onClick={() => p.onAsk!({ kind: 'followup', question: '', passage: passage.slice(0, 8000), ...(area ? { area } : {}) })}>{line(lang, T.askThis)}</button>}
       </div>
     </>
   );

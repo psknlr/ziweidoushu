@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Atomic, Sql } from '../src/history.js';
 import { birthOf } from '../src/newyear.js';
-import { readAnswer } from '../src/newyear-jobs.js';
+import { joined, readAnswer, scanned } from '../src/newyear-jobs.js';
 import worker, { ZixiNewYear, ZixiPromo, passes, sessions, type Env, type Fetcher } from '../src/worker.js';
 import { SAMPLE_ASK, SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT } from '../../../apps/web/src/components/newyear/sample.js';
 
@@ -244,7 +244,7 @@ describe('a report', () => {
     expect((await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id, { focus: 'learning' }))).status).toBe(409);
   });
 
-  test('an answer that does not hold is asked for once more with the reasons, and then given up at no cost', async () => {
+  test('an answer that does not hold is asked for again with the reasons, and then given up at no cost', async () => {
     const s = site();
     const id = uuid();
     const invented = { ...SAMPLE_REPORT.en, areas: SAMPLE_REPORT.en.areas.map((a) => ({ ...a, refs: ['zw.hua.nothing'] })) };
@@ -260,15 +260,16 @@ describe('a report', () => {
     t.answers(() => stream(JSON.stringify(invented)));
     await t.call(ANN, 'POST', '/api/newyear/read', reportAsk(id));
     await t.write(ANN);
-    expect(t.asked).toHaveLength(2);
+    expect(t.asked).toHaveLength(3);
     expect((await t.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body).toMatchObject({ state: 'released', reason: 'check' });
     expect(await balance(t, ANN)).toMatchObject({ gift: 'ready', hasReport: false });
   });
 
   test.each([
     ['empty', () => stream(''), 'model'],
-    ['cut at its length', () => stream(JSON.stringify(SAMPLE_REPORT.en), 'length'), 'model'],
-    ['broken off', () => stream(JSON.stringify(SAMPLE_REPORT.en), null), 'model'],
+    ['cut at the same place every time', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), 'length'), 'model'],
+    ['broken off at the same place every time', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), null), 'model'],
+    ['stopped by the filter', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), 'content_filter'), 'model'],
     ['refused for now', () => new Response('{}', { status: 429 }), 'busy'],
     ['down', () => Promise.reject(new Error('unreachable')), 'model'],
   ])('an answer that is %s costs nothing', async (_, answer, reason) => {
@@ -419,5 +420,129 @@ test('birth details are taken only as the engine takes them', () => {
 });
 
 test('the thinking of an answer is left out', async () => {
-  expect(await readAnswer(stream('<think>hm {"a":1}</think>{"b":2}'))).toBe('{"b":2}');
+  expect(await readAnswer(stream('<think>hm {"a":1}</think>{"b":2}'))).toEqual({ text: '{"b":2}', end: 'whole' });
+  expect(await readAnswer(stream('<think>hm {"a":1}', 'length'))).toEqual({ text: '', end: 'cut' });
+});
+
+describe('a text of any length arrives whole', () => {
+  type Ask = { messages: { role: string; content: string }[]; thinking?: unknown };
+  const more = { en: ' Write down what was agreed, say who decides, and look at it again together when the quarter ends.', zh: '把说好的事写下来，讲清楚由谁决定，等到季度结束的时候再一起回看。' };
+  /** the sample, every part of it written out at length */
+  const long = <T,>(v: T, lang: 'en' | 'zh', times: number): T => {
+    const grow = (x: unknown, key = ''): unknown =>
+      typeof x === 'string' ? (['title', 'headline', 'id', 'system', 'area', 'refs'].includes(key) || !x ? x : x + more[lang].repeat(times))
+        : Array.isArray(x) ? x.map((y) => grow(y, key)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, grow(y, k)])) : x;
+    return grow(v) as T;
+  };
+  /** A model that stops every `size` characters, and goes on from the last character it is shown. */
+  const scribe = (s: Site, whole: string, size: number, end: string | null) => {
+    s.answers(() => {
+      const said = (s.asked.at(-1)!.body as unknown as Ask).messages;
+      const at = said.length > 2 ? said.at(-2)!.content.length : 0;
+      if (at) expect(whole.startsWith(said.at(-2)!.content)).toBe(true);
+      const last = at + size >= whole.length;
+      return stream(whole.slice(at, at + size), last ? 'stop' : end);
+    });
+  };
+
+  test.each([
+    ['en', 'length'], ['zh', 'length'], ['en', null], ['zh', null],
+  ] as const)('a report (%s) many times the usual length, each call ending early (%s)', async (lang, end) => {
+    const s = site();
+    const report = long(SAMPLE_REPORT[lang], lang, 12);
+    const whole = JSON.stringify(report);
+    expect(whole.length).toBeGreaterThan(lang === 'en' ? 60_000 : 20_000);
+    scribe(s, whole, 9000, end);
+    const id = uuid();
+    await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id, { lang }));
+    await s.write(ANN);
+    const { body } = await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`);
+    expect(body.state).toBe('completed');
+    expect(body.result.report).toEqual(report); // to the last character
+    expect(s.asked.length).toBeGreaterThan(2);
+    // the first call may think; what is written on is asked for with the least thinking
+    expect(s.asked.map((a) => !!(a.body as unknown as Ask).thinking)).toEqual(s.asked.map((_, i) => i > 0));
+    expect(await balance(s, ANN)).toMatchObject({ gift: 'used', hasReport: true });
+    expect(s.store(ANN).sql.exec('SELECT * FROM ny_draft').toArray()).toEqual([]);
+  });
+
+  test.each(['en', 'zh'] as const)('a reading (%s), for one credit however many calls it took', async (lang) => {
+    const s = site();
+    const report = await withReport(s);
+    const reading = long({ ...SAMPLE_READING[lang], situations: [...SAMPLE_READING[lang].situations, ...SAMPLE_READING[lang].situations.map((x) => ({ ...x, when: `${x.when} ` + more[lang] }))] }, lang, 30);
+    scribe(s, JSON.stringify(reading), 7000, 'length');
+    const id = uuid();
+    await s.call(ANN, 'POST', '/api/newyear/read', { ...readingAsk(id, report), lang, reading: SAMPLE_ASK[lang] });
+    await s.write(ANN);
+    const { body } = await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`);
+    expect(body.result.reading.situations).toHaveLength(SAMPLE_READING[lang].situations.length * 2);
+    expect(body.result.reading.answer).toEqual(reading.answer);
+    expect(body.result.reading.check).toBe(reading.check);
+    expect(await balance(s, ANN)).toMatchObject({ held: 0, available: 1, spent: 1 });
+  });
+
+  test('a reply that was all thinking is asked for again without it', async () => {
+    const s = site();
+    let n = 0;
+    s.answers(() => (n++ ? goodReport() : stream('<think>on and on', 'length')));
+    const id = uuid();
+    await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id));
+    await s.write(ANN);
+    expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body.state).toBe('completed');
+    expect((s.asked[1]!.body as unknown as Ask).thinking).toEqual({ type: 'disabled' });
+  });
+
+  test('an alarm that has run long enough leaves the rest to the next, which goes on from what is kept', async () => {
+    const s = site();
+    const report = long(SAMPLE_REPORT.en, 'en', 12);
+    scribe(s, JSON.stringify(report), 30_000, 'length');
+    const id = uuid();
+    await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id));
+    const real = Date.now;
+    let clock = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + clock);
+    const answers = s.env.RELAY!.fetch.bind(s.env.RELAY);
+    s.env.RELAY!.fetch = async (r) => { clock += 500_000; return answers(r); };
+    try {
+      await s.write(ANN);
+      expect(s.asked).toHaveLength(1);
+      expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body.state).toBe('pending');
+      expect(s.store(ANN).alarm.at).toBeLessThanOrEqual(Date.now());
+      for (let i = 0; i < 4; i++) await s.write(ANN);
+      expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body.result.report).toEqual(report);
+    } finally {
+      vi.mocked(Date.now).mockRestore();
+    }
+  });
+
+  test('the relay’s pass ended on the way: it waits, and the page’s next look brings a new one', async () => {
+    const s = site();
+    const whole = JSON.stringify(SAMPLE_REPORT.en);
+    const id = uuid();
+    s.answers(() => (s.asked.length === 1 ? stream(whole.slice(0, 3000), 'length') : new Response('{}', { status: 401 })));
+    await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id));
+    await s.write(ANN);
+    expect(s.asked).toHaveLength(2);
+    await s.write(ANN); // nothing to do until someone looks
+    expect(s.asked).toHaveLength(2);
+    scribe(s, whole, 50_000, 'length');
+    expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body).toMatchObject({ state: 'pending' });
+    await s.write(ANN);
+    expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body.result.report).toEqual(SAMPLE_REPORT.en);
+  });
+
+  test('what was written before a stream hangs is kept', async () => {
+    const abort = new AbortController();
+    const body = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"a":"b",' } }] })}\n\n`)); } });
+    const read = readAnswer(new Response(body), abort.signal, (begun) => { if (begun) abort.abort(); });
+    expect(await read).toEqual({ text: '{"a":"b",', end: 'late' });
+  });
+
+  test('two pieces become one text', () => {
+    expect(scanned('x {"a": "1, }", "b": [1, 2')).toEqual({ closed: false, safe: 24 });
+    expect(scanned('{"a": "\\"}"} done').closed).toBe(true);
+    const start = '{"title": "A theme for the year", "letter": ["One",';
+    for (const next of [' "Two"]}', '```json\n "Two"]}', ', "Two"]}', '"letter": ["One", "Two"]}']) expect(JSON.parse(joined(start, next))).toEqual({ title: 'A theme for the year', letter: ['One', 'Two'] });
+    expect(joined(start, '{"title": "A theme for the year", "letter": ["One", "Two"]}')).toBe('{"title": "A theme for the year", "letter": ["One", "Two"]}');
+  });
 });
