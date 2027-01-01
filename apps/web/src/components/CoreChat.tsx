@@ -724,6 +724,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
             )}
           </div>
         </header>
+        {!!shown?.turns.length && <NewYearCard place="line" onNavigate={onNavigate} />}
 
         <div
           className="chat-scroll"
@@ -740,6 +741,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
           <div className={wide ? 'chat-thread wide' : 'chat-thread'}>
             {!shown || shown.turns.length === 0 ? (
               <div className="chat-hero">
+                <NewYearCard place="chat" onNavigate={onNavigate} />
                 <Logo size={60} />
                 <h3>{t(T.title)}</h3>
                 <p className="hero-sub">{t(T.sub)}</p>
@@ -754,7 +756,6 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
                     )}
                   </div>
                 )}
-                <NewYearCard place="chat" onNavigate={onNavigate} />
                 <div className="starters six">
                   {CHIPS.map((chip) => (
                     <button

@@ -150,13 +150,12 @@ export function TodayView({ chartLoaded, onNavigate, onAsk }: TodayViewProps) {
 
   return (
     <div className="view-stack z-page">
+      <NewYearCard place="today" onNavigate={onNavigate} />
       <header className="z-head">
         <h2>{greeting ? t(greeting.title) : t(T.title)}</h2>
         <span>{dateText}</span>
       </header>
       {greeting && profile && <p className="z-sub">{t(greeting.body)}</p>}
-
-      <NewYearCard place="today" onNavigate={onNavigate} />
 
       {!profile && (
         <article className="brief-card meals">

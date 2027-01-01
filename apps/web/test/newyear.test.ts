@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import type { NewYearReport } from '@ziwei/core';
 import { SAMPLE_ASK, SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from '../src/components/newyear/sample.js';
+import { NewYearCard } from '../src/components/newyear/NewYearCard.js';
+import { TodayView } from '../src/components/TodayView.js';
 import { EMPTY_FORM, formReady, Readings, ReportView, REPORT_TABS, type ReadingsProps } from '../src/components/newyear/parts.js';
 import { buyWords, creditsCame, creditsLine, endedWords } from '../src/components/newyear/words.js';
 import { PACK_TIERS } from '../src/lib/count-pack.js';
@@ -183,4 +185,35 @@ test('the five packs shown are the five the site sells', () => {
   const toml = readFileSync(new URL('../../../cloud/zixi/wrangler.toml', import.meta.url), 'utf8');
   expect(/^ZIXI_PAY_TIERS = "([^"]+)"/m.exec(toml)?.[1]).toBe(PACK_TIERS.map((t) => `${t.amount}:${t.price}`).join(','));
   expect(PACK_TIERS.map((t) => [t.amount, t.price])).toEqual([[5, '9.9'], [20, '19.9'], [35, '29.9'], [75, '59.9'], [120, '100']]);
+});
+
+describe('the way in', () => {
+  const nothing = () => {};
+  const on = () => noteNewYear({ ...status, gift: 'ready', hasReport: false });
+  beforeEach(() => {
+    resetNewYear();
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    return () => vi.unstubAllGlobals();
+  });
+  const card = (place: 'chat' | 'today' | 'line') => renderToStaticMarkup(createElement(NewYearCard, { place, onNavigate: nothing }));
+
+  test('it is the first thing in Today, and absent where the edition is off', () => {
+    const today = () => renderToStaticMarkup(createElement(TodayView, { chartLoaded: false, onNavigate: nothing, onAsk: nothing } as never));
+    noteNewYear({ ...status, gift: 'ready', hasReport: false, generationOn: false });
+    expect(card('chat') + card('today') + card('line')).toBe('');
+    expect(today()).not.toContain('ny-card');
+    on();
+    expect(today()).toMatch(/^<div class="view-stack z-page"><button type="button" class="ny-card lead"/);
+  });
+
+  test('over an open conversation it is one line, hidden once closed on the same thing', () => {
+    on();
+    expect(card('line')).toMatch(/^<div class="ny-line"><button/);
+    localStorage.setItem('zixi.newyear.line.v1', 'new');
+    expect(card('line')).toBe('');
+    expect(card('chat')).toContain('ny-card lead');
+    localStorage.setItem('zixi.newyear.line.v1', 'an earlier report');
+    expect(card('line')).toContain('ny-line');
+  });
 });
