@@ -20,10 +20,22 @@ async function fetchPicture(value: unknown, send: typeof fetch, ms: number): Pro
   try {
     const url = new URL(value);
     if (url.origin !== 'https://mobilecodec.alipay.com' || url.username || url.password || url.hash) return { issue: 'source' };
-    const res = await send(value, {
+    const getImage = (target: string) => send(target, {
       method: 'GET', redirect: 'manual', signal: ctl.signal, cache: 'no-store',
       headers: { Accept: 'image/png,image/jpeg,image/gif,image/webp' },
     });
+    let res = await getImage(value);
+    // Alipay's QR service redirects to its image CDN. Trust that host only
+    // as the first redirect from a verified link, never as a checkout input.
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const location = res.headers.get('Location');
+      await res.body?.cancel();
+      if (!location || location.length > 2048 || /[\s\\]/.test(location)) return { issue: 'source' };
+      const cdn = new URL(location, url);
+      if (cdn.origin !== 'https://tfsimg.alipay.com' || cdn.username || cdn.password || cdn.hash)
+        return { issue: 'source' };
+      res = await getImage(cdn.href);
+    }
     if (res.status !== 200 || !res.body) return { issue: 'http' };
     if (Number(res.headers.get('Content-Length')) > limit) return { issue: 'size' };
     const reader = res.body.getReader();
