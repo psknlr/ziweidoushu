@@ -14,6 +14,7 @@ import { Chip, OrbitArt, TimeChoice, Writing, type ProfileChoice } from './parts
 import { GroupScroll } from './Scroll.js';
 import { Kept } from './SheetTools.js';
 import { SAMPLE_COUPLE_REPORT, SAMPLE_GROUP_REPORT, SAMPLE_NAMES, sampleCoupleFacts, sampleGroupFacts } from './group-sample.js';
+import { SourceList } from './Classics.js';
 import { T, costWords, creditsLine, endedWords, refusedWords } from './words.js';
 
 // ---------------------------------------------------------------- who is in it
@@ -124,6 +125,7 @@ export function GroupConfirm({ lang, form, onForm, profiles, preset, cost, unlim
         <p className="ny-under">{unlimited ? T.svip[lang] : `${creditsLine(available, lang)}${zh ? '。' : '. '}${T.intact[lang]}${zh ? '。' : '.'}`}</p>
         <button type="button" className="ny-link" onClick={onBack}>{T.sampleBack[lang]}</button>
       </form>
+      <SourceList lang={lang} />
     </section>
   );
 }
@@ -143,6 +145,7 @@ export function GroupSheet({ group, mine, busy, onTakeOut, onDelete }: { group: 
       >
         {(look) => <GroupScroll lang={lang} look={look} report={group.report} facts={group.facts} names={group.names} basis={basis} {...(group.at ? { at: group.at } : {})} />}
       </Kept>
+      {group.report.classics && <div className="ny-page ny-strip"><SourceList lang={lang} /></div>}
       {mine && (
         <>
           <div className="ny-row ny-tools">

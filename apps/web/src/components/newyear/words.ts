@@ -149,7 +149,7 @@ export const T = {
   groupTab: { en: 'For several people', zh: '多人合读' },
   meTab: { en: 'For me', zh: '我的年报' },
   groupTitle: { en: 'A 2027 reading for several people', zh: '2027 多人合读' },
-  groupLead: { en: 'Two to six people: a couple, a family, friends or a team. Each chart is read on its own, then side by side: who moves on this year, who holds steady, and what to agree on. Nobody is scored or ranked.', zh: '两到六个人：两口子、一家人、朋友或同事。先各看各的盘，再放在一起看：今年谁往前走，谁稳一稳，哪些事先说好。不打分，不排名。' },
+  groupLead: { en: 'Two to six people: a couple, a family, friends or a team. Each chart is read on its own, then side by side: who moves ahead this year, who holds steady, and what to agree on. Nobody is scored or ranked.', zh: '两到六个人：两口子、一家人、朋友或同事。先各看各的盘，再放在一起看：今年谁往前走，谁稳一稳，哪些事先说好。不打分，不排名。' },
   groupNew: { en: 'Start a group reading', zh: '开始一份合读' },
   groupOff: { en: 'Group readings are not offered just now. Here is what one looks like.', zh: '多人合读暂未开放，可以先看看示例。' },
   groupFirstFree: { en: 'Your first group reading is free.', zh: '第一份合读免费。' },
@@ -214,6 +214,23 @@ export const T = {
   groupTalk: { en: 'For the table', zh: '饭桌上聊聊' },
   groupUnknown: { en: 'The birth time is not known, so Zi Wei Dou Shu, the hour pillar and the houses are left out.', zh: '出生时间不详，略去紫微斗数、时柱与宫位。' },
   groupRough: { en: 'The birth time is approximate: only what holds across the range is used.', zh: '出生时间只是大概，只用在这段时间里始终不变的部分。' },
+
+  // the old books
+  tabClassics: { en: 'Old books', zh: '古籍' },
+  classicsTitle: { en: 'What the old books say', zh: '古籍与这一年' },
+  classicsSub: { en: 'Looked up for your chart', zh: '按你的命盘查出的选段' },
+  classicsSubAll: { en: 'Looked up for your charts', zh: '按你们的命盘查出的选段' },
+  classicsNote: { en: 'Each passage was chosen by a fact of the chart, and its wording was compared with the copy named under it. No expert has reviewed the choice or the translation. An old book tells you what a tradition held, not what will happen.', zh: '每一段都由命盘上的一条依据选出，文字已与所注的版本逐字比对；选段与译述未经专家审校。古籍说明的是传统怎么看，不是将来会怎样。' },
+  classicsSays: { en: 'What the text says', zh: '原文说的是' },
+  classicsYear: { en: 'What applies this year', zh: '今年用得上的' },
+  classicsYou: { en: 'And for you', zh: '放到你身上' },
+  classicsThem: { en: 'And for you', zh: '放到你们身上' },
+  classicsSeen: { en: 'Wording compared with ', zh: '文字比对自：' },
+  classicsAll: { en: 'For all of you', zh: '写给你们大家' },
+  sourcesTitle: { en: 'The old books behind the readings', zh: '解读所据的古籍' },
+  sourcesNote: { en: 'They show how each tradition read a year. None of them proves that a prediction comes true.', zh: '它们说明各家传统怎样看一年，并不证明预言会应验。' },
+  sourceQuoted: { en: 'Quoted', zh: '有引用' },
+  sourceListed: { en: 'Listed only', zh: '只列出' },
 
   // the finished sheet
   otherAreas: { en: 'The other parts of life', zh: '其他几个方面' },

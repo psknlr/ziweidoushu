@@ -333,11 +333,12 @@ describe('writing', () => {
   });
 
   test('an in-depth reading on love is told how things are, and one wrong sentence does not cost it', async () => {
-    const x = SAMPLE_READING.en;
+    const { classics: _, ...x } = SAMPLE_READING.en; // on another subject other passages are chosen; what the model leaves out is filled in
     const d = desk((_, call) => (call === 1 ? whole({ ...x, check: `${x.check} You will meet the one.` }) : whole({ fixes: { check: x.check } })));
     const { combined: _c, love: _l, health: _h, ...base } = REPORT('en');
     const view = await d.write({ ...base, kind: 'reading', report: uuid(), reading: { kind: 'topic', area: 'relationships', question: 'How do I say what I want?', love: 'single' } });
     expect(view).toMatchObject({ state: 'completed', result: { reading: x } });
+    expect(JSON.stringify(d.calls[0])).toMatch(/classics: q1/);
     expect(d.calls[0]![0]!.content).toContain('being single is no gap to be filled');
   });
 });

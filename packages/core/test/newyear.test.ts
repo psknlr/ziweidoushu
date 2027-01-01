@@ -1,6 +1,6 @@
 /** The New Year edition's evidence (newyear/facts.ts) and the gate before anything is charged (newyear/report.ts). */
 import { describe, expect, test } from 'vitest';
-import { PRESETS, ZiweiEngine, checkReading, checkReport, describeFacts, factsForMonth, jsonOf, newYearFacts, outOfScope, reportMessages, type BirthInput, type NewYearFacts } from '../src/index.js';
+import { PRESETS, ZiweiEngine, checkReading, checkReport, classicsForReading, describeFacts, factsForMonth, jsonOf, newYearFacts, outOfScope, reportMessages, type BirthInput, type NewYearFacts } from '../src/index.js';
 import { SAMPLE_ASK, SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT } from '../../../apps/web/src/components/newyear/sample.js';
 
 const facts = (input: BirthInput = SAMPLE_BIRTH, preset = SAMPLE_PRESET, time: 'exact' | 'approximate' | 'unknown' = 'exact'): NewYearFacts => {
@@ -124,7 +124,7 @@ describe('what is accepted', () => {
   test('a month’s reading keeps to its month', () => {
     const month = { kind: 'month', month: 3, question: 'How should I prepare for a March kickoff?', lang: 'en' } as const;
     expect(checkReading({ ...SAMPLE_READING.en, basis: { ...SAMPLE_READING.en.basis, refs: ['bz.month.9'] } }, LIN, month).ok).toBeNull();
-    expect(checkReading({ ...SAMPLE_READING.en, basis: { text: 'The Gui-Mao month opens under Indirect Resource, a name for looking from a different side. Before the kickoff, ask each team how it would start, and write the differences down.', refs: ['bz.month.3', 'bz.year'] } }, LIN, month).ok).not.toBeNull();
+    expect(checkReading({ ...SAMPLE_READING.en, basis: { text: 'The Gui-Mao month opens under Indirect Resource, a name for looking from a different side. Before the kickoff, ask each team how it would start, and write the differences down.', refs: ['bz.month.3', 'bz.year'] }, classics: classicsForReading(LIN, month).map((c) => ({ key: c.key, year: 'This month’s stem is the one it speaks of.', you: 'What would you look at from another side before the kickoff?' })) }, LIN, month).ok).not.toBeNull();
   });
 });
 

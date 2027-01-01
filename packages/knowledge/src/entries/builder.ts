@@ -53,6 +53,9 @@ export const srcs = {
     ({ level: 'classic', ref: quote ? `《紫微斗数全书》:「${quote}」` : '《紫微斗数全书》' }) as const,
   wenda: { level: 'annotated', ref: '《紫微斗数全书》卷二·诸星问答论' } as const,
   gusui: (quote: string) => ({ level: 'classic', ref: `《骨髓赋》:「${quote}」` }) as const,
+  taiwei: (quote: string) => ({ level: 'classic', ref: `《太微赋》:「${quote}」` }) as const,
+  /** 卷三:诸星在命与各宫的断语歌诀 */
+  juan3: (quote: string) => ({ level: 'classic', ref: `《紫微斗数全书》卷三:「${quote}」` }) as const,
   modern: (ref: string = DEFAULT_REF) => ({ level: 'modern', ref }) as const,
   empirical: (ref: string) => ({ level: 'empirical', ref }) as const,
 };

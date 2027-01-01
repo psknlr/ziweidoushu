@@ -47,7 +47,7 @@ export const STARTER_PATTERNS: readonly PatternDef[] = [
   {
     id: 'ling-tan',
     name: '铃贪格',
-    source: '《紫微斗数全书》:「铃贪相遇,将相之名。」',
+    source: '《紫微斗数全书》:「贪铃并守,将相之名。」',
     required: [
       { kind: 'soulHasOne', stars: ['tanlangMaj'], desc: '贪狼守命' },
       { kind: 'trineHasOne', stars: ['lingxingMin'], desc: '铃星同宫或三方会照' },
@@ -97,7 +97,7 @@ export const STARTER_PATTERNS: readonly PatternDef[] = [
   {
     id: 'yangliang-changlu',
     name: '阳梁昌禄',
-    source: '《骨髓赋》注:「阳梁昌禄,胪传第一名。」',
+    source: '《紫微斗数全书》卷三:「天梁太阳昌禄会,胪传第一名。」',
     required: [
       { kind: 'trineHasAll', stars: ['taiyangMaj', 'tianliangMaj', 'wenchangMin'], desc: '太阳、天梁、文昌会于三方四正' },
       {
@@ -143,7 +143,7 @@ export const STARTER_PATTERNS: readonly PatternDef[] = [
   {
     id: 'junchen-qinghui',
     name: '君臣庆会',
-    source: '《紫微斗数全书》:「君臣庆会,才擅经邦。」',
+    source: '《紫微斗数全书》:「君臣庆会,材善经邦。」',
     required: [
       { kind: 'soulHasOne', stars: ['ziweiMaj'], desc: '紫微守命' },
       { kind: 'trineHasAll', stars: ['zuofuMin', 'youbiMin'], desc: '左辅右弼会于三方四正' },

@@ -463,7 +463,7 @@ describe('a text of any length arrives whole', () => {
   /** the sample, every part of it written out at length */
   const long = <T,>(v: T, lang: 'en' | 'zh', times: number): T => {
     const grow = (x: unknown, key = ''): unknown =>
-      typeof x === 'string' ? (['title', 'headline', 'id', 'system', 'area', 'refs', 'situation'].includes(key) || !x ? x : x + more[lang].repeat(times))
+      typeof x === 'string' ? (['title', 'headline', 'id', 'system', 'area', 'refs', 'situation', 'key', 'passage', 'who'].includes(key) || !x ? x : x + more[lang].repeat(times))
         : Array.isArray(x) ? x.map((y) => grow(y, key)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, grow(y, k)])) : x;
     return grow(v) as T;
   };

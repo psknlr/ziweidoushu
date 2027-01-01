@@ -59,6 +59,13 @@
 
 .sc-thread, .sc-area, .sc-season { padding-top: 1.5rem; }
 .sc-thread + .sc-thread, .sc-area + .sc-area, .sc-season + .sc-season { margin-top: 1.5rem; border-top: 1px solid var(--sc-line); }
+/* an old book's own words, set apart from everything written about them */
+.sc-old { padding-top: 1.7rem; } .sc-old + .sc-old { margin-top: 1.7rem; border-top: 1px solid var(--sc-line); }
+.sc-old figure { margin: 0; text-align: center; } .sc-old h3 + figure { margin-top: 0.8rem; }
+.sc .sc-quote { margin: 0; padding: 1.1rem 1.2rem; border: solid var(--sc-mark); border-width: 1.5px 0; background: var(--sc-wash); font-size: 1.14em; line-height: 1.7; color: var(--sc-ink); text-wrap: balance; }
+.sc .sc-quote:lang(zh) { font-family: 'Kaiti SC', STKaiti, KaiTi, 'LXGW WenKai', 'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC', serif; font-size: 1.32em; line-height: 1.8; letter-spacing: 0.06em; }
+.sc-old figcaption { margin-top: 0.6rem; font-size: 0.95rem; line-height: 1.6; color: var(--sc-mark); } .sc-old cite { font-style: normal; font-weight: 700; } .sc-old figcaption small { display: block; font-size: 0.86rem; color: var(--sc-ink-2); } .sc-old figcaption a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
+.sc-old dd .sc-basis { margin-top: 0.4rem; }
 .sc-thread > p { margin-top: 0.7rem; }
 .sc-ask { font-style: italic; color: var(--sc-mark); } .sc:lang(zh) .sc-ask { font-style: normal; font-family: var(--sc-title); font-size: 1.06em; }
 .sc-voices { margin: 0.6rem 0 0; padding: 0.7rem 1rem; border: 1px solid var(--sc-line); background: var(--sc-wash); }
@@ -93,7 +100,7 @@
   .sc-season dl > div, .sc:lang(zh) .sc-season dl > div { grid-template-columns: minmax(0, 1fr); } .sc-voices b, .sc:lang(zh) .sc-voices b { min-width: 0; margin-right: 0.3rem; } .sc-voices { padding: 0.6rem 0.8rem; }
 }
 @media print {
-  .sc { max-width: none; font-size: 11pt; } .sc h2, .sc h3, .sc dt, .sc-kicker, .sc-rule { break-after: avoid; } .sc-voices, .sc aside, .sc li, .sc-seal { break-inside: avoid; } .sc p { orphans: 3; widows: 3; }
+  .sc { max-width: none; font-size: 11pt; } .sc h2, .sc h3, .sc dt, .sc-kicker, .sc-rule { break-after: avoid; } .sc-voices, .sc aside, .sc li, .sc-seal, .sc-old figure { break-inside: avoid; } .sc p { orphans: 3; widows: 3; }
 }
 /* printed from the page itself: the sheet alone (lib/keepsake.ts) */
 .sc-printed { display: none; }

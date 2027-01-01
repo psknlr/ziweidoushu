@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { LEANING, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
 import type { SavedReading } from '../../lib/newyear.js';
 import type { Look } from '../../lib/keepsake.js';
+import { OldPassages } from './Classics.js';
 import { SYSTEM, T, monthName } from './words.js';
 import './scroll.css';
 import './scroll-art.css';
@@ -177,6 +178,13 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
         </Part>
       )}
 
+      {report.classics && report.classics.length > 0 && (
+        <Part title={T.classicsTitle[lang]} kicker={T.classicsSub[lang]} id="sc-classics">
+          <p className="sc-fine">{T.classicsNote[lang]}</p>
+          <OldPassages books={report.classics} lang={lang} rests={rests} />
+        </Part>
+      )}
+
       <Chapters report={report} facts={facts} lang={lang} basis={basis} />
 
       <Part title={own.size ? T.otherAreas[lang] : T.tabAreas[lang]} id="sc-areas">
@@ -226,6 +234,7 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
           <h3>{T.basis[lang]}</h3>
           <p>{r.reading.basis.text}</p>
           {rests(r.reading.basis.refs)}
+          {r.reading.classics && <><h3>{T.classicsTitle[lang]}</h3><OldPassages books={r.reading.classics} lang={lang} rests={rests} /></>}
           <dl>{r.reading.situations.map((s) => <div key={s.when}><dt>{s.when}</dt><dd>{s.then}</dd></div>)}</dl>
           <h3>{T.words[lang]}</h3>
           <blockquote>{r.reading.words}</blockquote>
@@ -349,6 +358,13 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis }: Gro
       ) : (
         <Part title={T.groupPairs[lang]} id="sc-pairs">
           {report.pairs.map((p) => <section key={p.id} className="sc-thread"><h3>{pairs.get(p.id)?.between.map((k) => say(`{${k}}`)).join(zh ? '与' : ' and ')}</h3>{pair(p)}</section>)}
+        </Part>
+      )}
+
+      {report.classics && report.classics.length > 0 && (
+        <Part title={T.classicsTitle[lang]} kicker={T.classicsSubAll[lang]} id="sc-classics">
+          <p className="sc-fine">{T.classicsNote[lang]}</p>
+          <OldPassages books={report.classics} lang={lang} say={say} rests={rests} head={(b) => (b.who ? list(b.who) : T.classicsAll[lang])} />
         </Part>
       )}
 

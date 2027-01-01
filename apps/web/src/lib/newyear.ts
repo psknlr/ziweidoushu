@@ -11,6 +11,7 @@ import { areaName, calledIn, type AreaId, type BirthInput, type LoveSituation, t
 import { localStore } from './local-store.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
 import { getNewYear, noteNewYear } from './newyear-status.js';
+import { classicsText } from './newyear-classics.js';
 
 export interface SavedReading { id: string; at: number; lang: ReportLang; ask: ReadingAsk; reading: NewYearReading }
 /** The chart a report is of: what a reading must be asked with again, unchanged. */
@@ -282,13 +283,14 @@ export function reportText(r: SavedReport): string {
     zh ? `${r.name ? `${r.name}，` : ''}新年好。` : `Happy New Year${r.name ? `, ${r.name}` : ''}.`,
     ...report.letter, report.overlooked,
     ...(together ? [`## ${zh ? '三盘合参' : 'Three charts, read together'}`, together.opening, ...together.threads.flatMap((t) => [`### ${area(t.id)}`, t.text, t.ask, rests(threads.get(t.id) ?? [])]), together.dates] : []),
+    ...classicsText(report.classics, r.lang, rests),
     ...(love ? [`## ${zh ? '感情' : 'Love'}`, ...love.text, love.notice, `> ${love.say}`, love.tryThis, love.dates, love.ask, rests(love.refs)] : []),
     ...(health ? [`## ${zh ? '健康' : 'Health'}`, NOT_MEDICAL[r.lang], ...health.text, health.rest, health.energy, health.tryThis, health.dates, health.ask, rests(health.refs)] : []),
     ...report.systems.flatMap((s) => [s.text, rests(s.refs)]),
     ...report.areas.flatMap((a) => [`## ${area(a.id)}: ${a.headline}`, a.opportunity, a.constraint, a.action, a.example ?? '', rests(a.refs)]),
     ...report.seasons.flatMap((s, q) => [`## ${zh ? `第 ${q + 1} 季度` : `Q${q + 1}`}: ${s}`, ...report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => `- ${zh ? `${m.month} 月` : `Month ${m.month}`}: ${m.observation} ${m.action}\n${rests(m.refs).replace(/^/gm, '  ')}`)]),
     `## ${zh ? '可以做的事' : 'Actions'}`, ...report.actions.map((a) => `- ${a.title}: ${a.detail}`),
-    ...r.readings.flatMap((x) => [`## ${x.ask.question}`, ...x.reading.answer, x.reading.basis.text, rests(x.reading.basis.refs), ...x.reading.situations.map((s) => `- ${s.when}: ${s.then}`), `> ${x.reading.words}`, x.reading.check]),
+    ...r.readings.flatMap((x) => [`## ${x.ask.question}`, ...x.reading.answer, x.reading.basis.text, rests(x.reading.basis.refs), ...classicsText(x.reading.classics, r.lang, rests), ...x.reading.situations.map((s) => `- ${s.when}: ${s.then}`), `> ${x.reading.words}`, x.reading.check]),
     `---\n${r.facts.school.said[r.lang]}`,
   ].filter(Boolean).join('\n\n') + '\n';
 }

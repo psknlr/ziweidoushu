@@ -205,6 +205,16 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
     said: { zh: `${gz.zh}年自 ${start} 起；流年命宫落在本命${palaceName(seat).zh}`, en: `The ${gz.en} year begins on ${start}; the year’s Life Palace sits on the natal ${palaceName(seat).en}` },
     fields: { yearly: gz.zh, yearlyPalace: seat }, rule: 'zw.year-palace', areas: PALACE_AREAS[seat], months: monthsOf(year, span.from, span.to),
   });
+  // the star the year runs through: what the old books' verses on a year are about. Not said of the health palace
+  const met = chart.palaces[main.shot.yearly.index]?.majorStars.filter((s) => s.type === 'major').map((s) => s.key) ?? [];
+  if (met.length && seat !== 'healthPalace') {
+    out.push({
+      id: 'zw.year.stars', system: 'ziwei', ...span,
+      said: { zh: `流年命宫所在的本命${palaceName(seat).zh}，主星是${met.map((s) => starName(s).zh).join('、')}`, en: `In the natal ${palaceName(seat).en}, where the year’s Life Palace sits: ${met.map((s) => starName(s).en).join(', ')}` },
+      theme: { zh: met.map((s) => starTheme(s).zh).join('；'), en: met.map((s) => starTheme(s).en).join('; ') },
+      fields: { palace: seat, stars: met.join(',') }, rule: 'zw.year-stars', areas: PALACE_AREAS[seat], months: monthsOf(year, span.from, span.to),
+    });
+  }
   // the ten-year period, which may change within the year (at the birthday, in some schools): found to the day
   const stretch: { from: string; shot: HoroscopeSnapshot }[] = [{ from: ymd(year, 1, 1), shot: at(ymd(year, 1, 1)) }];
   const ends = at(ymd(year, 12, 31));
