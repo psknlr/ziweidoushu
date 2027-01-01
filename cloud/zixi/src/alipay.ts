@@ -86,6 +86,25 @@ function splitEnvelope(raw: string): Map<string, string> {
   return fields;
 }
 
+// Public gateway rejects can arrive without a signature. Discard the reply regardless
+// of its contents. Only classify well-known error codes for the read-only tester.
+function unsignedFailure(payload: string | undefined) {
+  if (!payload?.startsWith('{')) return new GatewayError('unsigned');
+  const { code, sub_code } = JSON.parse(payload);
+  const codes = ['20000', '20001', '40001', '40002', '40004', '40006'];
+  if (!codes.includes(code)) return new GatewayError('unsigned');
+  const hints = [
+    'isv.invalid-signature', 'isv.missing-signature', 'isv.invalid-app-id', 'isv.app-id-not-exist',
+    'isv.insufficient-isv-permissions', 'isv.insufficient-user-permissions', 'isv.invalid-method',
+    'isv.missing-method', 'isv.invalid-timestamp', 'isv.invalid-charset', 'isv.invalid-parameter',
+    'isv.invalid-sign-type', 'isv.app-not-online', 'isv.invalid-app-status', 'isv.invalid-version',
+    'isv.invalid-format', 'isv.app-key-not-found', 'isv.invalid-request', 'isv.invalid-app-auth-token',
+    'isv.invalid-biz-content', 'isv.missing-biz-content', 'isv.invalid-alipay-public-key',
+    'isv.app-id-not-exists', 'isv.invalid-app-private-key', 'isp.unknow-error', 'isp.unknown-error',
+  ];
+  return new GatewayError('unsigned_' + code + (hints.includes(sub_code) ? '_' + sub_code : ''));
+}
+
 async function verify(raw: string, method: string, publicKey: CryptoKey): Promise<Record<string, unknown>> {
   const fields = splitEnvelope(raw);
   const name = method.replaceAll('.', '_') + '_response';
@@ -93,7 +112,7 @@ async function verify(raw: string, method: string, publicKey: CryptoKey): Promis
   if (fields.has(name) === isError) throw new Error();
   const payload = fields.get(isError ? 'error_response' : name);
   const signature: unknown = JSON.parse(fields.get('sign') ?? 'null');
-  if (!payload?.startsWith('{') || typeof signature !== 'string') throw new GatewayError('unsigned');
+  if (!payload?.startsWith('{') || typeof signature !== 'string') throw unsignedFailure(payload);
   if (!await crypto.subtle.verify(RSA2.name, publicKey, decode(signature), utf8.encode(payload))) throw new GatewayError('reply_signature');
   const data: Record<string, unknown> = JSON.parse(payload);
   if (typeof data.code !== 'string' || !/^\d{5}$/.test(data.code) || (isError && data.code === '10000')) throw new Error();
