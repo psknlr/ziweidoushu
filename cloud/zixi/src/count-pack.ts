@@ -13,6 +13,7 @@ export interface PackEnv extends Partial<AlipayConfig> {
   /** Absent = off. inspect = one read-only account. drain = no new sales. */
   ZIXI_PAY_MODE?: string;
   ZIXI_PAY_TEST_USER?: string;
+  ZIXI_NY_INSPECT_PRODUCTS?: string; // protected list, never a checkout binding
   /** The packs on offer, as questions:price in CNY (wrangler.toml [vars]). Alipay's product must agree with each. */
   ZIXI_PAY_TIERS?: string;
 }
@@ -319,7 +320,9 @@ export class ZixiPayments {
     if (Date.now() - this.since >= 60_000) { this.since = Date.now(); this.hits = 0; }
     if (++this.hits > 36) return json(fail('rate_limited', 429));
     try {
-      return json(await this.ledger.run(task, user, input));
+      const reply = await this.ledger.run(task, user, input);
+      if (task === 'catalog' && reply.body.inspect === true && inspectionIds(this.env)) reply.body.inspectOthers = true;
+      return json(reply);
     } catch (e) {
       if (this.env.ZIXI_PAY_MODE === 'inspect' && user === this.env.ZIXI_PAY_TEST_USER &&
           (task === 'catalog' || task === 'quota')) {
@@ -347,10 +350,54 @@ async function send(env: PackEnv, user: string, task: Task, input: RecordData): 
   } catch { return json(unavailable()); }
 }
 
+/** Candidate products are not linked to a wallet. Accept only a fixed server-side list.
+ * No client input can select a product, a buyer, or a transaction for these checks. */
+function inspectionIds(env: PackEnv): string[] | null {
+  const ids = env.ZIXI_NY_INSPECT_PRODUCTS?.split(',').map(id => id.trim());
+  if (!ids?.length || ids.length > 4 || new Set(ids).size !== ids.length ||
+      ids.some(id => !/^DIRECT_[a-f0-9]{32}$/.test(id) || id === env.ZIXI_PAY_PRODUCT_ID)) return null;
+  return ids;
+}
+
+async function inspectProducts(cfg: PackConfig, ids: string[], user: string) {
+  const label = (s: unknown) => typeof s === 'string' && /^[A-Z_]{1,32}$/.test(s) ? s : '';
+  const products = await Promise.all(ids.map(async (outProductId, i) => {
+    const alias = 'ABCD'[i]!;
+    try {
+      const call: Call = (action, biz) => {
+        if (action !== 'charge.query' && action !== 'quota.query') throw new Error('read only');
+        return callAlipay(cfg, action, biz);
+      };
+      const c = await catalogue(call, { ...cfg, mode: 'inspect', outProductId, tiers: [] });
+      const isCount = c.billingMode === 'QUANTITY' && c.quotaUnit === 'COUNT';
+      let remaining: number | null = null;
+      if (isCount && c.status === 'ENABLED') {
+        const q = await balance(call, { out_product_id: outProductId, external_buyer_id: user }).catch(() => null);
+        remaining = q?.remaining ?? null;
+      }
+      // Never return the management link, product ID, sku_id, buyer or the unfiltered payload.
+      const name = /DIRECT_|https?:|usr_|[\u0000-\u001f]/i.test(c.productName) ? '' : c.productName;
+      return { alias, name, status: label(c.status), mode: label(c.billingMode), unit: label(c.quotaUnit),
+        options: c.options.map(({ amount, price }) => ({ amount, price })), remaining };
+    } catch {
+      return { alias, name: '', status: 'UNCONFIRMED', mode: '', unit: '', options: [], remaining: null };
+    }
+  }));
+  return json(ok({ products }));
+}
+
 /** Called only after the Worker's same-origin, session and account checks. */
 export async function publicPack(request: Request, env: PackEnv, who: Person, path: string): Promise<Response> {
   const cfg = packConfig(env);
   if (!cfg || (cfg.mode === 'inspect' && who.user !== env.ZIXI_PAY_TEST_USER)) return json(disabled());
+  if (path === '/api/pay/inspect-products') {
+    if (cfg.mode !== 'inspect' || !USER.test(who.user)) return json(disabled());
+    const ids = inspectionIds(env);
+    if (!ids) return json(disabled());
+    if (request.method !== 'GET') return json(fail('method', 405));
+    if (new URL(request.url).search) return json(fail('fields', 400));
+    return inspectProducts(cfg, ids, who.user);
+  }
   if (path === '/api/pay/catalog' || path === '/api/pay/quota') {
     if (request.method !== 'GET') return json(fail('method', 405));
     return send(env, who.user, path === '/api/pay/catalog' ? 'catalog' : 'quota', {});

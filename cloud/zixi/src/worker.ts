@@ -707,7 +707,7 @@ export default {
     const url = new URL(request.url);
     if (ACCOUNT_PATH.test(url.pathname)) return proxy(request, env, url);
     if (url.pathname.startsWith('/api/pay/')) {
-      if (!packConfig(env) || !env.PAYMENTS || !['/api/pay/catalog', '/api/pay/quota', '/api/pay/purchase'].includes(url.pathname))
+      if (!packConfig(env) || !env.PAYMENTS || !['/api/pay/catalog', '/api/pay/quota', '/api/pay/purchase', '/api/pay/inspect-products'].includes(url.pathname))
         return json({ error: 'pay_off' }, 404);
       const who = await person(request, env, url);
       if (who instanceof Response) return who;

@@ -217,3 +217,19 @@ describe('the way in', () => {
     expect(card('line')).toContain('ny-line');
   });
 });
+
+test('New Year prices are a bilingual preview separate from the TaoChronos wallet', () => {
+  for (const lang of ['zh', 'en'] as const) {
+    const screen = readings({ lang, ask: null, available: 0 });
+    expect(screen).toContain(lang === 'zh' ? '暂未开售' : 'Not yet on sale');
+    expect(screen).toContain(lang === 'zh' ? '免费领取一份年度报告' : 'one free annual report');
+    const prices = screen.match(/<section class="ny-prices"[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(prices.match(/<dd>/g)).toHaveLength(4);
+    for (const [n, price] of [[1, '9.9'], [3, '19.9'], [5, '29.9'], [20, '99.9']] as const) {
+      const label = lang === 'zh' ? n + ' 次' : n === 1 ? '1 reading' : n + ' readings';
+      expect(prices).toContain(`<dt>${label}</dt><dd>¥${price}</dd>`);
+    }
+    expect(prices).not.toMatch(/<button|href=|<form|<input|TaoChronos|DIRECT_/);
+  }
+  expect(readings({ ask: null, unlimited: true })).not.toContain('ny-prices');
+});

@@ -15,6 +15,7 @@ import { cancelTask, newTask, setStatus, type TaskAction, type TaskCadence } fro
 import { memoryStore, tasksStore } from '../lib/zixi-stores.js';
 import { SettingsView } from './SettingsView.js';
 import { InviteCard } from './InviteCard.js';
+import { ReadingPrices } from './newyear/ReadingPrices.js';
 import { CountPack } from './CountPack.js';
 import { TaoAccountPanel } from './TaoAccountPanel.js';
 
@@ -163,6 +164,7 @@ export function YouView({ busy, preset, onPresetChange, channel, onChannelChange
 
       <TaoAccountPanel />
       <InviteCard onNavigate={onNavigate} />
+      <ReadingPrices lang={lang} />
       <CountPack />
 
       <section className="panel">

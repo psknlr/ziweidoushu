@@ -184,6 +184,20 @@ keeps every balance and saved report.
 `NewYearLedger.audit()` names balances below zero and awards without their invitation. Both lists are empty when it is right.
 The rules are held by `test/newyear-entitlements.test.ts` (the design's 29 cases, 122 steps) and `test/newyear.test.ts`.
 
+### New Year reading prices and private product checks
+
+The web preview lists 1 reading for ¥9.9, 3 for ¥19.9, 5 for ¥29.9 and 20 for ¥99.9. The annual report remains free
+once per account. These prices do not enable checkout, change SVIP, or grant access. Keep the existing TaoChronos
+product and ledger separate. Confirm that the exact service is eligible under the
+[merchant rules](https://aipay.alipay.com/docs/vibe-pay/nowpay/rules.html) before considering any paid service.
+
+For a private comparison, set the Worker secret `ZIXI_NY_INSPECT_PRODUCTS` to a comma-separated list of up to four
+distinct direct product IDs, excluding the existing wallet product. Only the signed-in test account in `inspect`
+mode can use **You → Inspect other products**. The server handles `GET /api/pay/inspect-products` using the existing
+signing keys. A–D identify the entries in configuration order, not prices. Each signed `charge.query` result is
+checked separately. For an enabled count pack, `quota.query` uses that product and the authenticated account ID.
+Unknown balances are displayed as a dash. No order, debit, report, chart, or entitlement is involved.
+
 ## Question packs (Vibe Pay)
 
 Five packs of **TaoChronos** questions, paid with Alipay's 即刻收 and spent on `chat.impf.ai` with Tao-R1. They are not a

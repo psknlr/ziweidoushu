@@ -1,8 +1,12 @@
 /** ZiXi web checkout. Only an opaque SKU and a retry key leave the page. */
 export interface PackOption { skuId: string; name: string; price: string; amount: number }
-export interface PackCatalog { productName: string; status: string; sale: boolean; options: PackOption[]; inspection?: string }
+export interface PackCatalog { productName: string; status: string; sale: boolean; options: PackOption[]; inspection?: string; inspectOthers?: boolean }
 export interface Balance { remaining: number; used: number; total: number; asOf: string }
 export interface Checkout { purchaseUrl: string; qrCode: string; expiresAt: number }
+export interface Inspection {
+  alias: string; name: string; status: string; mode: string; unit: string;
+  remaining: number | null; options: { price: string; amount: number }[];
+}
 export interface Intent { requestId: string; skuId: string; initialTotal: number; amount: number; expiresAt?: number }
 
 /**
@@ -38,7 +42,7 @@ function safeLink(value: unknown, image = false): value is string {
 }
 
 export function packClient(user: string, lifetime: AbortSignal) {
-  async function ask(action: 'catalog' | 'quota' | 'purchase', intent?: Intent): Promise<Data> {
+  async function ask(action: 'catalog' | 'quota' | 'purchase' | 'inspect-products', intent?: Intent): Promise<Data> {
     const timeout = new AbortController();
     const cancel = () => timeout.abort();
     if (lifetime.aborted) throw new PackError('aborted');
@@ -75,7 +79,22 @@ export function packClient(user: string, lifetime: AbortSignal) {
       return { productName: c.productName, status: c.status, sale: c.inspect !== true && c.sale && c.status === 'ENABLED',
         options: c.options, ...(c.inspect === true && {
           inspection: [c.status, c.billingMode, c.quotaUnit].filter(string).join(' · '),
+          inspectOthers: c.inspectOthers === true,
         }) };
+    },
+    async inspectProducts(): Promise<Inspection[]> {
+      const { products } = await ask('inspect-products');
+      if (!Array.isArray(products) || !products.length || products.length > 4) throw new PackError('invalid');
+      return products.map((row: unknown, i) => {
+        if (!object(row) || row.alias !== 'ABCD'[i] || typeof row.alias !== 'string' || typeof row.name !== 'string'
+          || !string(row.status) || typeof row.mode !== 'string' || typeof row.unit !== 'string'
+          || !(row.remaining === null || count(row.remaining)) || !Array.isArray(row.options)) throw new PackError('invalid');
+        const options = row.options.map((v: unknown) => {
+          if (!object(v) || !count(v.amount) || !v.amount || !string(v.price) || !/^\d+(?:\.\d+)?$/.test(v.price)) throw new PackError('invalid');
+          return { amount: v.amount, price: v.price };
+        });
+        return { alias: row.alias, name: row.name, status: row.status, mode: row.mode, unit: row.unit, remaining: row.remaining, options };
+      });
     },
     async quota(): Promise<Balance> {
       const b = await ask('quota');

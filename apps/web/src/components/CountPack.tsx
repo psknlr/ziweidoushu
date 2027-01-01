@@ -3,7 +3,7 @@ import { appKind } from '../lib/app-enter.js';
 import { isNativeApp } from '../lib/sw-lifecycle.js';
 import { probeTao, useTaoAccount } from '../lib/taochronos.js';
 import { useLang } from '../lib/i18n.js';
-import { PACK_TIERS, packClient, PackError, pendingPack, type Balance, type Checkout, type Intent, type PackCatalog } from '../lib/count-pack.js';
+import { PACK_TIERS, packClient, PackError, pendingPack, type Balance, type Checkout, type Inspection, type Intent, type PackCatalog } from '../lib/count-pack.js';
 import './count-pack.css';
 
 export function CountPack() {
@@ -233,6 +233,48 @@ function Wallet({ user }: { user: string }) {
           </button>
         </div>
       )}
+      {catalog?.inspectOthers && <ProductCheck user={user} zh={zh} />}
     </section>
+  );
+}
+
+// Shown only to the designated web tester. Results never become wallet options.
+function ProductCheck({ user, zh }: { user: string; zh: boolean }) {
+  const [rows, setRows] = useState<Inspection[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => { active.current?.abort(); }, []);
+  const inspect = async () => {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setRows(null);
+    setBusy(true);
+    try {
+      const result = await packClient(user, controller.signal).inspectProducts();
+      if (!controller.signal.aborted) setRows(result);
+    } catch {
+      if (!controller.signal.aborted) setRows([]);
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  };
+  return (
+    <aside className="pack-actions">
+      <button type="button" className="chip-btn" disabled={busy} onClick={() => void inspect()}>
+        {busy ? (zh ? '核对中…' : 'Checking…') : (zh ? '只读核对其他商品' : 'Inspect other products')}
+      </button>
+      <div role="status">
+        {rows && !rows.length && <p className="z-note">{zh ? '未配置或暂时无法核对。' : 'Not configured or unavailable.'}</p>}
+        {rows?.map(row => (
+          <p className="z-note" key={row.alias}>
+            <b>{row.alias} · {row.name}</b> · {[row.status, row.mode, row.unit].filter(Boolean).join(' · ')}
+            {row.options.map((o, i) => <span key={i}> · {o.amount}{zh ? ' 次' : ' uses'} ¥{o.price}</span>)}
+            {row.unit === 'COUNT' && <span> · {zh ? '剩余 ' : 'Remaining '}{row.remaining ?? '—'}</span>}
+          </p>
+        ))}
+      </div>
+    </aside>
   );
 }

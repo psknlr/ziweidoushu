@@ -17,6 +17,7 @@ import { askReading, askReport, attachChart, deleteReport, dismiss, fetchReport,
 import type { NavigateTarget } from '../TodayView.js';
 import { Confirm, EMPTY_FORM, Evidence, ReadingText, Readings, ReportView, Welcome, Writing, type ConfirmForm, type ReportTab } from './parts.js';
 import { SAMPLE_ASK, SAMPLE_NAME, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from './sample.js';
+import { ReadingPrices } from './ReadingPrices.js';
 import { T, endedWords, refusedWords } from './words.js';
 import './newyear.css';
 
@@ -94,6 +95,7 @@ export function NewYearView({ profiles, lastInput, preset, contact, onNavigate }
         {balance.report && !gone && <button type="button" className="ny-gold" disabled={busy} onClick={() => void bring()}>{tr(lang, T.fetch)}</button>}
         {balance.unlimited && <button type="button" className="ny-link" onClick={() => setCreating(true)}>{tr(lang, T.another)}</button>}
         <button type="button" className="ny-link" onClick={toSample}>{tr(lang, T.sample)}</button>
+        <ReadingPrices lang={lang} />
       </section>
     );
   }

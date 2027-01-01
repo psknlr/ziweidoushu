@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { AREAS, AREA_NAME, GLOSSARY, factsForMonth, type AreaId, type NewYearFact, type NewYearFacts, type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty } from '@ziwei/core';
 import type { Text } from '../../lib/i18n.js';
 import type { SavedReading } from '../../lib/newyear.js';
+import { ReadingPrices } from './ReadingPrices.js';
 import { T, buyWords, creditsLine, earnLine, monthName } from './words.js';
 
 /** The night, its orbits and the moon of the New Year pages. */
@@ -46,6 +47,7 @@ export function Welcome({ lang, off, onSignIn, onSample }: { lang: ReportLang; o
       {!off && <button type="button" className="ny-gold" onClick={onSignIn}>{line(lang, T.signIn)}</button>}
       <button type="button" className="ny-link" onClick={onSample}>{line(lang, T.sample)}</button>
       <p className="ny-fine">{line(lang, T.culture)}</p>
+      <ReadingPrices lang={lang} />
     </section>
   );
 }
@@ -68,6 +70,7 @@ export function Confirm({ lang, profiles, form, onForm, unlimited, busy, problem
         <p className="ny-lead">{line(lang, T.noProfile)}</p>
         <button type="button" className="ny-gold" onClick={onProfile}>{line(lang, T.toProfile)}</button>
         <button type="button" className="ny-link" onClick={onSample}>{line(lang, T.sample)}</button>
+        <ReadingPrices lang={lang} />
       </section>
     );
   }
@@ -131,6 +134,7 @@ export function Confirm({ lang, profiles, form, onForm, unlimited, busy, problem
         <p className="ny-under">{unlimited ? line(lang, T.svip) : `${line(lang, T.onceOnly)}${lang === 'zh' ? '' : ' '}${line(lang, T.intact)}${lang === 'zh' ? '。' : '.'}`}</p>
         <button type="button" className="ny-link" onClick={onSample}>{line(lang, T.sample)}</button>
       </form>
+      <ReadingPrices lang={lang} />
     </section>
   );
 }
@@ -422,6 +426,7 @@ export function Readings(p: ReadingsProps) {
         {!p.unlimited && p.available === 0 && p.campaignOn && <span>{earnLine(p.perReferral, lang)}</span>}
         {!p.unlimited && p.available > 0 && <span>{line(lang, T.creditsNote)}</span>}
       </p>
+      {!p.unlimited && !ask && <ReadingPrices lang={lang} />}
       {p.waiting}
       {p.saved && !ask && <button type="button" className="ny-ask saved" onClick={() => p.onAskChange(p.saved)}><small>{line(lang, T.savedQ)}</small>{p.saved.question}</button>}
       <h3>{line(lang, T.askTitle)}</h3>

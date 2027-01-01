@@ -1,0 +1,20 @@
+.ny-prices {
+  box-sizing: border-box; width: 100%; min-width: 0; padding: 18px; text-align: left;
+  border: 1px solid rgb(var(--gold-rgb) / 0.25); border-radius: 18px;
+  background: linear-gradient(115deg, rgb(var(--gold-rgb) / 0.065), transparent 70%), var(--surface-1);
+  container-type: inline-size;
+}
+.ny-prices-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+.ny-prices .ny-prices-head h3 { margin: 0; font: 600 17px/1.4 var(--font-display); color: var(--text); }
+.ny-prices-head span { font-size: 12px; color: var(--text-dim); }
+.ny-prices p { margin: 8px 0 14px; font-size: 13px; line-height: 1.65; color: var(--text-dim); }
+.ny-prices dl { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 0; }
+.ny-prices dl > div { text-align: center; min-width: 0; padding: 0 3px; overflow-wrap: anywhere; }
+.ny-prices dl > div + div { border-left: 1px solid rgb(var(--gold-rgb) / 0.23); }
+.ny-prices dt { font-size: 13px; color: var(--text); }
+.ny-prices dd { margin: 4px 0 0; color: var(--gold-bright); font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
+@container (max-width: 390px) {
+  .ny-prices dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ny-prices dl > div:nth-child(odd) { border-left: 0; }
+}
+.ny-confirm > .ny-prices { grid-column: 1 / -1; }

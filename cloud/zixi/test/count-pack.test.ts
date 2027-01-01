@@ -297,3 +297,62 @@ test('only options that agree with a pack in number and price are for sale; the 
   expect(await catalogue(call, { ...config, tiers })).toMatchObject({ sale: true, options: [{ skuId: 'A', amount: 5, price: '9.90' }] });
   expect(await catalogue(call, { ...config, tiers, mode: 'inspect' })).toMatchObject({ sale: false, missing: [{ amount: 20 }, { amount: 120 }], unexpected: ['B', 'C', 'D', 'E'] });
 });
+
+const candidates = ['a', 'b', 'c'].map(x => 'DIRECT_' + x.repeat(32));
+test('only the inspection account can read server-selected products and only in inspect mode', async () => {
+  const { env, api, call, objects } = fixture();
+  env.ZIXI_PAY_TEST_USER = buyer;
+  env.ZIXI_NY_INSPECT_PRODUCTS = candidates.join(',');
+  const path = 'inspect-products';
+  for (const mode of ['live', 'drain', 'off']) {
+    env.ZIXI_PAY_MODE = mode;
+    expect((await api(path)).status).toBe(404);
+  }
+  env.ZIXI_PAY_MODE = 'inspect';
+  env.ZIXI_PAY_TEST_USER = other;
+  expect((await api(path)).status).toBe(404);
+  env.ZIXI_PAY_TEST_USER = buyer;
+  expect((await api(path, undefined, { Cookie: '' })).status).toBe(401);
+  expect((await api(path, undefined, { 'X-Zixi-User': other })).status).toBe(409);
+  expect((await api(path, undefined, { Origin: 'https://other.invalid' })).status).toBe(403);
+  expect((await api(path, purchase)).status).toBe(405);
+  expect((await api(path + '?product=ignored')).status).toBe(400);
+  for (const invalid of [undefined, '', 'invalid', [candidates[0], candidates[0]].join(','), candidates.concat(['e', 'f'].map(x => 'DIRECT_' + x.repeat(32))).join(',')]) {
+    env.ZIXI_NY_INSPECT_PRODUCTS = invalid;
+    expect((await api(path)).status).toBe(404);
+  }
+  env.ZIXI_NY_INSPECT_PRODUCTS = candidates.join(',');
+  env.ZIXI_PAY_PRODUCT_ID = candidates[1];
+  expect((await api(path)).status).toBe(404);
+  expect(call).not.toHaveBeenCalled();
+  expect(objects.size).toBe(0);
+});
+
+test('independent lookups verify the product, preserve unknowns and never touch either ledger', async () => {
+  const { env, api, objects, setAlarm } = fixture();
+  env.ZIXI_PAY_MODE = 'inspect';
+  env.ZIXI_PAY_TEST_USER = buyer;
+  env.ZIXI_NY_INSPECT_PRODUCTS = candidates.join(',');
+  upstream.mockImplementation(async (_cfg, action, args) => {
+    if (action === 'quota.query') return quota;
+    if (args.out_product_id === candidates[1]) throw new Error('raw gateway error');
+    if (args.out_product_id === candidates[2]) return { ...charge, capability_status: 'PENDING' };
+    return { ...charge, charging_options: [...options, { ...options[0], sku_id: 'SKU1', quota_amount: 3, price: '19.90' }] };
+  });
+  const response = await api('inspect-products');
+  expect(response.headers.get('Cache-Control')).toContain('no-store');
+  const payload = await response.json() as { products: unknown[] };
+  expect(payload.products).toMatchObject([
+    { alias: 'A', status: 'ENABLED', remaining: 16, options: [{ amount: 20, price: '8.80' }, { amount: 3, price: '19.90' }] },
+    { alias: 'B', status: 'UNCONFIRMED', remaining: null },
+    { alias: 'C', status: 'PENDING', remaining: null },
+  ]);
+  expect(JSON.stringify(payload)).not.toMatch(/do-not-forward|SKU|DIRECT_|usr_|raw gateway|purchase/i);
+  expect(upstream.mock.calls.map(([, a, b]) => [a, b])).toEqual([
+    ...candidates.map(id => ['charge.query', { out_product_id: id }]),
+    ['quota.query', { out_product_id: candidates[0], external_buyer_id: buyer }],
+  ]);
+  expect(objects.size).toBe(0);
+  expect(setAlarm).not.toHaveBeenCalled();
+  expect(env.ZIXI_PAY_PRODUCT_ID).toBe(config.outProductId);
+});

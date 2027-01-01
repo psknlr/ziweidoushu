@@ -112,3 +112,17 @@ test('inspect can show provider mode and prices but cannot sell even if sale is 
   reply({ ...catalog, inspect: true, billingMode: 'QUANTITY', quotaUnit: 'COUNT' });
   expect(await client().catalog()).toMatchObject({ inspection: 'ENABLED · QUANTITY · COUNT', sale: false });
 });
+
+test('inspections are read-only, preserve unknown balances and do not create wallet options', async () => {
+  const row = { alias: 'A', name: 'Test', status: 'ENABLED', mode: 'QUANTITY', unit: 'COUNT', remaining: null,
+    options: [{ price: '9.90', amount: 1 }] };
+  const read = reply({ products: [{ ...row, sale: true, purchaseUrl: 'ignore', options: [{ ...row.options[0], skuId: 'unused' }] }] });
+  expect(await client().inspectProducts()).toEqual([row]);
+  expect(read).toHaveBeenCalledWith('/api/pay/inspect-products', expect.objectContaining({
+    method: 'GET', body: undefined, cache: 'no-store', headers: expect.objectContaining({ 'X-Zixi-User': user }),
+  }));
+  for (const broken of [{ ...row, alias: 'B' }, { ...row, remaining: -1 }, { ...row, options: [{ price: 'bad', amount: 1 }] }]) {
+    reply({ products: [broken] });
+    await expect(client().inspectProducts()).rejects.toThrow('invalid');
+  }
+});
