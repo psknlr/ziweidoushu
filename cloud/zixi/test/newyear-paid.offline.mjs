@@ -20,7 +20,7 @@ const hooks = registerHooks({
       export const AREAS=['career'], PRESETS={sample:{}}, outOfScope=()=>false, GROUP_KINDS=[], GROUP_SIZE={least:2,most:6}, LOVE_SITUATIONS=[], MEMBERS=[], ageAt=()=>30, groupRefused=()=>null;
       export class ZiweiEngine { fromBirth(){ return {} } features(){ return {} } bazi(){ return {} } astro(){ return {} } }
       const none=()=>[], same=(v)=>v;
-      export const yearFacts=()=>({facts:[]}), chartLines=none, classicsFor=none, classicsForReading=none, classicsForGroup=none, groupFacts=()=>({}), groupMessages=none;
+      export const yearFacts=()=>({facts:[]}), chartLines=none, classicsFor=none, classicsForReading=none, classicsForGroup=none, groupFacts=()=>({}), groupMessages=none, asOn=same;
       export const jsonOf=JSON.parse, readLoose=JSON.parse, paragraphsOf=none, readingMessages=none, reportMessages=none, repairNote=()=>'retry', fixNote=()=>'fix';
       export const GROUP_KEYS=[], READING_KEYS=[], REPORT_KEYS=[], fixGroup=same, fixReading=same, fixReport=same, mendGroup=same, mendReading=same, mendReport=same;
       export const checkReading=(v)=>v.valid?{ok:v}:{problems:['invalid']}, checkReport=checkReading, checkGroup=checkReading;

@@ -2,7 +2,7 @@
 import type { AreaId, NewYearSystem, ReportLang } from '@ziwei/core';
 import type { Text } from '../../lib/i18n.js';
 import { CLASSICS_TITLE } from '../../lib/newyear-classics.js';
-import { NOT_MEDICAL, type Asked, type EndReason } from '../../lib/newyear.js';
+import { FRAMING, NOT_MEDICAL, type Asked, type EndReason } from '../../lib/newyear.js';
 
 export const T = {
   name: { en: 'My 2027 Outlook', zh: '我的 2027' },
@@ -148,6 +148,28 @@ export const T = {
 
   // several people
   groupTab: { en: 'For several people', zh: '多人合读' },
+  signTab: { en: 'By zodiac sign', zh: '生肖总览' },
+  signEdition: { en: '2027 · Year of Ding-Wei · Annual overview by sign', zh: '二〇二七 · 丁未年 · 生肖总览' },
+  signTitle: { en: '2027, sign by sign', zh: '二〇二七，十二生肖各怎么过' },
+  signSub: { en: 'A general reading for each sign, free and without an account. Nothing you enter here is sent or kept.', zh: '每个属相一份通行读法，免费，不用登录。在这里填的内容不会上传，也不会保存。' },
+  signPick: { en: 'Choose a sign', zh: '选一个属相' },
+  signBirth: { en: 'Not sure? Enter a birth date', zh: '拿不准？填出生日期' },
+  signTime: { en: 'Time, if you know it', zh: '时间（知道再填）' },
+  signEdge: { en: 'The sign changes at the Start of Spring, around February 4, and not on January 1. For a birth between January 1 and that year’s later turning day, both dates are shown here.', zh: '属相在立春（二月四日前后）更替，不在元旦。一月一日到当年较晚的那个换年日之间出生的，这里会把两个日子都写出来。' },
+  signParts: { en: 'Four parts of an ordinary week', zh: '平常日子里的四件事' },
+  signStep: { en: 'One small thing to do', zh: '先做一件小事' },
+  signOnly: { en: 'A sign is shared by about one person in twelve, so this is where a reading starts and not where it ends.', zh: '同一个属相，大约每十二个人里就有一个。所以它只是一个开头，不是全部。' },
+  signNext: { en: 'Your whole chart says more than your sign: the year read from your own birth date, by three traditions.', zh: '整张命盘比属相说得多：用你自己的出生时刻，由三种传统来读这一年。' },
+  signFull: { en: 'Read my own 2027', zh: '看我自己的 2027' },
+  zodiacTitle: { en: 'Your sign, to begin with', zh: '先看生肖' },
+  zodiacGroup: { en: 'Everyone’s sign, to begin with', zh: '先看各人生肖' },
+  framing: FRAMING,
+  classicsMet: { en: 'Your chart meets this.', zh: '你的盘符合。' },
+  classicsUnmet: { en: 'Your chart does not meet this, so read the line as a contrast.', zh: '你的盘不符合，这一句只作对照。' },
+  behind: { en: 'In your chart', zh: '落在盘上' },
+  derived: { en: 'A folk view of the BaZi year branch, counted once with it', zh: '八字年支的民间说法，与年支合计一次' },
+  scriptCopy: { en: 'Copy as a checklist', zh: '复制成清单' },
+  scriptCopied: { en: 'Checklist copied.', zh: '清单已复制。' },
   meTab: { en: 'For me', zh: '我的年报' },
   groupTitle: { en: 'A 2027 reading for several people', zh: '2027 多人合读' },
   groupLead: { en: 'Two to six people: a couple, a family, friends or a team. Each chart is read on its own, then side by side: who moves ahead this year, who holds steady, and what to agree on. Nobody is scored or ranked.', zh: '两到六个人：两口子、一家人、朋友或同事。先各看各的盘，再放在一起看：今年谁往前走，谁稳一稳，哪些事先说好。不打分，不排名。' },

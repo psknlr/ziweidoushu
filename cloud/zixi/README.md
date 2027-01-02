@@ -217,6 +217,25 @@ reads along, there is no word of it. A part on rest is there only for a person w
 reads it. The birth details go when the text is written, the text after 24 hours, and one person can be taken out of it
 later (`withoutMember`; the page drops the server's copy first).
 
+**The zodiac layer.** The sign of a birth is the BaZi year branch seen the folk way (`newyear/zodiac.ts`): it comes from the
+chart's own year pillar, never from the calendar year, so it changes at the Start of Spring; a birth between January 1 and the
+later of that year's two turning days is told both dates. It is one fact (`bz.zodiac`) with no direction of its own, at most
+`ZODIAC_CAP` of a fact's weight, and one name with the year branch (`ledger.ts`), so that it is never counted beside it. The
+general readings of the twelve signs (`almanac.ts`) are ZiXi's own words, marked `folk_almanac` (`provenance.ts`), and are
+open to anyone on the page; no model writes them. They are for 2027: another year needs its own.
+
+**The day a text is written for** (`timeline.ts`). It is the day the job was made. A period that is over on that day is said
+as past and weighs next to nothing; the others weigh by how prominent they are and how much of the year they still hold for.
+`checkTimeline` refuses facts whose periods contradict each other, before anything is written.
+
+**The last look** (`lint.ts`, `lexicon.ts`). Codes such as `q3`, doubled headings and stutters are mended in place. A sentence
+said twice in different parts, a caveat said over and over and a threat beside an almanac's name are faults with their place:
+the model is asked again for those parts, twice at most, and then an exact repeat goes only where other sentences remain. None
+of it can keep a finished text from being shown.
+
+**Quotations.** A quotation and its two renderings are one thing, locked in `classics-lock.ts`. A passage that speaks of a
+condition says what it asks for and whether the chart meets it (`CONDITION`).
+
 **Where it is kept.** The ledger is in `ZixiPromo` beside the invitations (`src/newyear-ledger.ts`: account ids, job ids,
 digests; no birth date, question or text). The job is in `ZixiNewYear` (binding `NEWYEAR`, migration `v4`), one object a
 person: the birth details until the job ends, the result for 24 hours. The lasting copy is the person's, in their browser.

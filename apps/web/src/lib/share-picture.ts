@@ -35,6 +35,8 @@ export interface PictureWords {
   kicker: string;
   /** the line itself, word for word as the reading or the old book has it */
   line: string;
+  /** Chinese: a clause is never cut in two, even where the line could then be larger */
+  phrased?: true;
   /** an old book's line in its own tongue, beside ZiXi's rendering, or the rendering beside the line */
   beside?: string;
   /** how `beside` is set: Chinese in a page of English is written large enough to be looked at */
@@ -234,7 +236,7 @@ function across(g: G, look: PictureLook, lang: Lang, w: PictureWords, [l, t, r, 
   const rest = kicker.length * small * 1.5 + (beside.length ? beside.length * besidePx * 1.5 + gap * 0.7 : 0) + gap * 2 + (source.length || who ? source.length * sourcePx * 1.5 + who * 50 + gap : 0);
   const room = bottom - top;
   const lead = lang === 'zh' ? 1.42 : 1.16;
-  const line = setAcross(g, w.line, lang, wide, room - rest, lang === 'zh' ? 124 : 132, 40, lead);
+  const line = setAcross(g, w.line, lang, wide, room - rest, lang === 'zh' ? 124 : 132, 40, lead, w.phrased && lang === 'zh' ? 0 : undefined);
   let y = top + Math.max(0, (room - rest - line.lines.length * line.px * lead) / 2) * 0.92;
   g.textAlign = 'center';
   const put = (lines: string[], font: string, px: number, k: number, color: string, gapPx = 0): void => {

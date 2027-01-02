@@ -15,12 +15,15 @@
  */
 import { AREAS, AREA_PALACE, PACE, type AreaId, type Leaning } from './names.js';
 import type { NewYearFact, NewYearSystem } from './facts.js';
+import type { Lead } from './ledger.js';
 
 export type Relation = 'agree' | 'differ' | 'single';
 export interface Voice { system: NewYearSystem; lean: Leaning; refs: string[] }
-export interface NewYearThread { id: AreaId; relation: Relation; voices: Voice[] }
+export interface NewYearThread { id: AreaId; relation: Relation; voices: Voice[];
+  /** where they ask for different paces: the one to follow first, and why (./ledger.ts) */
+  lead?: Lead }
 /** One of the calendars turns over: the fact that begins, and its day. */
-export interface NewYearTurn { date: string; at?: string; system: NewYearSystem; ref: string }
+export interface NewYearTurn { date: string; at?: string; system: NewYearSystem; ref: string; /** it had turned already on the day the text was written */ past?: true }
 
 const SYSTEMS: NewYearSystem[] = ['ziwei', 'bazi', 'astro'];
 

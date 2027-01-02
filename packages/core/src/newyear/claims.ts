@@ -104,12 +104,21 @@ const HEDGE: Record<ReportLang, RegExp> = {
  * sends the reader to a doctor and speaks of no chart.
  */
 const BODY: Record<ReportLang, RegExp> = {
-  en: /\b(?:livers?|spleen|kidneys?|lungs?|stomach|pancreas|thyroid|bladder|intestin\w*|bowels?|(?:your|the) heart (?:is|may|could|needs|function|health|rate)|cardiovascular|blood (?:pressure|sugar|circulation)|hormon\w*|immun\w*|metabolism|digest(?:ion|ive))\b/i,
-  zh: /肝(?!胆相照)|脾(?!气|性)|肺(?!腑)|肾|胃(?!口)|肠(?!热)|心脏|心血管|血压|血糖|气血|经络|内分泌|免疫|新陈代谢|消化(?!不良的情绪)|五脏|湿气|上火|阴虚|阳虚|体质/,
+  en: /\b(?:livers?|spleen|kidneys?|lungs?|stomach|pancreas|thyroid|bladder|intestin\w*|bowels?|(?:your|the) heart (?:is|may|could|needs|function|health|rate)|cardiovascular|blood (?:pressure|sugar|circulation)|hormon\w*|immun\w*|metabolism|digest(?:ion|ive)|lower back|urinary|reproductive system|respiratory|migraines?|arthritis)\b/i,
+  zh: /肝(?!胆相照)|脾(?!气|性)|肺(?!腑)|肾|胃(?!口)|肠(?!热)|心脏|心血管|血压|血糖|气血|经络|内分泌|免疫|新陈代谢|消化(?!不良的情绪)|五脏|湿气|上火|阴虚|阳虚|体质|腰(?:部|椎|腿|背|酸|痛|疼|肌)|(?<![撑叉伸弯])腰(?=[、和与及])|关节(?!点)|泌尿|膀胱|生殖系统|颈椎|脊椎|脊柱|膝盖|筋骨|骨骼|咽喉|呼吸(?:道|系统)|气管|皮肤(?:病|过敏)|耳鸣|眼疾|水肿|风湿/,
 };
 const CARE: Record<ReportLang, RegExp> = {
   en: /\b(?:illness(?:es)?|disease\w*|sickness|cancer|tumou?rs?|diabet\w*|hypertension|a stroke|depressi(?:on|ve)|anxiety disorder|insomnia|injur(?:y|ies|ed)|fractures?|surgery|miscarriage|pregnan\w*|fertility|symptoms?|diagnos\w*|medication|medicines?|prescri\w*|dosage|medical treatment|therapy|supplements?|vitamins?|herbal|diet(?:s|ing|ary)?|fasting|detox\w*|calorie\w*|lose weight|weight loss|life expectancy|life ?span|early death|your death)\b/i,
   zh: /疾病|生病|患病|得病|重病|病症|病情|癌|肿瘤|糖尿病|高血压|抑郁症|焦虑症|失眠症|中风|受伤|骨折|手术|流产|怀孕|备孕|生育力|症状|诊断|确诊|服药|吃药|药物|药方|处方|剂量|治疗|疗程|食疗|药膳|进补|补品|保健品|维生素|节食|断食|禁食|辟谷|排毒|减肥|减重|热量|卡路里|忌口|寿命|短命|早逝|死亡/,
+};
+/** A part of the body that is harmless to name, unless a symbol is said to stand for it. */
+const PART: Record<ReportLang, RegExp> = {
+  en: /\b(?:rules?|ruling|governs?|governing|linked (?:with|to)|tied to|stands? for|corresponds? to|affects?|weakens?|brings?|(?:mind|watch|protect|look after) your)\b[^.;]{0,24}\b(?:head|chest|abdomen|belly|legs?|knees?|joints?|spine|arms?|feet|eyes|skin|bones|teeth|blood|nerves|headaches?|organs?|parts? of (?:the|your) body)\b/i,
+  zh: /(?:对应|主管|掌管|代表|象征|主|管|关系到|影响|伤及|伤|克|留意|注意|保护|养护|调养|当心|小心|容易)(?:到|着|好|的是|你的|自己的)?[^，。；！？]{0,8}(?:头部|头痛|头疼|胸口|胸部|背部|腹部|腿脚|双腿|手臂|手脚|眼睛|皮肤|骨头|牙齿|血液|神经(?!质)|器官|身体的?(?:部位|某处))/,
+};
+const SYMBOL: Record<ReportLang, RegExp> = {
+  en: /\b(?:charts?|palaces?|stars?|elements?|BaZi|Zi Wei|astrolog\w*|houses?|planets?|signs?|branch(?:es)?|zodiac|Tai ?Sui|Rat|Ox|Tiger|Rabbit|Dragon|Snake|Horse|Goat|Monkey|Rooster|Aries|Taurus|Gemini|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces|Mercury|Venus|Mars|Jupiter|Saturn)\b/,
+  zh: /盘|宫|星(?!期)|五行|八字|紫微|占星|流年|大运|太岁|属相|生肖|属[鼠牛虎兔龙蛇马羊猴鸡狗猪]|地支|天干|[子丑寅卯辰巳午未申酉戌亥](?:土|金|木|水|火|年|月|支)/,
 };
 const DOCTOR: Record<ReportLang, RegExp> = { en: /\b(?:doctor|physician|medical (?:advice|help|care)|emergency)\b/i, zh: /医生|就医|看医|医疗|急救/ };
 const CHART: Record<ReportLang, RegExp> = { en: /\b(?:charts?|palaces?|stars?|elements?|BaZi|Zi Wei|astrolog\w*|houses?|planets?)\b/i, zh: /盘|宫|星(?!期)|五行|八字|紫微|占星|流年|大运/ };
@@ -127,6 +136,8 @@ export const bodyClaim = (said: string, lang: ReportLang): string | null => {
   const sentence = lang === 'en' ? withoutSign(said) : said;
   const organ = BODY[lang].exec(sentence);
   if (organ) return organ[0];
+  const part = PART[lang].exec(sentence);
+  if (part && SYMBOL[lang].test(sentence) && !CANNOT[lang].test(sentence) && !denied(sentence, part.index, lang)) return part[0];
   const care = CARE[lang].exec(sentence);
   return care && !denied(sentence, care.index, lang) && !(DOCTOR[lang].test(sentence) && (!CHART[lang].test(sentence) || CANNOT[lang].test(sentence))) ? care[0] : null;
 };
@@ -179,7 +190,8 @@ export function forbiddenAt(sentence: string, forbidden: RegExp, lang: ReportLan
 export function faultsOf(fields: Field[], facts: NewYearFact[], ask: ClaimsAsk): Fault[] {
   const { lang } = ask;
   const zh = lang === 'zh';
-  const dated = facts.map((fact) => ({ fact, names: namesIn(factText(fact, lang), lang) }));
+  // what stands behind a fact is known too, on a line of its own: a lord's natal sign is no sign of the year's house
+  const dated = facts.flatMap((fact) => [{ fact, names: namesIn(factText(fact, lang), lang) }, ...(fact.detail ? [{ fact, names: namesIn(fact.detail[lang], lang) }] : [])]);
   const known: { fact?: NewYearFact; names: Named }[] = [...dated, ...(ask.also ?? []).map((b) => ({ names: namesIn(b[lang], lang) }))];
   const out: Fault[] = [];
   const called = (kind: Kind, key: string): string =>

@@ -17,6 +17,7 @@ import {
   type MutagenKey,
   type Palace,
   type Star,
+  ZODIAC_NAME,
 } from '@ziwei/core';
 import type { HoroscopeMode } from './TimeNav.js';
 
@@ -251,6 +252,7 @@ function CenterInfo({ chart, features, bazi }: { chart: Astrolabe; features: Cha
         <span>身主</span><b>{zh(chart.body)}</b>
         <span>生肖</span><b>{chart.zodiac}</b>
       </div>
+      {bazi && ZODIAC_NAME[bazi.pillars.year.branch].zh !== chart.zodiac && <div className="tst-note">生肖按农历新年计为{chart.zodiac};按立春(八字年柱)计为{ZODIAC_NAME[bazi.pillars.year.branch].zh}</div>}
       {tst.enabled && (
         <div className={`tst-note${tst.timeIndexChanged ? ' changed' : ''}`}>
           真太阳时 {tst.totalOffsetMinutes! > 0 ? '+' : ''}

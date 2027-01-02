@@ -9,6 +9,9 @@ import type { SavedReading } from '../../lib/newyear.js';
 import { PaidReading, ReadingPrices } from './ReadingPrices.js';
 import { AboutText, Basis, Chapters, Rows, Situations } from './Scroll.js';
 import { OldPassages, SourceList } from './Classics.js';
+import { Script } from './Zodiac.js';
+import { copyText } from '../../lib/clipboard.js';
+import { toast } from '../../lib/toast.js';
 import { SYSTEM, T, buyWords, costWords, creditsLine, earnLine, monthName } from './words.js';
 
 /** The night, its orbits and the moon of the New Year pages. */
@@ -235,6 +238,8 @@ export function FactCard({ fact, lang }: { fact: NewYearFact; lang: ReportLang }
     <article className="ny-fact">
       <header><b>{SYSTEM[fact.system][lang]}</b><span>{span(fact, lang)}</span></header>
       <p>{fact.said[lang]}</p>
+      {fact.detail && <p className="ny-theme"><span>{line(lang, T.behind)}</span> {fact.detail[lang]}</p>}
+      {fact.derived && <small>{line(lang, T.derived)}</small>}
       {fact.theme && (
         <>
           <p className="ny-theme"><span>{line(lang, T.theme)}</span> {fact.theme[lang]}</p>
@@ -359,6 +364,7 @@ export function ReportView(p: ReportViewProps) {
                 <ul className="ny-voices">
                   <li><b>{line(lang, T[threads.get(t.id)!.relation === 'differ' ? 'differs' : threads.get(t.id)!.relation])}</b></li>
                   {threads.get(t.id)!.voices.map((v) => <li key={v.system}><span>{SYSTEM[v.system][lang]}</span> {LEANING[v.lean][lang]} <small>{PACE_NAME[PACE[v.lean]][lang]}</small></li>)}
+                  {threads.get(t.id)!.lead && <li>{lang === 'zh' ? `先听${SYSTEM[threads.get(t.id)!.lead!.system].zh}：${threads.get(t.id)!.lead!.why.zh}` : `Follow ${SYSTEM[threads.get(t.id)!.lead!.system].en} first: ${threads.get(t.id)!.lead!.why.en}`}</li>}
                 </ul>
               )}
               {t.text && <p>{t.text}</p>}
@@ -487,7 +493,7 @@ export function ReadingText({ lang, reading, onEvidence }: { lang: ReportLang; r
       <button type="button" className="ny-text" onClick={() => onEvidence(reading.basis.refs)}>{line(lang, T.why)}</button>
       {reading.classics && reading.classics.length > 0 && <div className="sc ny-chapter"><h3>{T.classicsTitle[lang]}</h3><OldPassages books={reading.classics} lang={lang} /></div>}
       <Situations of={reading.situations} />
-      {reading.words && <><h4>{line(lang, T.words)}</h4><blockquote>{reading.words}</blockquote></>}
+      {reading.words && <><h4>{line(lang, T.words)}</h4><Script of={reading.words} lang={lang} copy={(text) => <button type="button" className="ny-text" onClick={() => void copyText(text).then((ok) => ok && toast(T.scriptCopied[lang], { tone: 'success' }))}>{line(lang, T.scriptCopy)}</button>} /></>}
       {reading.check && <><h4>{line(lang, T.check)}</h4><p>{reading.check}</p></>}
       <AboutText of={reading} lang={lang} />
     </div>

@@ -3,6 +3,7 @@
  * long or interrupted text gets through, and how a text with a few wrong sentences is put right without being lost.
  * Over SQLite, with a stand-in for the model. Everyone in here is invented.
  */
+import { filler } from './fixtures/filler.js';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Sql } from '../src/history.js';
@@ -256,9 +257,9 @@ describe('writing', () => {
   });
 
   test.each([['en', 'cut'], ['zh', 'broken']] as const)('a long group text (%s) that keeps being %s is written on to its last word', async (lang, end) => {
-    const more = lang === 'en' ? ' Write down what was agreed, and look at it again together when the quarter ends.' : '把说好的事写下来，等到季度结束的时候再一起回看。';
+    const more = filler(lang);
     const g = SAMPLE_GROUP_REPORT[lang];
-    const long = { ...g, letter: g.letter.map((t) => t + more.repeat(60)), pairs: g.pairs.map((p) => ({ ...p, text: p.text + more.repeat(60) })), quarters: g.quarters.map((q) => ({ ...q, text: q.text + more.repeat(40) })) };
+    const long = { ...g, letter: g.letter.map((t) => t + more(60)), pairs: g.pairs.map((p) => ({ ...p, text: p.text + more(60) })), quarters: g.quarters.map((q) => ({ ...q, text: q.text + more(40) })) };
     const text = JSON.stringify(long);
     const d = desk((messages) => {
       const at = messages.length > 2 ? messages.at(-2)!.content.length : 0;

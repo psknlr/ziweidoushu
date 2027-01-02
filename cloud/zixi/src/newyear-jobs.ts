@@ -23,7 +23,7 @@
  * Nothing of either is logged.
  */
 import {
-  GROUP_KEYS, READING_KEYS, REPORT_KEYS, ZiweiEngine, chartLines, checkGroup, checkReading, checkReport, classicsFor, classicsForGroup, classicsForReading, fixGroup, fixNote, fixReading, fixReport,
+  GROUP_KEYS, READING_KEYS, REPORT_KEYS, ZiweiEngine, asOn, chartLines, checkGroup, checkReading, checkReport, classicsFor, classicsForGroup, classicsForReading, fixGroup, fixNote, fixReading, fixReport,
   groupFacts, groupMessages, jsonOf, mendGroup, mendReading, mendReport, paragraphsOf, readLoose, readingMessages, repairNote, reportMessages, yearFacts, type AreaId, type Background, type BirthInput, type ChatLine, type Fault, type GroupFacts, type GroupKind, type GroupPerson, type GroupReport, type LoveSituation, type NewYearFacts,
   type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty,
 } from '@ziwei/core';
@@ -124,9 +124,9 @@ export interface JobDeps {
 }
 
 /** The chart of a job, the birthday's hour set aside when the person does not know it. */
-export function factsOf(ask: Pick<JobAsk, 'input' | 'preset' | 'time' | 'year' | 'spread'>): NewYearFacts {
+export function factsOf(ask: Pick<JobAsk, 'input' | 'preset' | 'time' | 'year' | 'spread'>, asOf?: string): NewYearFacts {
   if (!ask.input) throw new ModelError('check');
-  return yearFacts(new ZiweiEngine(ask.preset), ask.input, ask.year, ask.time, ask.spread);
+  return yearFacts(new ZiweiEngine(ask.preset), ask.input, ask.year, ask.time, ask.spread, asOf);
 }
 
 type Text = NewYearReport | NewYearReading | GroupReport;
@@ -144,7 +144,7 @@ const wholeChart = (ask: JobAsk): { engine: ZiweiEngine; chart: NonNullable<NewY
   if (!ask.input || ask.time !== 'exact') return null;
   const engine = new ZiweiEngine(ask.preset);
   const c = engine.fromBirth(ask.input);
-  return { engine, chart: { features: engine.features(c), bazi: engine.bazi(c), astro: engine.astro(c), year: ask.year } };
+  return { engine, chart: { features: engine.features(c), bazi: engine.bazi(c), astro: engine.astro(c), year: ask.year, palaces: c } };
 };
 /** What is looked up is a help, and never the reason that a text is not written. */
 function looked(make: () => Background): Background {
@@ -156,12 +156,18 @@ function looked(make: () => Background): Background {
   }
 }
 
-function workOf(ask: JobAsk): Work {
+/**
+ * The moment a text is written for, as Beijing time: the one at which it was asked for, and not each alarm's own, so that a
+ * text that takes several alarms, or is asked for again after midnight, rests on one and the same list of facts.
+ */
+export const writtenFor = (created: number): string => new Date(created + 480 * 60_000).toISOString().slice(0, 16).replace('T', ' ');
+
+function workOf(ask: JobAsk, asOf: string): Work {
   const { lang } = ask;
   const context = ask.context ?? '';
   if (ask.kind === 'group') {
     if (!ask.group) throw new ModelError('check');
-    const facts = groupFacts(new ZiweiEngine(ask.preset), ask.group.kind, ask.group.people, ask.year);
+    const facts = groupFacts(new ZiweiEngine(ask.preset), ask.group.kind, ask.group.people, ask.year, asOf);
     const of = { lang, context };
     // by each one's year and by what lies between two, never by a birth chart: the others read along
     const more = looked(() => ({
@@ -173,7 +179,8 @@ function workOf(ask: JobAsk): Work {
       result: (report, base) => ({ kind: 'group', lang, facts, report: report as GroupReport, ...base }),
     };
   }
-  const facts = ask.kind === 'reading' && ask.restoredFacts ? ask.restoredFacts : factsOf(ask);
+  // facts that came with a kept report were proven as they are; on top of that, what is over by today is left out
+  const facts = ask.kind === 'reading' && ask.restoredFacts ? asOn(ask.restoredFacts, asOf) : factsOf(ask, asOf);
   const background = (q: Pick<NewYearLookup, 'areas' | 'month' | 'words' | 'most'>, chosen: ReturnType<typeof classicsFor>): Background => looked(() => {
     const own = wholeChart(ask);
     return {
@@ -391,7 +398,7 @@ export class NewYearJobs {
    * readable word to show.
    */
   private async compose(ask: JobAsk, auth: JobAuth, id: string, paid: boolean, created: number): Promise<JobResult | 'later' | 'held'> {
-    const work = this.works.get(id) ?? workOf(ask);
+    const work = this.works.get(id) ?? workOf(ask, writtenFor(created));
     this.works.set(id, work);
     const began = this.deps.now();
     const d = this.draft(id);

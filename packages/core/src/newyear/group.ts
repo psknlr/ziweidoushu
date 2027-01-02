@@ -26,8 +26,12 @@ import { ROMANCE, ROMANCE_WORDS, ageAt, withoutLove, yearFacts, type NewYearFact
 import { faultsOf, sentencesOf, without, type Field } from './claims.js';
 import { describeBackground, type Background } from './background.js';
 import { byArea, idsOf, isData, rows, text, texts } from './loose.js';
-import { FORBIDDEN, RULES, WELL, SYSTEM_NAME, lengthOf, quoted, taken, titled, verdict, wanting, wholeProblems, type Beside, type ChatLine, type Checked, type ReportLang } from './report.js';
+import { FORBIDDEN, RULES, factLine, WELL, SYSTEM_NAME, lengthOf, quoted, taken, titled, verdict, wanting, wholeProblems, type Beside, type ChatLine, type Checked, type ReportLang } from './report.js';
 import type { Relation, Voice } from './threads.js';
+import { LAYER, type Lead } from './ledger.js';
+import { monthsOver } from './timeline.js';
+import { polished, repeats } from './lint.js';
+import { ZODIAC_NAME } from './zodiac.js';
 import { CLASSICS_SHAPE, classicFields, classicsForGroup, classicsWish, classicsWithout, describeClassics, filledClassics, misquoted, putClassic, readClassics, type OldBook } from './classics.js';
 
 export type GroupKind = 'couple' | 'family' | 'friends' | 'team';
@@ -46,13 +50,17 @@ export interface GroupMember { key: MemberKey; time: TimeCertainty; minor: boole
 /** Two people: what each tradition finds between them, and how the three stand to each other. */
 export interface GroupPair { id: string; between: [MemberKey, MemberKey]; relation: Relation; voices: Voice[]; facts: NewYearFact[] }
 /** One part of life: who is asked to move ahead, who to hold steady, and for whom the traditions differ. */
-export interface GroupThread { id: AreaId; forward: MemberKey[]; steady: MemberKey[]; both: MemberKey[]; refs: string[] }
+export interface GroupThread { id: AreaId; forward: MemberKey[]; steady: MemberKey[]; both: MemberKey[]; refs: string[];
+  /** for each one whose traditions differ here: which of them to follow first, and why (./ledger.ts) */
+  leads?: Partial<Record<MemberKey, Lead>> }
 export interface GroupTurn { date: string; at?: string; system: NewYearSystem; who: MemberKey[]; refs: string[] }
 export interface GroupFacts { year: number; kind: GroupKind; members: GroupMember[]; pairs: GroupPair[]; threads: GroupThread[]; turns: GroupTurn[]; disagreements: Bi[]; school: Bi;
   /** a couple's own: the part of life that their chapter on love rests on */
   love?: GroupThread;
   /** at work, or with someone under eighteen among them: no word of love */
-  plain?: true }
+  plain?: true;
+  /** the moment the text was written for, Beijing time (facts.ts) */
+  asOf?: string }
 
 export interface GroupReport extends Beside {
   title: string;
@@ -177,24 +185,24 @@ function pairOf(engine: ZiweiEngine, a: Charted, b: Charted, plain: boolean): Gr
 // ---------------------------------------------------------------- the whole group
 
 /** What a group's text may use of one person: their year, not their months, and of the birth chart only what the year is read from. */
-const OF_ONE = /^(?:zw\.(?:natal\.0|year|hua\.|decade)|bz\.(?:day|year$|decade|meet)|as\.(?:sun|before|after|pass))/;
+const OF_ONE = /^(?:zw\.(?:natal\.0|year|hua\.|decade)|bz\.(?:day|year$|decade|meet|zodiac)|as\.(?:sun|before|after|pass))/;
 
 /** And a couple's, for their chapter on love. */
 const OF_LOVE = /^(?:zw\.natal\.3|bz\.partner|as\.venus|as\.seventh)$/;
 /** And of someone who chose a part on rest and pace. */
 const OF_REST = /^(?:zw\.rest|as\.sixth)$/;
 
-export function groupFacts(engine: ZiweiEngine, kind: GroupKind, people: GroupPerson[], year: number): GroupFacts {
+export function groupFacts(engine: ZiweiEngine, kind: GroupKind, people: GroupPerson[], year: number, asOf?: string): GroupFacts {
   const plain = kind === 'team' || people.some((p) => ageAt(p.input, year) < 18);
   const charted = people.map((p, i): Charted => {
     const key = MEMBERS[i]!;
     const minor = ageAt(p.input, year) < 18;
-    const all = yearFacts(engine, p.input, year, p.time, p.spread);
+    const all = yearFacts(engine, p.input, year, p.time, p.spread, asOf);
     const facts = plain ? withoutLove(all) : all;
     const chart = engine.fromBirth(p.time === 'unknown' ? { ...p.input, hour: 12, minute: 0, useTrueSolarTime: false } : p.input);
     const kept = facts.facts.filter((f) => (OF_ONE.test(f.id) || (kind === 'couple' && OF_LOVE.test(f.id)) || (p.health && !minor && OF_REST.test(f.id))) && f.id !== 'zw.year.before').map((f) => ({ ...f, id: `${key}:${f.id}` }));
     const threads = (facts.threads ?? []).filter((t) => !minor || !ADULT_AREAS.includes(t.id)).map((t) => ({ ...t, voices: t.voices.map((v) => ({ ...v, refs: v.refs.map((r) => `${key}:${r}`) })) }));
-    return { key, time: p.time, minor, ...(p.health && !minor ? { health: true as const } : {}), chart, facts: { ...facts, facts: kept, threads, turns: (facts.turns ?? []).map((t) => ({ ...t, ref: `${key}:${t.ref}` })) } };
+    return { key, time: p.time, minor, ...(p.health && !minor ? { health: true as const } : {}), chart, facts: { ...facts, facts: kept, threads, turns: (facts.turns ?? []).map((t) => ({ ...t, ref: `${key}:${t.ref}` })), ...(facts.zodiac ? { zodiac: { ...facts.zodiac, refs: facts.zodiac.refs.map((r) => `${key}:${r}`) } } : {}) } };
   });
   const pairs = charted.flatMap((a, i) => charted.slice(i + 1).map((b) => pairOf(engine, a, b, plain)));
   const spoken = AREAS.flatMap((id): GroupThread[] => {
@@ -203,6 +211,7 @@ export function groupFacts(engine: ZiweiEngine, kind: GroupKind, people: GroupPe
       const t = m.facts.threads?.find((x) => x.id === id);
       if (!t) continue;
       out[t.relation === 'differ' ? 'both' : PACE[t.voices[0]!.lean]].push(m.key);
+      if (t.lead) (out.leads ??= {})[m.key] = t.lead;
       out.refs.push(...t.voices.map((v) => v.refs[0]!));
     }
     return out.refs.length && !(plain && id === 'relationships') ? [out] : [];
@@ -219,7 +228,7 @@ export function groupFacts(engine: ZiweiEngine, kind: GroupKind, people: GroupPe
   turns.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return {
     year, kind, ...(love ? { love } : {}), ...(plain ? { plain: true as const } : {}), members: charted.map(({ chart: _, ...m }) => m), pairs, threads, turns,
-    disagreements: charted.find((m) => m.facts.disagreements.length)?.facts.disagreements ?? [], school: charted[0]!.facts.school.said,
+    disagreements: charted.find((m) => m.facts.disagreements.length)?.facts.disagreements ?? [], school: charted[0]!.facts.school.said, ...(asOf ? { asOf } : {}),
   };
 }
 
@@ -273,19 +282,25 @@ const people = (keys: MemberKey[]): string => keys.map((k) => `{${k}}`).join(', 
 export function describeGroup(g: GroupFacts, lang: ReportLang): string {
   const zh = lang === 'zh';
   const line = (f: NewYearFact): string => `[${f.id}] ${f.said[lang]}${f.theme ? (zh ? `。传统联想:${f.theme.zh}` : `. Traditional theme: ${f.theme.en}`) : ''}`;
+  const over = monthsOver(g);
   return [
     `${zh ? '流派' : 'School'}: ${g.school[lang]}`,
     ...g.members.flatMap((m) => [
       `## {${m.key}} · ${TIME[m.time][lang]}${m.minor ? (zh ? ' · 未成年:只写相处、学习的乐趣与作息' : ' · under eighteen: write only of time together, the pleasure of learning and daily rhythm') : ''}`,
-      ...m.facts.facts.map(line), ...m.facts.omitted.map((o) => (zh ? `略去:${o.said.zh}` : `Left out: ${o.said.en}`)),
+      ...m.facts.facts.map(factLine(lang, m.facts)), ...m.facts.omitted.map((o) => (zh ? `略去:${o.said.zh}` : `Left out: ${o.said.en}`)),
     ]),
     zh ? '## 两两之间' : '## Between two people',
     ...g.pairs.flatMap((p) => [`${p.id} · ${p.relation === 'agree' ? (zh ? '几家步调一致' : 'the traditions keep the same pace') : p.relation === 'differ' ? (zh ? '几家步调不同' : 'the traditions differ in pace') : zh ? '只有一家谈到' : 'one tradition speaks'}: ${p.voices.map((v) => `${SYSTEM_NAME[v.system][lang]} → ${LEANING[v.lean][lang]}`).join('; ')}`, ...p.facts.map(line)]),
     zh ? '## 六个方面里,今年谁往前走、谁稳一稳(由引擎比对得出)' : '## Each part of life: who is asked to move ahead this year and who to hold steady (compared by the engine)',
-    ...[...g.threads, ...(g.love?.refs.length ? [g.love] : [])].map((t) => `${t.id} (${groupArea(t.id, g.kind)[lang]}): ${[[PACE_NAME.forward[lang], t.forward], [PACE_NAME.steady[lang], t.steady], [zh ? '几家说法不同' : 'the traditions differ for', t.both]].filter(([, k]) => k!.length).map(([n, k]) => `${n as string}: ${people(k as MemberKey[])}`).join('; ')} [${t.refs.join('] [')}]`),
+    ...[...g.threads, ...(g.love?.refs.length ? [g.love] : [])].map((t) => `${t.id} (${groupArea(t.id, g.kind)[lang]}): ${[[PACE_NAME.forward[lang], t.forward], [PACE_NAME.steady[lang], t.steady], [zh ? '几家说法不同' : 'the traditions differ for', t.both]].filter(([, k]) => k!.length).map(([n, k]) => `${n as string}: ${people(k as MemberKey[])}`).join('; ')} [${t.refs.join('] [')}]${Object.entries(t.leads ?? {}).map(([k, l]) => (zh ? `;{${k}} 先听${SYSTEM_NAME[l!.system].zh}:${l!.why.zh}` : `; for {${k}} follow ${SYSTEM_NAME[l!.system].en} first: ${l!.why.en}`)).join('')}`),
     zh ? '## 换年与换运的日子' : '## Days on which a calendar or cycle turns',
     ...g.turns.map((t) => `${t.at ?? t.date} · ${SYSTEM_NAME[t.system][lang]} · ${people(t.who)} [${t.refs.join('] [')}]`),
     ...g.disagreements.map((d) => d[lang]),
+    ...(g.asOf ? [zh ? '## 写作日期' : '## The day of writing', zh ? `北京时间 ${g.asOf}。在这一天之前(含当天)结束的已经删去,不得写成还没发生。${over.length >= 3 ? `第 ${Array.from({ length: Math.floor(over.length / 3) }, (_, i) => i + 1).join('、')} 季度已经过去:text 写成回看,plan 写现在还能补做的一件事。` : ''}` : `${g.asOf}, Beijing time. What ended on or before this day has been left out; never write of it as still to come.${over.length >= 3 ? ` Quarter ${Array.from({ length: Math.floor(over.length / 3) }, (_, i) => i + 1).join(', ')} is over: write its text as a look back, and as plan one thing that can still be done now.` : ''}`] : []),
+    zh ? '## 三家各管哪一层' : '## What each tradition is asked for',
+    zh ? `八字${LAYER.bazi.zh};紫微斗数${LAYER.ziwei.zh};西方占星${LAYER.astro.zh}。一个人的几家说法不同时,按上面写明的先后:先听的定主张,另一家写成什么时候换过来,不折中。` : `BaZi ${LAYER.bazi.en}; Zi Wei Dou Shu ${LAYER.ziwei.en}; Western astrology ${LAYER.astro.en}. Where one person’s traditions differ, keep to the order given: the first sets the advice, the other becomes when to change over. Do not blend them.`,
+    ...(g.members.some((m) => m.facts.zodiac) ? [zh ? '## 生肖' : '## The zodiac', zh ? `页面最前面已经为每个人印好生肖卡(${g.members.flatMap((m) => (m.facts.zodiac ? [`{${m.key}} 属${ZODIAC_NAME[m.facts.zodiac.sign].zh}`] : [])).join(',')})。它与年柱那条依据是同一件事,只算一次。letter 里最多用一句话承接,随即转到各人的整张盘;其他地方不再谈属相和太岁,更不得用属相说谁和谁合不合。` : `The page already prints a zodiac card for each of them at the top (${g.members.flatMap((m) => (m.facts.zodiac ? [`{${m.key}}: ${ZODIAC_NAME[m.facts.zodiac.sign].en}`] : [])).join(', ')}). It is the same thing as the fact on the year pillar and counts once. The letter may pick it up in one sentence at most and then turns to each whole chart; nowhere else speak of the signs or of Tai Sui, and never use them to say who suits whom.`] : []),
+    zh ? '同一件事只在一处讲透,别处只点名,并说一件新的事。' : 'Explain each thing in one place only; anywhere else name it and say something new.',
   ].join('\n');
 }
 
@@ -303,7 +318,7 @@ export function groupMessages(g: GroupFacts, ask: GroupAsk, more?: Background): 
         '- title:一句话的共同主题。letter:至少三段,写给所有人:这一年你们一起面对什么,哪里容易各走各的,先一起试哪一件可以反悔的小事。',
         `- people:依次写 ${keys},每人一段:今年三家各提醒这个人什么,给这群人带来什么,需要别人留意什么;ask 是其他人可以问这个人的一个问题。refs 只引用这个人自己的依据。health:${keyed(g) ? `只为 ${keyed(g)} 写一段休息与节奏(本人同意给大家看);` : ''}其他人一律留空字符串,也不得在别处谈谁的健康。`,
         `- pairs:依次写 ${pairs},一对也不少:三家各怎么看这两个人之间,一致在哪里、不同在哪里;tryThis 是两个人本月就能试的一件小事。`,
-        `- together:opening 说明三家怎样合在一起看一群人,以及说法一致不等于更可能发生。threads 依次写 ${areas}:谁往前走,谁稳一稳,怎样搭配;plan 是一个具体分工。dates:把各人的换年、换运、生日排在一起,说明哪几天值得一起坐下来谈。`,
+        `- together:opening 说明三家怎样合在一起看一群人。threads 依次写 ${areas}:谁往前走,谁稳一稳,怎样搭配;plan 是一个具体分工。dates:把各人的换年、换运、生日排在一起,说明哪几天值得一起坐下来谈。`,
         ...(g.love ? ['- love:写给两个人的感情一章,写足、写细。text:至少三段,三家各问这段感情里的什么(各人看伴侣的位置、金星、第 7 宫,以及线索 relationships),一致或不同在哪里。closer:什么让两个人容易靠近。careful:什么要轻一点、慢一点说。say:一段谁先开口都合适的话。evening:一个花不了多少钱、可以一起过的晚上。不写谁付出得多,不预言结婚、分手或变心。'] : []),
         ...wish('zh'),
         '- quarters:四个季度,各有主题、说明、一件共同的事,并引用落在这个季度里的依据。agreements:至少三条可以当场说定的约定。talk:三个适合在桌上聊的问题。overlooked:大家可能都没看到的一点。',
@@ -313,7 +328,7 @@ export function groupMessages(g: GroupFacts, ask: GroupAsk, more?: Background): 
         '- title: the theme they share, in one line. letter: at least three paragraphs to all of them: what you face together this year, where you may each go your own way, and one small step to try first that can be undone.',
         `- people: ${keys}, in that order, a part for each: what the three traditions point out to this person this year, what they bring to the others, and what they need the others to notice; ask is one question the others could put to them. refs: this person’s own evidence only. health: ${keyed(g) ? `a paragraph on rest and pace for ${keyed(g)} only, who agreed that the others may read it; ` : ''}an empty string for everyone else, and say nothing anywhere of how anyone’s health is.`,
         `- pairs: ${pairs}, every one of them: how each tradition sees what lies between the two, where the three agree and where they don’t; tryThis is one small thing the two could try this month.`,
-        `- together: opening says how three traditions are read for a group, and that agreement makes nothing likelier. threads: ${areas}, in that order: who moves ahead, who holds steady, and how the two can work together; plan is one concrete division of it. dates: put everyone’s turning days and birthdays side by side, and say on which of them it is worth sitting down together.`,
+        `- together: opening says how three traditions are read for a group. threads: ${areas}, in that order: who moves ahead, who holds steady, and how the two can work together; plan is one concrete division of it. dates: put everyone’s turning days and birthdays side by side, and say on which of them it is worth sitting down together.`,
         ...(g.love ? ['- love: the couple’s chapter on love, written fully and with care. text: at least three paragraphs on what each tradition asks about love here (each one’s place for a partner, Venus, house 7, and the relationships thread), and where they agree or differ. closer: what makes it easy for the two to come near. careful: what should be said more softly or more slowly. say: words that suit whichever of them speaks first. evening: an evening together that costs little. Never weigh who gives more, and never predict a marriage, a parting or a change of heart.'] : []),
         ...wish('en'),
         '- quarters: four, each with a theme, a text, one thing to do together, and evidence that falls within that quarter. agreements: at least three that could be settled on the spot. talk: three questions for the table. overlooked: one thing all of them may be missing.',
@@ -416,6 +431,7 @@ export function checkGroup(raw: unknown, g: GroupFacts, ask: GroupAsk, more: Bac
   const old = readClassics(raw.classics, chosen, lang);
   for (const b of old.books) { b.year = own(b.year); b.you = own(b.you); }
   if (chosen.length) report.classics = old.books;
+  for (const f of groupFields(report, g)) { const t = polished(f.text, f.path, lang); if (t !== f.text) put(report, f.path, t); }
   const fields = groupFields(report, g);
   const lend = (field: Field, fact: NewYearFact): void => {
     const [part, key] = field.path.split('.') as [string, string];
@@ -424,7 +440,7 @@ export function checkGroup(raw: unknown, g: GroupFacts, ask: GroupAsk, more: Bac
   };
   faults.push(...old.faults, ...misquoted(fields, chosen, lang, ask.context), ...faultsOf(fields, evidence, {
     lang, forbidden: either(lang, !!g.plain), lend, also: more.chart, ...(ask.context === undefined ? {} : { context: g.kind === 'couple' ? `${ask.context} (partner 伴侣)` : ask.context }),
-  }));
+  }), ...repeats(fields, lang));
   return verdict(report, fields, faults, wholeProblems(fields.map((f) => ({ ...f, text: f.text.replace(/\{[A-F]\}/g, '') })), lang, LEAST_GROUP[lang]));
 }
 
@@ -493,7 +509,7 @@ export function withoutMember(report: GroupReport, g: GroupFacts, key: MemberKey
   const less = <T,>(list: T[]): T[] => list.filter((x) => (x as unknown) !== key);
   const facts: GroupFacts = {
     ...g, members, pairs: g.pairs.filter((p) => !p.between.includes(key)),
-    threads: g.threads.map((t) => ({ ...t, forward: less(t.forward), steady: less(t.steady), both: less(t.both), refs: t.refs.filter((r) => !gone(r)) })).filter((t) => t.refs.length),
+    threads: g.threads.map((t) => ({ ...t, forward: less(t.forward), steady: less(t.steady), both: less(t.both), refs: t.refs.filter((r) => !gone(r)), ...(t.leads ? { leads: Object.fromEntries(Object.entries(t.leads).filter(([k]) => k !== key)) } : {}) })).filter((t) => t.refs.length),
     turns: g.turns.map((t) => ({ ...t, who: less(t.who), refs: t.refs.filter((r) => !gone(r)) })).filter((t) => t.who.length),
   };
   const next: GroupReport = {

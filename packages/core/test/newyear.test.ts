@@ -78,12 +78,13 @@ test('an unknown hour: nothing that needs it is said, and what is left out is na
 
 test('there is no most to a text, and nothing of it is left out', () => {
   for (const lang of ['en', 'zh'] as const) {
-    const more = (lang === 'en' ? ' Say it again in your own words, and keep what still holds.' : '用自己的话再说一遍，留下仍然成立的部分。').repeat(400).trim();
+    // a sentence of its own for each place: what another part has said already is a fault (lint.ts)
+    const [more, next, last] = (lang === 'en' ? [' Say it again in your own words, and keep what still holds.', ' Open the drawer where the old plans are and read one of them.', ' Ask whoever was there how they remember that afternoon.'] : ['用自己的话再说一遍，留下仍然成立的部分。', '打开放旧计划的那个抽屉，挑一份读一读。', '问问当时在场的人，还记得那个下午是什么样子。']).map((s) => s.repeat(400).trim()) as [string, string, string];
     const r = SAMPLE_REPORT[lang];
-    const long = { ...r, letter: [...r.letter, more, more], actions: [...r.actions, { title: 'A', detail: more }] };
+    const long = { ...r, letter: [...r.letter, more, next], actions: [...r.actions, { title: 'A', detail: last }] };
     expect(checkReport(long, LIN, { lang, focus: 'career', combined: true, love: 'together', health: true })).toEqual({ ok: long, problems: [] });
     const x = SAMPLE_READING[lang];
-    const reading = { ...x, answer: [...x.answer, more], situations: [...x.situations, ...x.situations, ...x.situations] };
+    const reading = { ...x, answer: [...x.answer, more], situations: [...x.situations, { when: lang === 'en' ? 'If the week is already full' : '如果这一周已经排满', then: next }] };
     expect(checkReading(reading, LIN, { ...SAMPLE_ASK[lang], lang })).toEqual({ ok: reading, problems: [] });
     const told = reportMessages(LIN, { lang, focus: 'career' }).at(-1)!.content;
     expect(told).not.toMatch(/\d[\d,–-]*\s*(?:words|个汉字)/);

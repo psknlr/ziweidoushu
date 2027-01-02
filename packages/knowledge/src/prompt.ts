@@ -6,7 +6,7 @@
  * promptVersion 纳入解读缓存 key,变更必须升版本。
  */
 import {
-  describeAstro, describeBaZi, describeBrightness, zh, type Astrolabe, type AstroChart, type BaZiChart, type ChartFeatures,
+  LEXICON_RULE, describeAstro, describeBaZi, describeBrightness, zh, type Astrolabe, type AstroChart, type BaZiChart, type ChartFeatures,
 } from '@ziwei/core';
 import type { RetrievedEntry } from './retrieval.js';
 import { buildSkillBlock, type ReadingSkill } from './skills.js';
@@ -28,9 +28,12 @@ export interface PromptOptions {
   year?: number;
 }
 
+/** 命盘不说身体:任何解读都不得把符号对应到器官、部位或病症 */
+export const BODY_RULE = '- 命盘不说明身体状况:不得把星曜、宫位、五行、行星或属相与任何器官、身体部位或病症对应,不作诊断,不谈药物、治疗、补品与饮食禁忌;谈健康时只说休息、精力、节奏与日常习惯。问到不适或病情,只说这件事要问医生。';
+
 /** 双系统互参纪律 */
 const DUAL_SYSTEM_DISCIPLINE = [
-  '- 双系统互参:紫微以宫位星曜定「舞台与角色」,八字以日主十神定「体质与动力」;二者相合处加重断语,相悖处并陈并说明各自依据,不得强行统一。',
+  '- 双系统互参:紫微以宫位星曜定「舞台与角色」,八字以日主十神定「底子与动力」;二者相合处加重断语,相悖处并陈并说明各自依据,不得强行统一。',
   '- 八字部分以旺衰、格局、用神为纲,神煞只作辅助标签;五行缺项只是表面计数,禁止「缺什么补什么」式话术。',
 ];
 
@@ -140,7 +143,7 @@ export function buildSystemPrompt(
 
   const structure = options.skill
     ? options.skill.outputStructure
-    : ['命格总断(150字内)', '事业与财运', '婚姻与情感', '健康与家庭', '隐忧与建议', '一句收束(命格金句)'];
+    : ['命格总断(150字内)', '事业与财运', '婚姻与情感', '作息与家庭', '隐忧与建议', '一句收束(命格金句)'];
 
   const extra = [options.bazi ? '兼通子平八字' : '', options.astro ? '兼通西洋占星' : ''].filter(Boolean).join('、');
   return [
@@ -161,6 +164,8 @@ export function buildSystemPrompt(
     buildGuidanceBlock(retrieved),
     ``,
     `# 语言风格`,
+    BODY_RULE,
+    `- ${LEXICON_RULE.zh}`,
     `- 白话为主,术语首次出现时随手解释;吉凶并陈,不恐吓、不谄媚、不宿命论。`,
     `- 禁用"能量""磁场""宇宙频率"等身心灵话术。`,
     `- 断语强度与知识置信度匹配:低置信度用"倾向/可能",高置信度方可用确定语气。`,
@@ -198,6 +203,8 @@ export function buildAstroPrompt(
     buildGuidanceBlock(retrieved),
     ``,
     `# 语言风格`,
+    BODY_RULE,
+    `- ${LEXICON_RULE.zh}`,
     `- 白话为主,术语首次出现时随手解释;长项与课题并陈,不恐吓、不谄媚、不宿命论。`,
     `- 禁用"能量""磁场""宇宙频率"等身心灵话术;禁用「水逆害我」「星座不合」等流行话术。`,
     `- 断语强度与知识置信度匹配:星座描述为倾向与课题;陷弱与刑冲一律表述为成长方向。`,
@@ -235,6 +242,8 @@ export function buildBaZiPrompt(
     buildGuidanceBlock(retrieved),
     ``,
     `# 语言风格`,
+    BODY_RULE,
+    `- ${LEXICON_RULE.zh}`,
     `- 白话为主,术语首次出现时随手解释;吉凶并陈,不恐吓、不谄媚、不宿命论。`,
     `- 禁用"能量""磁场""宇宙频率"等身心灵话术;五行缺项只是表面计数,禁止「缺什么补什么」。`,
     `- 断语强度与知识置信度匹配:低置信度用"倾向/可能",高置信度方可用确定语气;格局与旺衰均为推断。`,

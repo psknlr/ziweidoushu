@@ -2,7 +2,10 @@
  * Which lines of a New Year reading may stand on a picture that travels (lib/share-picture.ts draws it).
  *
  * A picture is copied, cropped and read by people its maker never meets, so this is narrow on purpose:
- *  - only three kinds of line: the title, a passage of an old book that was chosen for the reading, and one thing to try;
+ *  - only four kinds of line: the title, a passage of an old book that was chosen for the reading, one thing to try, and the
+ *    annual overview of a zodiac sign, which is the same for everyone of that sign;
+ *  - a saying: short, two sentences at the most. A script or a list of steps is no quotation: it is shown as a list and can be copied as one
+ *    (components/newyear/Zodiac.tsx: Script);
  *  - each exactly as the checked reading or the library has it, never shortened or reworded. One that is too long to be
  *    read at a glance is not offered;
  *  - never love or health, and no figure but the year: a day or an age can give away a birthday;
@@ -11,15 +14,15 @@
  *  - nothing at all from the report of someone under eighteen, and no name in a group that has one in it;
  *  - in a group, a line that names someone is offered only once each person in it is ticked as having agreed.
  */
-import { BOOKS, ROMANCE, namesPut, passageOf, type Bi, type GroupFacts, type GroupReport, type MemberKey, type NewYearFacts, type NewYearReport, type OldBook, type ReportLang } from '@ziwei/core';
+import { ALMANAC_YEAR, BOOKS, ROMANCE, TAI_SUI, TIER_NAME, ZODIAC_NAME, almanacOf, namesPut, passageOf, relationsOf, sentencesOf, type Bi, type GroupFacts, type GroupReport, type MemberKey, type NewYearFacts, type NewYearReport, type OldBook, type ReportLang, type ZodiacView } from '@ziwei/core';
 import type { PictureWords } from './share-picture.js';
 import { CLASSICS_TITLE, shownQuote } from './newyear-classics.js';
 
-export type LineKind = 'title' | 'old' | 'try';
+export type LineKind = 'title' | 'old' | 'try' | 'sign';
 export interface ShareLine {
   id: string;
   kind: LineKind;
-  words: Pick<PictureWords, 'kicker' | 'line' | 'beside' | 'besideIs' | 'source'>;
+  words: Pick<PictureWords, 'kicker' | 'line' | 'phrased' | 'beside' | 'besideIs' | 'source'>;
   /** written for the reader: to be looked at before it is shown to others. 'told': it shares a word with what they wrote */
   look?: 'told' | 'unknown';
 }
@@ -30,7 +33,7 @@ export interface ShareLine {
  * on the page around it ("Under Ji, …"): it says what the original says and no more, and the picture calls it ZiXi's.
  */
 const ALONE: Record<string, Bi | null> = {
-  'zw.ji': { en: 'In all you do, aim for seven parts in ten.', zh: '做事只求七分，不求满。' },
+  'zw.ji': { en: 'In what you do, aim for only seven parts in ten.', zh: '做事只求七分。' },
   'bz.turn': null,
   'bz.boat': { en: 'Luck is like a boat, and what we are born with is like the water: how much the boat can do depends on how wide and how deep the water is.', zh: '运好比船，天生的底子好比水；水有多宽多深，船才使得出多少力。' },
   'zw.tianxiangMaj': null,
@@ -39,7 +42,7 @@ const ALONE: Record<string, Bi | null> = {
   'bz.liuHe': { en: 'To combine is to be in harmony: yin and yang agree, and of themselves they come together.', zh: '合就是和：阴阳相和，气自然合在一起。' },
   'bz.ding': { en: 'Strong, yet it does not blaze; weak, yet it does not go out.', zh: '旺的时候不猛烈，弱的时候也不断绝。' },
   'bz.dingwei': { en: 'This is the rain and dew from above, on which everything that grows depends.', zh: '这是天上的雨露，万物生长，都要靠它。' },
-  'bz.stemHe': { en: 'To join is to be in harmony.', zh: '相合，就是和谐的意思。' },
+  'bz.stemHe': { en: 'To combine has the sense of harmony.', zh: '合，就是和谐的意思。' },
   'as.jupiter': null, 'as.mercury': null, 'as.venus': null, 'as.sun': null, 'as.moon': null,
   'zw.limit': null, 'all.method': null, 'as.limit': null,
   'bz.both': { en: 'A strong phase is called good and may not be; a weak one is called bad and may not be.', zh: '旺未必好，衰未必坏。' },
@@ -52,7 +55,9 @@ const PRIVATE: Record<ReportLang, RegExp> = {
   zh: new RegExp(`${ROMANCE.zh.source}|爱人|恋|情人|前任|分手|离婚|复合|老公|老婆|丈夫|妻子|相亲|脱单|健康|身体|生病|病|医|药|疼|痛|睡|失眠|熬夜|疲|累|焦虑|抑郁|压力|体重|减肥|饮食|吃|喝酒|抽烟|运动|怀孕|备孕|生育|孩子|宝宝|死|去世|债|工资|薪|官司|起诉`),
 };
 const LONGEST: Record<ReportLang, number> = { en: 96, zh: 26 };
-const plainLine = (t: string, lang: ReportLang): boolean => !!t.trim() && [...t].length <= LONGEST[lang] && !PRIVATE[lang].test(t) && !/\d/.test(t.replace(/2027/g, '')) && !/[零一二三四五六七八九十廿]+\s*(?:岁|月|日|号)/.test(t) && !/\b(?:January|February|March|April|May \w*\d|June|July|August|September|October|November|December)\b/.test(t) && !/https?:|www\.|@/.test(t);
+/** A saying: one sentence, or two short ones that answer each other; never a list or a script. */
+export const aSaying = (t: string): boolean => sentencesOf(t).filter((s) => s.trim()).length <= 2 && !/\n|^\s*(?:[-•*]\s|\d+[.)、])/.test(t);
+const plainLine = (t: string, lang: ReportLang): boolean => !!t.trim() && aSaying(t) && [...t].length <= LONGEST[lang] && !PRIVATE[lang].test(t) && !/\d/.test(t.replace(/2027/g, '')) && !/[零一二三四五六七八九十廿]+\s*(?:岁|月|日|号)/.test(t) && !/\b(?:January|February|March|April|May \w*\d|June|July|August|September|October|November|December)\b/.test(t) && !/https?:|www\.|@/.test(t);
 
 const COMMON = {
   en: new Set('about after again also always another because been before being both came come could does doing done down each even ever every first from getting give going good have having here into just keep know last less like little long made make many more most much need never next only other ours over really same should since some something start still such take than that their them then there these they thing things think this those through time told very want wants well went were what when where which while will with work would year years your yours'.split(' ')),
@@ -98,6 +103,20 @@ function oldLines(books: OldBook[] | undefined, lang: ReportLang): ShareLine[] {
     });
 }
 
+/**
+ * The annual overview of a sign as a picture: the sign and the year over it, its one sentence, what almanacs call the tie
+ * and what that is taken for here. Nothing on it is of a person: it says the same to everyone of that sign.
+ */
+export function signLines(sign: ZodiacView['sign'], lang: ReportLang): ShareLine[] {
+  const text = almanacOf(sign, ALMANAC_YEAR, lang);
+  const tie = TAI_SUI[relationsOf(sign, 'weiEarthly')[0]!];
+  if (!text || !aSaying(text.line)) return [];
+  return [{ id: `sign:${sign}`, kind: 'sign', words: {
+    kicker: lang === 'zh' ? `二〇二七 · 丁未年 · 属${ZODIAC_NAME[sign].zh}总览` : `2027 · Year of Ding-Wei · The ${ZODIAC_NAME[sign].en}, an annual overview`,
+    line: text.line, phrased: true, beside: `${tie.folk[lang]}${lang === 'zh' ? '：' : ': '}${tie.means[lang]}`, besideIs: 'rendering', source: TIER_NAME.folk_almanac[lang],
+  } }];
+}
+
 const own = (line: string, told: string | undefined): Pick<ShareLine, 'look'> => (told === undefined ? { look: 'unknown' } : told.trim() && toldAgain(line, told) ? { look: 'told' } : {});
 
 /** The lines of one person's report, the one to open with first. `told`: what they wrote about their life; undefined: not known here. */
@@ -107,7 +126,8 @@ export function linesOf(report: NewYearReport, facts: NewYearFacts, lang: Report
   const unsure = new Set((report.unsure ?? []).map((u) => u.path));
   const title: ShareLine[] = plainLine(report.title, lang) && !unsure.has('title') ? [{ id: 'title', kind: 'title', words: { kicker: KICKER.title[lang], line: report.title }, ...own(report.title, told) }] : [];
   const tries = report.actions.flatMap((a, i): ShareLine[] => (plainLine(a.title, lang) && !unsure.has(`actions.${i}.title`) ? [{ id: `try:${i}`, kind: 'try', words: { kicker: KICKER.try[lang], line: a.title }, ...own(a.title, told) }] : []));
-  return ordered([...title, ...oldLines(report.classics, lang), ...tries]);
+  const sign = facts.zodiac && !facts.zodiac.also ? signLines(facts.zodiac.sign, lang) : [];
+  return ordered([...title, ...oldLines(report.classics, lang), ...sign, ...tries]);
 }
 
 /** The lines of a group's reading. `agreed`: whose names may be shown. */
@@ -137,7 +157,7 @@ export function pictureWords(line: ShareLine, lang: ReportLang, { who = '', code
     ...line.words,
     ...(who ? { who } : {}),
     ...(code ? { invite: zh ? '扫码，读读你的 2027' : 'Read your own 2027', host } : {}),
-    fine: sample ? (zh ? '示例，人物为虚构 · 仅供文化探索与自我思考' : 'A sample, written for an invented person') : line.kind === 'old' ? (zh ? '紫析译述 · 仅供文化探索与自我思考' : 'ZiXi’s own rendering · for reflection, not prediction') : (zh ? '内容由 AI 生成 · 仅供文化探索与自我思考' : 'AI-generated · for reflection, not prediction'),
+    fine: sample ? (zh ? '示例，人物为虚构 · 仅供文化探索与自我思考' : 'A sample, written for an invented person') : line.kind === 'sign' ? (zh ? '民间历书说法，文字为紫析所写 · 仅供文化探索' : 'A folk almanac convention in ZiXi’s words · for reflection') : line.kind === 'old' ? (zh ? '紫析译述 · 仅供文化探索与自我思考' : 'ZiXi’s own rendering · for reflection, not prediction') : (zh ? '内容由 AI 生成 · 仅供文化探索与自我思考' : 'AI-generated · for reflection, not prediction'),
   };
 }
 
