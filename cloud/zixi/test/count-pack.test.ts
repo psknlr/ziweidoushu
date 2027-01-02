@@ -1,13 +1,13 @@
 /** Real SQLite and the deployed routing code. All provider calls stay in this process. */
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, test, vi } from 'vitest';
-import { CountLedger, type PackConfig, catalogue, packConfig, packTiers, samePrice, settlePack } from '../src/count-pack.js';
+import { CountLedger, type PackConfig, catalogue, packConfig, packTiers, pointsConfig, samePrice, settlePack } from '../src/count-pack.js';
 import type { Sql } from '../src/history.js';
 import type { AlipayAction } from '../src/alipay.js';
 import worker, { sessions, ZixiPayments, type Env } from '../src/worker.js';
 
 const upstream = vi.hoisted(() => vi.fn());
-vi.mock('../src/alipay.js', () => ({ callAlipay: upstream }));
+vi.mock('../src/alipay.js', () => ({ callAlipay: upstream, GatewayError: class extends Error { constructor(readonly stage: string) { super(stage); } } }));
 
 const buyer = 'usr_' + 'a'.repeat(26);
 const other = 'usr_' + 'b'.repeat(26);
@@ -355,4 +355,118 @@ test('independent lookups verify the product, preserve unknowns and never touch 
   expect(objects.size).toBe(0);
   expect(setAlarm).not.toHaveBeenCalled();
   expect(env.ZIXI_PAY_PRODUCT_ID).toBe(config.outProductId);
+});
+
+// ---------------------------------------------------------------- TaoChronos's points
+const pointOption = (points: number, price: string) => ({ sku_id: 'P' + points, display_name: points + ' 积分', price, quota_amount: points });
+const pointCharge = { ...charge, quota_unit: 'POINT', charging_options: [pointOption(50, '9.90')] };
+const pointQuota = { ...quota, quota_unit: 'POINT', total: 150, used: 100, remaining: 50 };
+const tenPoints = { ...yes, quota_unit: 'POINT', consumed: 10, remaining: 40 };
+const ask = { requestId: 'tao_' + uid, reason: 'TaoChronos question', amount: 10 };
+const topUp = { requestId: uid, amount: 50, price: '9.9' };
+function points() {
+  const f = fixture();
+  // as deployed today: the old switch stays on inspect, and the New Year readings are on sale
+  Object.assign(f.env, { ZIXI_PAY_MODE: 'inspect', ZIXI_PAY_TEST_USER: other, ZIXI_PAY_PRODUCT_ID: 'DIRECT_ny5', ZIXI_NY_INSPECT_PRODUCTS: 'DIRECT_ny20, DIRECT_ny3,DIRECT_ny1',
+    ZIXI_NY_SET_SHA256: 'pinned', TAO_POINTS_MODE: 'live', TAO_POINTS_PRODUCT_ID: 'DIRECT_tao', TAO_POINTS_TOPUP: '50:9.9' });
+  Object.assign(f.data, { 'charge.query': pointCharge, 'quota.query': pointQuota, 'quota.verify': tenPoints, 'quota.refresh': tenPoints });
+  const sql = database();
+  let object = new ZixiPayments({ storage: { sql, setAlarm: f.setAlarm } }, f.env);
+  const restart = () => { object = new ZixiPayments({ storage: { sql, setAlarm: f.setAlarm } }, f.env); };
+  const relay = async (task: string, input: unknown = {}, unit = 'POINT', user = buyer) => {
+    const res = await object.fetch(new Request('https://pack.internal/', { method: 'POST', body: JSON.stringify({ task, user, input, unit }) }));
+    return { status: res.status, body: await res.json() as Record<string, unknown> };
+  };
+  const did = (action: string) => f.call.mock.calls.filter(([a]) => a === action).map(([, args]) => args);
+  return { ...f, relay, restart, did, alarm: () => object.alarm() };
+}
+
+test('points have a product of their own: none of the New Year four, and nothing is sold until it is named', async () => {
+  const { env, relay, restart, call } = points();
+  for (const mode of ['live', 'drain']) expect(pointsConfig({ ...env, TAO_POINTS_MODE: mode })).toMatchObject({ mode, outProductId: 'DIRECT_tao', unit: 'POINT' });
+  for (const taken of ['DIRECT_ny5', 'DIRECT_ny20', 'DIRECT_ny3', 'DIRECT_ny1', '', undefined, 'bad id']) expect(pointsConfig({ ...env, TAO_POINTS_PRODUCT_ID: taken }), String(taken)).toBeNull();
+  for (const change of [{ TAO_POINTS_MODE: undefined }, { TAO_POINTS_MODE: 'inspect' }, { TAO_POINTS_TOPUP: '50' }, { TAO_POINTS_TOPUP: '50:9.9,200:19.9' }, { ALIPAY_PUBLIC_KEY: '' }]) expect(pointsConfig({ ...env, ...change })).toBeNull();
+  delete env.TAO_POINTS_PRODUCT_ID;
+  restart();
+  expect((await relay('catalog')).status).toBe(404);
+  // while the old switch sells or settles, its journal is the only one
+  Object.assign(env, { TAO_POINTS_PRODUCT_ID: 'DIRECT_tao', ZIXI_PAY_MODE: 'drain', ZIXI_NY_SET_SHA256: undefined });
+  restart();
+  expect((await relay('catalog')).status).toBe(404);
+  expect(call).not.toHaveBeenCalled();
+});
+
+test('the points are reached by the relay alone: the site keeps the switch it had', async () => {
+  const { relay, api, did, call } = points();
+  expect((await relay('catalog')).body).toMatchObject({ sale: true, inspect: false, quotaUnit: 'POINT', options: [{ amount: 50, price: '9.90' }] });
+  expect((await relay('catalog', {}, 'COUNT')).status).toBe(404); // the old journal: its one test account only
+  expect((await api('catalog')).status).toBe(404);
+  expect(did('charge.query')).toEqual([{ out_product_id: 'DIRECT_tao' }]);
+  expect((await relay('catalog')).body.sale).toBe(true);
+  expect(call).toHaveBeenCalledTimes(1); // kept half a minute while on sale
+});
+
+test('a top-up is sold at the price the person was shown, for the person who asked, once for one id', async () => {
+  const { relay, restart, did, data } = points();
+  expect((await relay('purchase', topUp)).body).toMatchObject({ purchaseUrl: links.purchase_url });
+  restart();
+  expect((await relay('purchase', topUp)).status).toBe(200);
+  const [first, second] = did('purchase.create');
+  expect(first).toEqual({ out_product_id: 'DIRECT_tao', external_buyer_id: buyer, sku_id: 'P50', out_request_no: expect.stringMatching(/^buy_/), callback_url: 'https://chat.impf.ai/?points=return' });
+  expect(second).toEqual(first);
+  for (const wrong of [{ ...topUp, requestId: crypto.randomUUID(), price: '8.8' }, { ...topUp, requestId: crypto.randomUUID(), amount: 500 }])
+    expect((await relay('purchase', wrong)).body.error).toBe('sku_unavailable');
+  for (const bad of [{ requestId: uid, skuId: 'P50' }, { requestId: uid, amount: '50', price: '9.9' }]) expect((await relay('purchase', bad)).status).toBe(400);
+  // the link of a purchase already written down is asked for once more when the answer is lost, by the same number
+  data['purchase.create'] = { code: '20000' };
+  expect((await relay('purchase', { ...topUp, requestId: crypto.randomUUID() })).status).toBe(503);
+  const lost = did('purchase.create').slice(-2);
+  expect(lost[0]).toEqual(lost[1]);
+});
+
+test('an answer takes all its points in one debit, never more than it said, and never twice', async () => {
+  const { relay, restart, did, data } = points();
+  const [a, b] = await Promise.all([relay('redeem', ask), relay('redeem', ask)]);
+  expect(a.body).toMatchObject({ state: 'succeeded', consumed: 10, remainingAtDebit: 40 });
+  expect(b).toEqual(a);
+  restart();
+  expect(await relay('redeem', ask)).toEqual(a);
+  expect((await relay('redeem', { ...ask, amount: 20 })).body.error).toBe('conflict');
+  expect(did('quota.verify')).toEqual([{ out_product_id: 'DIRECT_tao', external_buyer_id: buyer, out_request_no: a.body.requestNo, amount: 10, consume_reason: ask.reason }]);
+  for (const amount of [undefined, 0, -1, 1.5, '10', 1001]) expect((await relay('redeem', { ...ask, requestId: 'x', amount })).status).toBe(400);
+  data['quota.query'] = { ...pointQuota, remaining: 9, used: 141 };
+  expect((await relay('redeem', { ...ask, requestId: 'short' })).status).toBe(402);
+  expect(did('quota.verify')).toHaveLength(1);
+});
+
+test.each([new Error('timeout'), { ...tenPoints, consumed: 1 }, { ...tenPoints, quota_unit: 'COUNT' }, { code: '20000' }])('a debit answered %j is looked up, never made again', async (answer) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const { relay, did, data, alarm } = points();
+  data['quota.verify'] = answer;
+  const first = await relay('redeem', ask);
+  expect(first.body.state).toBe('pending');
+  vi.setSystemTime(Date.now() + 12_000);
+  await alarm();
+  expect((await relay('redeem', ask)).body).toMatchObject({ state: 'succeeded', consumed: 10, requestNo: first.body.requestNo });
+  expect([did('quota.verify').length, did('quota.refresh').length]).toEqual([1, 1]);
+});
+
+test('points paused: nothing new is sold, and what was bought is spent', async () => {
+  const { env, relay, restart } = points();
+  env.TAO_POINTS_MODE = 'drain';
+  restart();
+  expect((await relay('catalog')).body).toMatchObject({ sale: false, inspect: false, options: [] });
+  expect((await relay('purchase', topUp)).body.error).toBe('unavailable');
+  expect((await relay('redeem', ask)).body.state).toBe('succeeded');
+});
+
+test('how often a person topped up is what Alipay granted, and one option alone is the product', async () => {
+  const { relay, data } = points();
+  for (const [total, topUps] of [[0, 0], [50, 1], [150, 3], [149, 2]]) {
+    data['quota.query'] = { ...pointQuota, total, used: 0, remaining: total };
+    expect((await relay('quota')).body).toMatchObject({ total, topUps });
+  }
+  data['charge.query'] = { ...pointCharge, charging_options: [pointOption(50, '9.90'), pointOption(200, '19.90')] };
+  expect((await relay('catalog')).body).toMatchObject({ sale: false, options: [] });
+  expect((await relay('purchase', { ...topUp, requestId: crypto.randomUUID() })).body.error).toBe('unavailable');
 });

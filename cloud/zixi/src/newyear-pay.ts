@@ -1,8 +1,8 @@
 /** One independent paid-reading wallet per ZixiNewYear object. Alipay holds every balance.
  * No public endpoint for consumption, no client-chosen product, SKU, buyer, refund or settlement.
  */
-import { callAlipay, GatewayError, type AlipayAction } from './alipay.js';
-import { catalogue, CountLedger, type PackConfig, type PackEnv } from './count-pack.js';
+import { callAlipay, type AlipayAction } from './alipay.js';
+import { catalogue, CountLedger, reliableCall, type PackConfig, type PackEnv } from './count-pack.js';
 import type { Sql } from './history.js';
 import type { Fetcher } from './worker.js';
 
@@ -20,21 +20,6 @@ type Data = Record<string, unknown>;
 type Provider = (cfg: PackConfig, action: AlipayAction, biz: Data) => Promise<Data>;
 type Resolution = 'ok' | 'pending' | 'failed';
 type Intent = { requestId: string; amount: number };
-
-// Retry only reads and the already-journalled link request. A purchase retry uses
-// the exact same beneficiary, SKU, callback and out_request_no. Never retry a debit.
-export async function reliableCall(provider: Provider, cfg: PackConfig, action: AlipayAction, biz: Data): Promise<Data> {
-  const link = action === 'purchase.create' && typeof biz.out_request_no === 'string';
-  if (!(link || action === 'charge.query' || action === 'quota.query')) return provider(cfg, action, biz);
-  try {
-    const r = await provider(cfg, action, biz);
-    if (r.code !== '20000' && !(link && r.sub_code === 'NOW_PAY_PURCHASE_LINK_CREATING')) return r;
-  } catch (e) {
-    if (!(e instanceof GatewayError) || !/^(?:timeout|network|http_(?:408|502|503|504|500))$/.test(e.stage)) throw e;
-  }
-  await new Promise<void>(resolve => setTimeout(resolve, 220 + Math.floor(Math.random() * 180)));
-  return provider(cfg, action, biz);
-}
 
 export async function readingConfig(env: PackEnv): Promise<PackConfig[] | null> {
   const { ZIXI_NY_PAY_MODE: mode, ALIPAY_APP_ID, ALIPAY_PUBLIC_KEY, ALIPAY_PRIVATE_KEY } = env;

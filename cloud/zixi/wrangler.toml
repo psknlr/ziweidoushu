@@ -104,6 +104,11 @@ ZIXI_NY_SET_SHA256 = "d6026aa147e08d265a0842f1a8a0b74239743704deeecdb18306873598
 # own product has an option with exactly this number and this price.  They are TaoChronos's: buying one changes nothing
 # in ZiXi.  Checkout stays off until ZIXI_PAY_MODE and Alipay's keys are set as secrets
 ZIXI_PAY_TIERS = "5:9.9,20:19.9,35:29.9,75:59.9,120:100"
+# TaoChronos's points, topped up on chat.impf.ai through its relay (binding ZixiPayments): the one top-up, as points:price in
+# CNY, which its relay and page name too.  Nothing is sold until the secret TAO_POINTS_PRODUCT_ID names an Alipay product of their
+# own, counted in points, with this one option: saving it opens top-ups.  "drain" stops new top-ups and lets what was bought be spent
+TAO_POINTS_MODE = "live"
+TAO_POINTS_TOPUP = "50:9.9"
 # the provider the installed app asks itself for everyday questions (GET /api/direct, src/worker.ts): its
 # OpenAI-compatible address and model, and the name its answers are shown under.  Nothing is asked of it until the
 # secret DIRECT_KEY is set on this Worker in Cloudflare (README.md: "Everyday questions from the app"); a host
