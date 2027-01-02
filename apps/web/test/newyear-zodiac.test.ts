@@ -71,6 +71,8 @@ describe('the general readings', () => {
   test('the chooser opens with twelve signs and asks for no account', () => {
     const html = draw(h(Signs, { onFull: () => undefined })).match(/<div class="zo-grid".*?<\/div>/)![0];
     expect(count(html, 'aria-pressed=')).toBe(12);
+    // whoever listens to the page hears the sign itself, in either language
+    expect(count(html, 'aria-hidden="true"')).toBe(html.includes('<span>') ? 12 : 0);
     expect(count(html, 'aria-pressed="true"')).toBe(1);
   });
   test('a birth date finds the sign; near the turn it says so, and a day that is not one finds none', () => {
