@@ -301,6 +301,8 @@ export interface ReportViewProps {
   readings: ReactNode;
   /** the whole of it as one sheet, in the look that was chosen (NewYearView.tsx) */
   scroll: ReactNode;
+  /** what follows the whole text on its own tab: the questions it leaves open */
+  after?: ReactNode;
 }
 
 export function ReportView(p: ReportViewProps) {
@@ -326,7 +328,7 @@ export function ReportView(p: ReportViewProps) {
       ))}
     </div>
   );
-  if (p.tab === 'scroll') return <div className="ny-sheet"><div className="ny-page ny-strip">{strip}</div>{p.scroll}<div className="ny-page ny-strip"><SourceList lang={lang} /></div></div>;
+  if (p.tab === 'scroll') return <div className="ny-sheet"><div className="ny-page ny-strip">{strip}</div>{p.scroll}{p.after}<div className="ny-page ny-strip"><SourceList lang={lang} /></div></div>;
   return (
     <article className="ny-page ny-report" lang={lang === 'zh' ? 'zh-CN' : 'en'}>
       <header className="ny-head">

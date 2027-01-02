@@ -23,3 +23,4 @@ export { DATE_SAYS, GOD_MONTH, HUA_2027, MONTH_2027, TIE_MONTH, type DateId } fr
 export { FROM_PAGE, FROM_REPORT, askWith, carried } from './carry.js';
 export { SUN_SIGNS, TOPICS, TOPIC_NAME, YEAR_STAYS, YEAR_SYSTEM, birthKeys, dayName, turnSaid, yearBook, type BirthKeys, type TopicId, type YearBook, type YearKeys, type YearSystem } from './yearbook.js';
 export { BodyGuard, bodyLink, cutNote } from './guard.js';
+export { asksOf, glanceOf, type YearRow } from './overview.js';

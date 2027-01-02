@@ -11,7 +11,7 @@ import { areaName, calledIn, type AreaId, type Beside, type BirthInput, type Lov
 import { localStore } from './local-store.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
 import { getNewYear, noteNewYear } from './newyear-status.js';
-import { classicsText, zodiacText } from './newyear-classics.js';
+import { classicsText, pageText, zodiacText } from './newyear-classics.js';
 
 export interface SavedReading { id: string; at: number; lang: ReportLang; ask: ReadingAsk; reading: NewYearReading }
 /** The chart a report is of: what a reading must be asked with again, unchanged. */
@@ -294,7 +294,7 @@ export function reportText(r: SavedReport): string {
   return [
     `# ${report.title}`,
     zh ? `紫析 2027 年度报告 · 内容由 AI 生成，仅供文化探索与自我思考 · ${new Date(r.at).toISOString().slice(0, 10)}` : `ZiXi 2027 annual report · AI-generated, for cultural exploration and personal reflection · ${new Date(r.at).toISOString().slice(0, 10)}`,
-    FRAMING[r.lang], ...zodiacText(r.facts.zodiac, r.lang),
+    FRAMING[r.lang], ...zodiacText(r.facts.zodiac, r.lang), ...pageText(r.facts, r.lang),
     zh ? `${r.name ? `${r.name}，` : ''}新年好。` : `Happy New Year${r.name ? `, ${r.name}` : ''}.`,
     ...report.letter, report.overlooked,
     ...(together ? [`## ${zh ? '三盘合参' : 'Three charts, read together'}`, together.opening, ...together.threads.flatMap((t) => [`### ${area(t.id)}`, t.text, t.ask, rests(threads.get(t.id) ?? [])]), together.dates] : []),

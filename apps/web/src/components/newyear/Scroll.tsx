@@ -7,10 +7,11 @@
  * pictures gone, what is left is headings, paragraphs and lists in reading order.
  */
 import type { MouseEvent, ReactNode } from 'react';
-import { LEANING, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type Beside, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
+import { LEANING, glanceOf, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type Beside, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
 import type { SavedReading } from '../../lib/newyear.js';
 import type { Look } from '../../lib/keepsake.js';
 import { OldPassages } from './Classics.js';
+import { FourRows } from './FourRows.js';
 import { goTo } from './Guide.js';
 import { ShareSpot } from './Share.js';
 import { FolkNote, Script, ZodiacCard } from './Zodiac.js';
@@ -208,6 +209,7 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
   const months = report.months.filter((m) => m.observation || m.action);
   const systems = report.systems.filter((s) => s.text);
   const threads = new Map((facts.threads ?? []).map((t) => [t.id, t]));
+  const rows = glanceOf(facts, lang);
   const silent = report.together ? areas.filter((a) => !threads.has(a.id)) : [];
   return (
     <Sheet
@@ -227,12 +229,13 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
       <Contents
         lang={lang}
         of={[
-          !!facts.zodiac && ['sc-zodiac', T.zodiacTitle[lang]], ['sc-letter', S.letter[lang]], !!report.together && ['sc-together', T.togetherTitle[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]], !!report.love && ['sc-love', T.loveTitle[lang]],
+          !!facts.zodiac && ['sc-zodiac', T.zodiacTitle[lang]], rows.length > 1 && ['sc-page', T.ybPage[lang]], ['sc-letter', S.letter[lang]], !!report.together && ['sc-together', T.togetherTitle[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]], !!report.love && ['sc-love', T.loveTitle[lang]],
           !!report.health && ['sc-health', T.healthTitle[lang]], areas.length > 0 && ['sc-areas', (own.size ? T.otherAreas : T.tabAreas)[lang]], (months.length > 0 || report.seasons.some(Boolean)) && ['sc-months', T.tabMonths[lang]],
           (systems.length > 0 || facts.omitted.length > 0) && ['sc-charts', T.tabCharts[lang]], report.actions.length > 0 && ['sc-actions', T.yourActions[lang]],
           ...readings.map((r) => [`sc-r-${r.id}`, r.ask.question] as const),
         ]}
       />
+      {rows.length > 1 && <Part title={T.ybPage[lang]} kicker={T.ybPageSub[lang]} id="sc-page"><FourRows rows={rows} lang={lang} /></Part>}
       <section className="sc-letter sc-stop" id="sc-letter" data-title={S.letter[lang]}>
         <p className="sc-hello">{zh ? `${name ? `${name}，` : ''}新年好。` : `Happy New Year${name ? `, ${name}` : ''}.`}</p>
         <Lines of={report.letter} />
@@ -372,6 +375,7 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
   const rests = (refs: string[]) => basis && <Basis lang={lang} facts={refs.flatMap((id) => by.get(id) ?? []).map((f) => ({ ...f, said: { zh: say(f.said.zh), en: say(f.said.en) } }))} />;
   const member = new Map(facts.members.map((m) => [m.key, m]));
   const signed = facts.members.filter((m) => m.facts.zodiac);
+  const tables = facts.members.map((m) => ({ key: m.key, rows: glanceOf(m.facts, lang).filter((r) => r.system !== 'zodiac') })).filter((t) => t.rows.length > 0);
   const pairs = new Map(facts.pairs.map((p) => [p.id, p]));
   const threads = new Map(facts.threads.map((t) => [t.id, t]));
   const sides = (t: GroupThread) => (
@@ -406,10 +410,15 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
       <Contents
         lang={lang}
         of={[
-          signed.length > 0 && ['sc-zodiac', T.zodiacGroup[lang]], ['sc-letter', S.letter[lang]], ['sc-people', T.groupPeople[lang]], report.love ? ['sc-love', T.loveTitle[lang]] : ['sc-pairs', T.groupPairs[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]],
+          signed.length > 0 && ['sc-zodiac', T.zodiacGroup[lang]], tables.length > 0 && ['sc-page', T.ybPage[lang]], ['sc-letter', S.letter[lang]], ['sc-people', T.groupPeople[lang]], report.love ? ['sc-love', T.loveTitle[lang]] : ['sc-pairs', T.groupPairs[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]],
           ['sc-together', T.groupTogether[lang]], ['sc-quarters', T.groupQuarters[lang]], report.agreements.length > 0 && ['sc-agree', T.groupAgree[lang]], report.talk.length > 0 && ['sc-talk', T.groupTalk[lang]],
         ]}
       />
+      {tables.length > 0 && (
+        <Part title={T.ybPage[lang]} kicker={T.ybPageSubAll[lang]} id="sc-page">
+          {tables.map(({ key, rows }) => <section key={key} className="sc-area"><h3>{say(`{${key}}`)}</h3><FourRows rows={rows} lang={lang} brief /></section>)}
+        </Part>
+      )}
       <section className="sc-letter sc-stop" id="sc-letter" data-title={S.letter[lang]}>
         <p className="sc-hello">{zh ? '新年好。' : 'Happy New Year.'}</p>
         <Lines of={report.letter.map(say)} />

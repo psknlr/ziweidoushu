@@ -4,7 +4,7 @@
  * waits, and then has a report to reread, export, ask about and delete.
  */
 import { useEffect, useMemo, useState } from 'react';
-import type { BirthInput, ReadingAsk, ReportLang } from '@ziwei/core';
+import { FROM_REPORT, asksOf, type BirthInput, type ReadingAsk, type ReportLang } from '@ziwei/core';
 import { tr, useLang } from '../../lib/i18n.js';
 import { saveTextFile } from '../../lib/export-file.js';
 import type { Profile } from '../../lib/profiles.js';
@@ -20,6 +20,7 @@ import { SAMPLE_ASK, SAMPLE_NAME, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } f
 import { CastleEntry } from './CastleEntry.js';
 import { GroupView } from './GroupView.js';
 import { Signs } from './Signs.js';
+import { GoOn } from './YearBook.js';
 import { YearScroll } from './Scroll.js';
 import { linesOf, type ShareSource } from '../../lib/share-lines.js';
 import { Kept } from './SheetTools.js';
@@ -88,7 +89,7 @@ export function planOf(b: Pick<NewYearBalance, 'gift' | 'combined' | 'available'
   return price === null ? null : { combined: true, cost: price };
 }
 
-function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYearViewProps) {
+function YearContent({ profiles, lastInput, preset, contact, onNavigate, onAsk }: NewYearViewProps) {
   const lang = useLang();
   const { state, me } = useTaoAccount();
   const user = state === 'in' ? (me?.user ?? null) : null;
@@ -130,7 +131,7 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
   const report = balance?.report && !balance.unlimited && !reports[0]?.uncounted ? reports.find(r => r.id === balance.report) : reports[0];
   const plan = balance && generationOn ? planOf(balance) : null;
   if (report && !creating) {
-    return <MyReport key={report.id} report={report} upgrade={plan && (report.uncounted || (plan.combined && !report.report.together)) ? plan.cost : null} waiting={waiting.filter((w) => w.kind === 'reading' && w.report === report.id)} draft={draft?.report === report.id ? draft.ask : null} choices={choices} contact={contact} onNavigate={onNavigate} onAnother={() => setCreating(true)} />;
+    return <MyReport onAsk={onAsk} key={report.id} report={report} upgrade={plan && (report.uncounted || (plan.combined && !report.report.together)) ? plan.cost : null} waiting={waiting.filter((w) => w.kind === 'reading' && w.report === report.id)} draft={draft?.report === report.id ? draft.ask : null} choices={choices} contact={contact} onNavigate={onNavigate} onAnother={() => setCreating(true)} />;
   }
 
   // the site knows a report this device does not have
@@ -180,7 +181,8 @@ const inAMonth = (): string => {
   return localDate(d);
 };
 
-function MyReport({ report, upgrade, waiting, draft, choices, contact, onNavigate, onAnother }: {
+function MyReport({ report, upgrade, waiting, draft, choices, contact, onNavigate, onAnother, onAsk }: {
+  onAsk?: NewYearViewProps['onAsk'];
   report: SavedReport; /** earned credits for a new one with the three read together, 0: free; null: nothing to offer */ upgrade: number | null; waiting: Waiting[]; draft: ReadingAsk | null; choices: { id: string; label: string; born: string; input: BirthInput }[]; contact: string;
   onNavigate: (t: NavigateTarget) => void; onAnother: () => void;
 }) {
@@ -270,6 +272,7 @@ function MyReport({ report, upgrade, waiting, draft, choices, contact, onNavigat
             {(look) => <YearScroll lang={lang} look={look} now={monthNow()} name={report.name} report={report.report} facts={report.facts} focus={report.focus} readings={report.readings} at={report.at} basis={expert} />}
           </Kept>
         )}
+        after={onAsk && <GoOn asks={asksOf(report.facts, lang, new Date().toISOString().slice(0, 10))} lang={lang} onAsk={onAsk} head={FROM_REPORT} />}
         readings={
           <Readings
             lang={lang} report={report.report} focus={report.focus} readings={report.readings} ask={ask} onAskChange={put} saved={draft}

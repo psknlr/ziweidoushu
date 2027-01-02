@@ -152,7 +152,7 @@ export interface YearBook {
 }
 
 /** The fifth house is making and play here, as the texts of sunsign.ts take it, so that a reader of any age may see it. */
-const houseSaid = (h: number): Bi => (h === 5 ? { ...houseTheme(5), zh: '创作与玩乐' } : houseTheme(h));
+export const houseSaid = (h: number): Bi => (h === 5 ? { ...houseTheme(5), zh: '创作与玩乐' } : houseTheme(h));
 
 const STAY_SIGN: Record<Stay, { planet: PlanetKey; sign: SignKey }> = {
   jupiter1: { planet: 'jupiter', sign: 'leo' }, jupiter2: { planet: 'jupiter', sign: 'virgo' }, saturn: { planet: 'saturn', sign: 'aries' }, uranus: { planet: 'uranus', sign: 'gemini' },

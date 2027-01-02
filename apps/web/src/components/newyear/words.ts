@@ -164,6 +164,8 @@ export const T = {
   signFull: { en: 'Read my own 2027', zh: '看我自己的 2027' },
   ybEdition: { en: '2027 · Year of Ding-Wei · General reading', zh: '二〇二七 · 丁未年 · 通行读法' },
   ybPage: { en: 'The year on one page', zh: '一页看全年' },
+  ybPageSub: { en: 'Read from your own chart, by four traditions', zh: '四家各看你的命盘一眼' },
+  ybPageSubAll: { en: 'Each of you, by four traditions', zh: '四家各看每个人一眼' },
   ybRests: { en: 'Rests on: ', zh: '依据：' },
   ybSpan: { en: 'Counts: ', zh: '起止：' },
   ybTogether: { en: 'The four read together', zh: '四家合看' },

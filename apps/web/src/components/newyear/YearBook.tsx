@@ -3,29 +3,16 @@
  * or all three. Everything it says comes from @ziwei/core (newyear/yearbook.ts); nothing here is written by a model, asks
  * for an account or leaves the page.
  */
-import { ALMANAC_YEAR, MOOD, SIGN_PARTS, SIGN_PART_NAME, YEAR_READING, YEAR_SYSTEM, almanacOf, askWith, relationsOf, type ReportLang, type YearBook, type YearSystem } from '@ziwei/core';
+import { ALMANAC_YEAR, MOOD, SIGN_PARTS, SIGN_PART_NAME, YEAR_READING, YEAR_SYSTEM, almanacOf, askWith, relationsOf, type Bi, type ReportLang, type YearBook, type YearSystem } from '@ziwei/core';
 import type { Look } from '../../lib/keepsake.js';
 import { Contents, Part, Sheet } from './Scroll.js';
+import { FourRows } from './FourRows.js';
 import { ShareSpot } from './Share.js';
 import { FolkNote, SignMark, Ties, signSaid, type Sign } from './Zodiac.js';
 import { T, YEAR_BASIS } from './words.js';
 
 const WEI: Sign = 'weiEarthly';
 const Tag = ({ of, lang }: { of: YearSystem; lang: ReportLang }) => <span className={`yb-tag ${of}`}>{YEAR_SYSTEM[of][lang]}</span>;
-
-/** The year in four rows: who speaks, what it says, what that rests on, and until when. */
-export function FourRows({ rows, lang }: { rows: YearBook['glance']; lang: ReportLang }) {
-  return (
-    <ul className="yb-four">
-      {rows.map((g) => (
-        <li key={g.system}>
-          <b>{YEAR_SYSTEM[g.system][lang]}</b>
-          <p>{g.says}<small><span>{T.ybRests[lang]}{g.rests}</span><span>{T.ybSpan[lang]}{g.span}</span></small></p>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function Months({ book, lang }: { book: YearBook; lang: ReportLang }) {
   return (
@@ -109,13 +96,13 @@ export function YearBookScroll({ sign, book, lang, look }: { sign: Sign; book: Y
 }
 
 /** Questions to go on with. One is put into the chat box with the lines it rests on, and is sent only by its reader. */
-export function GoOn({ asks, lang, onAsk }: { asks: YearBook['asks']; lang: ReportLang; onAsk: (text: string) => void }) {
+export function GoOn({ asks, lang, onAsk, head }: { asks: YearBook['asks']; lang: ReportLang; onAsk: (text: string) => void; /** which page the lines are from */ head?: Bi }) {
   if (!asks.length) return null;
   return (
     <section className="ny-box yb-asks">
       <h4>{T.ybAsk[lang]}</h4>
       <p className="ny-fine">{T.ybAskSub[lang]}</p>
-      <ul>{asks.map((a) => <li key={a.text}><button type="button" className="chip-btn" onClick={() => onAsk(askWith(a, lang))}>{a.text}</button></li>)}</ul>
+      <ul>{asks.map((a) => <li key={a.text}><button type="button" className="chip-btn" onClick={() => onAsk(askWith(a, lang, head))}>{a.text}</button></li>)}</ul>
     </section>
   );
 }
