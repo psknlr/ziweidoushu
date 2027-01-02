@@ -81,11 +81,11 @@ export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
   const houses = [a, b].filter((f): f is NewYearFact => !!f?.fields.house);
   const sun = all.get('as.sun');
   if (houses.length) {
-    const said = (f: NewYearFact): string => (zh ? `第 ${f.fields.house} 宫（${houseSaid(Number(f.fields.house)).zh}）` : `house ${f.fields.house}, ${houseSaid(Number(f.fields.house)).en}`);
+    const said = (f: NewYearFact): string => (zh ? `第 ${f.fields.house} 宫（${houseSaid(Number(f.fields.house)).zh}）` : `house ${f.fields.house} (${houseSaid(Number(f.fields.house)).en})`);
     rows.push({
       system: 'western',
       says: a && b
-        ? (zh ? `生日之前小限在${said(a)}，${day(b.from!)}起到${said(b)}。` : `Until your birthday the year is read from ${said(a)}; from ${day(b.from!)}, from ${said(b)}.`)
+        ? (zh ? `生日之前小限在${said(a)}，${day(b.from!)}起到${said(b)}。` : `Until your birthday the year is read from ${said(a)}, and from ${day(b.from!)} on from ${said(b)}.`)
         : (zh ? `小限在${said(houses[0]!)}。` : `The year is read from ${said(houses[0]!)}.`),
       rests: zh ? '上升星座起算的整宫制，一岁一宫' : 'whole-sign houses from your ascendant, one for each year of age', span: span({ ...houses[0]!, ...(houses.at(-1)!.to ? { to: houses.at(-1)!.to } : {}) } as NewYearFact),
     });

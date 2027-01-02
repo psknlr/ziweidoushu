@@ -167,7 +167,7 @@ export const T = {
   ybPageSub: { en: 'Read from your own chart, by four traditions', zh: '四家各看你的命盘一眼' },
   ybPageSubAll: { en: 'Each of you, by four traditions', zh: '四家各看每个人一眼' },
   ybRests: { en: 'Rests on: ', zh: '依据：' },
-  ybSpan: { en: 'Counts: ', zh: '起止：' },
+  ybSpan: { en: 'Runs: ', zh: '起止：' },
   ybTogether: { en: 'The four read together', zh: '四家合看' },
   ybTopics: { en: 'Part by part', zh: '分题细读' },
   ybVoices: { en: 'In each part your BaZi day master speaks first. Where a planet’s long stay touches the same part of life, Western astrology adds a note with its dates.', zh: '每一段先由八字日主说起；行星长驻的地方恰好落在同一处时，再补一条西方占星，并写明起止。' },
