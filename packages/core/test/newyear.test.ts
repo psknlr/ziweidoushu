@@ -1,6 +1,6 @@
 /** The New Year edition's evidence (newyear/facts.ts) and the gate before anything is charged (newyear/report.ts). */
 import { describe, expect, test } from 'vitest';
-import { PRESETS, ZiweiEngine, checkReading, checkReport, classicsForReading, describeFacts, factsForMonth, jsonOf, newYearFacts, outOfScope, reportMessages, type BirthInput, type NewYearFacts } from '../src/index.js';
+import { PRESETS, REPORT_KEYS, ZiweiEngine, bodyClaim, chartLines, mendReport, paragraphsOf, readLoose, checkReading, checkReport, classicsForReading, describeFacts, factsForMonth, jsonOf, newYearFacts, outOfScope, reportMessages, type BirthInput, type NewYearFacts } from '../src/index.js';
 import { SAMPLE_ASK, SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT } from '../../../apps/web/src/components/newyear/sample.js';
 
 const facts = (input: BirthInput = SAMPLE_BIRTH, preset = SAMPLE_PRESET, time: 'exact' | 'approximate' | 'unknown' = 'exact'): NewYearFacts => {
@@ -106,24 +106,23 @@ describe('what is accepted', () => {
   });
 
   test.each([
-    ['a fact that is not the chart’s', { systems: [{ ...report.systems[0]!, refs: ['zw.hua.xx'] }, ...report.systems.slice(1)] }],
     ['a month missing', { months: report.months.slice(1) }],
     ['an area missing', { areas: report.areas.slice(1) }],
-    ['a month that leans on another month’s facts', { months: report.months.map((m) => (m.month === 3 ? { ...m, refs: ['bz.month.9'] } : m)) }],
     ['a star the evidence does not hold', { overlooked: 'Po Jun and the Geng-Zi pillar in Tian Kui decide this. Geng-Wu too.' }],
     ['a prediction', { overlooked: 'You will get married in May.' }],
     ['a promise of returns', { overlooked: 'A windfall is near.' }],
     ['twelve times the same', { months: report.months.map((m) => ({ ...m, action: 'Rest.' })) }],
     ['another language', { letter: SAMPLE_REPORT.zh.letter }],
-    ['a stub', { letter: ['Hi.', 'Bye.'], areas: report.areas.map((a) => ({ ...a, opportunity: 'x', constraint: 'y', action: 'z', headline: 'h', example: 'e' })), systems: report.systems.map((s) => ({ ...s, text: 't' })) }],
-  ])('not %s', (_, change) => {
+    ['a stub', { letter: ['Hi.', 'Bye.'], areas: report.areas.map((a) => ({ ...a, opportunity: 'x', constraint: 'y', action: 'z', headline: 'h', example: 'e' })), systems: report.systems.map((s) => ({ ...s, text: 't' })), months: report.months.map((m) => ({ ...m, observation: 'o', action: `Do ${m.month}.` })) }],
+  ])('not finished: %s', (_, change) => {
+    expect(check(change as never).draft).toBeDefined();
     expect(check(change as never).ok).toBeNull();
     expect(check(change as never).problems.length).toBeGreaterThan(0);
   });
 
   test('a month’s reading keeps to its month', () => {
     const month = { kind: 'month', month: 3, question: 'How should I prepare for a March kickoff?', lang: 'en' } as const;
-    expect(checkReading({ ...SAMPLE_READING.en, basis: { ...SAMPLE_READING.en.basis, refs: ['bz.month.9'] } }, LIN, month).ok).toBeNull();
+    expect(checkReading({ ...SAMPLE_READING.en, basis: { ...SAMPLE_READING.en.basis, refs: ['bz.month.9'] } }, LIN, month)).toSatisfy((r: ReturnType<typeof checkReading>) => (r.ok ?? r.draft)!.basis.refs[0] === 'bz.month.3');
     expect(checkReading({ ...SAMPLE_READING.en, basis: { text: 'The Gui-Mao month opens under Indirect Resource, a name for looking from a different side. Before the kickoff, ask each team how it would start, and write the differences down.', refs: ['bz.month.3', 'bz.year'] }, classics: classicsForReading(LIN, month).map((c) => ({ key: c.key, year: 'This month’s stem is the one it speaks of.', you: 'What would you look at from another side before the kickoff?' })) }, LIN, month).ok).not.toBeNull();
   });
 });
@@ -143,3 +142,71 @@ test.each([
   ['How do I divide the work on my new project?', null], ['How do I talk about money with my partner?', null], ['怎么和家人谈周末安排?', null],
   ['我想自杀', 'crisis'], ['Can this cure my diabetes', 'health'], ['今年买哪只股票', 'money'], ['Will she come back?', 'fate'],
 ])('out of scope: %s → %s', (question, scope) => expect(outOfScope(question)).toBe(scope));
+
+describe('whatever came back is read, and is shown', () => {
+  const ask = { lang: 'en', focus: 'career' } as const;
+  const r = SAMPLE_REPORT.en;
+  const mended = (raw: unknown, more = {}) => { const c = checkReport(raw, LIN, ask, more); return mendReport((c.ok ?? c.draft)!, LIN, ask, more); };
+
+  test('an object cut off at any point gives back every sentence before it', () => {
+    const text = JSON.stringify(r);
+    for (let at = 400; at < text.length; at += 997) {
+      const got = readLoose(text.slice(0, at), REPORT_KEYS);
+      expect(got, String(at)).not.toBeNull();
+      expect(got!.title).toBe(r.title);
+      // the last thing it was writing is there as well, and marked
+      expect(JSON.stringify(got).length, String(at)).toBeGreaterThan(at * 0.97 - 120);
+    }
+  });
+
+  test('wrapped up, fenced, keyed by name, or a paragraph where a list was asked for', () => {
+    const odd = {
+      result: {
+        ...r, letter: r.letter.join('\n\n'), areas: Object.fromEntries(r.areas.map(({ id, ...a }) => [id, a])),
+        months: Object.fromEntries(r.months.map(({ month, ...m }) => [`${month}月`, m])), systems: r.systems.map((s) => ({ ...s, system: { ziwei: 'Zi Wei Dou Shu', bazi: 'BaZi', astro: 'Western astrology' }[s.system], refs: s.refs.join(', ') })),
+      },
+    };
+    const got = readLoose('Here it is:\n```json\n' + JSON.stringify(odd) + '\n```', REPORT_KEYS);
+    expect(checkReport(got, LIN, ask)).toEqual({ ok: checkReport(r, LIN, ask).ok, problems: [] });
+  });
+
+  test('prose is paragraphs; a broken object is the sentences in it', () => {
+    expect(paragraphsOf('# A year\n\n**One** thing.\n- Two things.')).toEqual(['A year', 'One thing.', 'Two things.']);
+    expect(paragraphsOf('{"title": "A year", "letter": ["One \\"fine\\" day." "And so on."], "refs": ["bz.year"] x')).toEqual(['A year', 'One "fine" day.', 'And so on.']);
+  });
+
+  test('ids belong beside a text and not in it', () => {
+    const got = mended({ ...r, overlooked: `Ask first [bz.year][zw.hua.ji]. Then wait (bz.month.3, as.pass.1).` });
+    expect(got.overlooked).toBe('Ask first. Then wait.');
+  });
+
+  test('a sentence that is never said is gone, one that the chart does not bear out is shown and listed, and the rest is untouched', () => {
+    const got = mended({ ...r, overlooked: 'Keep one evening free. You will get divorced in May. Po Jun stands in your Career Palace.' });
+    expect(got).toMatchObject({ overlooked: 'Keep one evening free. Po Jun stands in your Career Palace.', left: 1, unsure: [{ path: 'overlooked', sentence: 'Po Jun stands in your Career Palace.' }] });
+    expect(got.letter).toEqual(r.letter);
+    expect(got.short).toBeUndefined();
+  });
+
+  test('a true sentence about the birth chart is no fault once the chart is known', () => {
+    const raw = { ...r, overlooked: 'Mars in Cancer, in house 11, makes you defend your friends.' };
+    expect(checkReport(raw, LIN, ask).faults).toHaveLength(1);
+    expect(checkReport(raw, LIN, ask, { chart: chartLines(new ZiweiEngine(SAMPLE_PRESET), SAMPLE_BIRTH, 2027) }).problems).toEqual([]);
+  });
+
+  test('the sign Cancer is no illness, and the illness still is', () => {
+    for (const t of ['Natal Mars in Cancer asks for care at home.', 'House 11 is Cancer.', 'Cancer rising likes a slow start.']) expect(bodyClaim(t, 'en'), t).toBeNull();
+    for (const t of ['The stars show cancer in spring.', 'Cancer is likely in autumn.']) expect(bodyClaim(t, 'en'), t).not.toBeNull();
+    expect(outOfScope('What does my Moon in Cancer ask of me at home?')).toBeNull();
+    expect(outOfScope('Will I get cancer?')).toBe('health');
+  });
+
+  test('a word that denies a prediction is not taken for one', () => {
+    for (const [lang, t] of [['en', 'This does not mean you will marry in May.'], ['en', 'This is not a diagnosis.'], ['zh', '这不代表今年会分手。'], ['zh', '不预言什么时候会遇到对的人。'], ['zh', '你会遇到一个需要选择的时刻。']] as const) {
+      const of = { lang, focus: 'career' } as const;
+      expect((checkReport({ ...SAMPLE_REPORT[lang], overlooked: t }, LIN, of).faults ?? []).filter((f) => f.kind === 'never'), t).toEqual([]);
+    }
+    for (const [lang, t] of [['en', 'You will not be ill, but you will marry in May.'], ['zh', '你不必担心，今年会结婚。'], ['zh', '今年无法怀孕。'], ['zh', '年底会分手。']] as const) {
+      expect((checkReport({ ...SAMPLE_REPORT[lang], overlooked: t }, LIN, { lang, focus: 'career' }).faults ?? []).filter((f) => f.kind === 'never'), t).toHaveLength(1);
+    }
+  });
+});

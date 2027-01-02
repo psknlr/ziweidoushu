@@ -7,7 +7,7 @@ import { AREAS, GLOSSARY, LOVE_SITUATIONS, ageAt, areaName, calledIn, factsForMo
 import type { Text } from '../../lib/i18n.js';
 import type { SavedReading } from '../../lib/newyear.js';
 import { PaidReading, ReadingPrices } from './ReadingPrices.js';
-import { Basis, Chapters } from './Scroll.js';
+import { AboutText, Basis, Chapters, Rows, Situations } from './Scroll.js';
 import { OldPassages, SourceList } from './Classics.js';
 import { SYSTEM, T, buyWords, costWords, creditsLine, earnLine, monthName } from './words.js';
 
@@ -339,18 +339,19 @@ export function ReportView(p: ReportViewProps) {
       {p.tab === 'letter' && (
         <div className="ny-letter">
           <p className="ny-hello">{lang === 'zh' ? `${p.name ? `${p.name}，` : ''}新年好。` : `Happy New Year${p.name ? `, ${p.name}` : ''}.`}</p>
-          {report.letter.map((t) => <p key={t}>{t}</p>)}
-          <aside><b>{line(lang, T.overlooked)}</b><p>{report.overlooked}</p></aside>
+          {report.letter.map((t, i) => <p key={i}>{t}</p>)}
+          {report.overlooked && <aside><b>{line(lang, T.overlooked)}</b><p>{report.overlooked}</p></aside>}
+          <AboutText of={report} lang={lang} />
           {why(report.systems.map((s) => s.refs[0]!).filter(Boolean), report.letter.join('\n'))}
           <button type="button" className="ny-text gold" onClick={() => p.onTab('charts')}>{line(lang, T.explore)} ›</button>
-          <h3>{line(lang, T.yourActions)}</h3>
-          <ol className="ny-actions">{report.actions.map((a) => <Action key={a.title} lang={lang} action={a} checkIn={p.checkIn} onAdd={p.onAction} />)}</ol>
+          {report.actions.length > 0 && <h3>{line(lang, T.yourActions)}</h3>}
+          <ol className="ny-actions">{report.actions.map((a, i) => <Action key={i} lang={lang} action={a} checkIn={p.checkIn} onAdd={p.onAction} />)}</ol>
         </div>
       )}
 
       {p.tab === 'together' && report.together && (
         <div className="ny-areas">
-          <p className="ny-lead">{report.together.opening}</p>
+          {report.together.opening && <p className="ny-lead">{report.together.opening}</p>}
           {report.together.threads.map((t) => (
             <section key={t.id}>
               <h3>{areaName(t.id, called)[lang]}</h3>
@@ -360,12 +361,12 @@ export function ReportView(p: ReportViewProps) {
                   {threads.get(t.id)!.voices.map((v) => <li key={v.system}><span>{SYSTEM[v.system][lang]}</span> {LEANING[v.lean][lang]} <small>{PACE_NAME[PACE[v.lean]][lang]}</small></li>)}
                 </ul>
               )}
-              <p>{t.text}</p>
-              <p className="ny-do">{t.ask}</p>
+              {t.text && <p>{t.text}</p>}
+              {t.ask && <p className="ny-do">{t.ask}</p>}
               {why(threads.get(t.id)?.voices.flatMap((v) => v.refs) ?? [], `${t.text}\n${t.ask}`, t.id)}
             </section>
           ))}
-          <section><h3>{line(lang, T.turnsTitle)}</h3><p>{report.together.dates}</p></section>
+          {report.together.dates && <section><h3>{line(lang, T.turnsTitle)}</h3><p>{report.together.dates}</p></section>}
           <p className="ny-fine">{line(lang, T.leaningNote)}</p>
         </div>
       )}
@@ -394,13 +395,8 @@ export function ReportView(p: ReportViewProps) {
           {areas.map((a) => (
             <section key={a.id} className={a.id === p.focus ? 'first' : undefined}>
               <span className="ny-kicker">{areaName(a.id, called)[lang]}</span>
-              <h3>{a.headline}</h3>
-              <dl>
-                <div><dt>{line(lang, T.opportunity)}</dt><dd>{a.opportunity}</dd></div>
-                <div><dt>{line(lang, T.constraint)}</dt><dd>{a.constraint}</dd></div>
-                <div><dt>{line(lang, T.action)}</dt><dd>{a.action}</dd></div>
-                {a.example && <div><dt>{line(lang, T.example)}</dt><dd>{a.example}</dd></div>}
-              </dl>
+              {a.headline && <h3>{a.headline}</h3>}
+              <Rows of={[[line(lang, T.opportunity), a.opportunity], [line(lang, T.constraint), a.constraint], [line(lang, T.action), a.action], [line(lang, T.example), a.example]]} />
               {why(a.refs, [a.headline, a.opportunity, a.constraint, a.action, a.example].filter(Boolean).join('\n'), a.id)}
             </section>
           ))}
@@ -409,15 +405,15 @@ export function ReportView(p: ReportViewProps) {
 
       {p.tab === 'months' && (
         <div className="ny-months">
-          {report.seasons.map((season, q) => (
-            <section key={season}>
+          {[0, 1, 2, 3].map((q) => [q, report.seasons[q] ?? ''] as const).map(([q, season]) => (
+            <section key={q}>
               <h3><span className="ny-kicker">{lang === 'zh' ? `第${'一二三四'[q]}季度` : `Q${q + 1}`}</span>{season}</h3>
               {report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => (
                 <div key={m.month} className={m.month === p.now ? 'ny-month now' : 'ny-month'}>
                   <b>{monthName(m.month, lang)}</b>
                   <div>
-                    <p>{m.observation}</p>
-                    <p className="ny-do">{m.action}</p>
+                    {m.observation && <p>{m.observation}</p>}
+                    {m.action && <p className="ny-do">{m.action}</p>}
                     {expert && <ul className="ny-refs">{factsOf(facts, m.refs).map((f) => <li key={f.id}>{f.said[lang]}</li>)}</ul>}
                     <details>
                       <summary>{line(lang, T.dates)}</summary>
@@ -440,7 +436,7 @@ export function ReportView(p: ReportViewProps) {
 
       {p.tab === 'charts' && (
         <div className="ny-charts">
-          {report.systems.map((s) => (
+          {report.systems.filter((s) => s.text).map((s) => (
             <section key={s.system}>
               <h3>{SYSTEM[s.system][lang]}</h3>
               <p>{s.text}</p>
@@ -469,9 +465,9 @@ function Action({ lang, action, checkIn, onAdd }: { lang: ReportLang; action: { 
   const [open, setOpen] = useState(false);
   return (
     <li>
-      <b>{action.title}</b>
-      <p>{action.detail}</p>
-      {onAdd && (open ? (
+      {action.title && <b>{action.title}</b>}
+      {action.detail && <p>{action.detail}</p>}
+      {onAdd && action.title && (open ? (
         <div className="ny-row">
           <label className="ny-inline">{line(lang, T.checkOn)} <input type="date" value={on} onChange={(e) => setOn(e.target.value)} /></label>
           <button type="button" className="chip-btn accent" disabled={!on} onClick={() => { onAdd(action.title, on); setOpen(false); }}>{line(lang, T.toToday)}</button>
@@ -486,16 +482,14 @@ function Action({ lang, action, checkIn, onAdd }: { lang: ReportLang; action: { 
 export function ReadingText({ lang, reading, onEvidence }: { lang: ReportLang; reading: NewYearReading; onEvidence: (refs: string[]) => void }) {
   return (
     <div className="ny-reading" lang={lang === 'zh' ? 'zh-CN' : 'en'}>
-      {reading.answer.map((t) => <p key={t}>{t}</p>)}
-      <h4>{line(lang, T.basis)}</h4>
-      <p>{reading.basis.text}</p>
+      {reading.answer.map((t, i) => <p key={i}>{t}</p>)}
+      {reading.basis.text && <><h4>{line(lang, T.basis)}</h4><p>{reading.basis.text}</p></>}
       <button type="button" className="ny-text" onClick={() => onEvidence(reading.basis.refs)}>{line(lang, T.why)}</button>
       {reading.classics && reading.classics.length > 0 && <div className="sc ny-chapter"><h3>{T.classicsTitle[lang]}</h3><OldPassages books={reading.classics} lang={lang} /></div>}
-      <dl>{reading.situations.map((s) => <div key={s.when}><dt>{s.when}</dt><dd>{s.then}</dd></div>)}</dl>
-      <h4>{line(lang, T.words)}</h4>
-      <blockquote>{reading.words}</blockquote>
-      <h4>{line(lang, T.check)}</h4>
-      <p>{reading.check}</p>
+      <Situations of={reading.situations} />
+      {reading.words && <><h4>{line(lang, T.words)}</h4><blockquote>{reading.words}</blockquote></>}
+      {reading.check && <><h4>{line(lang, T.check)}</h4><p>{reading.check}</p></>}
+      <AboutText of={reading} lang={lang} />
     </div>
   );
 }

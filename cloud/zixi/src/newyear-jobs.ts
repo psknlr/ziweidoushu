@@ -7,23 +7,27 @@
  * anything is charged. The order is always the same:
  *
  *   1. the ledger has reserved the free report or a credit (./newyear-ledger.ts), and the job is queued here;
- *   2. the alarm writes it: facts → model → check. An answer with a part missing is written again, twice at most; one
- *      that holds but for single sentences is kept, and only those places are put right: by the model, twice at most, and
- *      what is then still wrong is taken out. So a stricter check never costs anyone a long text. There is no limit on
- *      how long the text is. One call to the model has one (the relay's, its thinking included), and so has
- *      one alarm; an answer that stops at either, or breaks off, is kept (ny_draft) and written on from there;
- *   3. the result is stored, and only then is the ledger told to charge. A result the ledger no longer takes (its time
- *      ran out) is thrown away; a job that failed is released, and costs nothing.
+ *   2. the alarm writes it. First everything is looked up: the chart's evidence, the whole birth chart, the library's notes on
+ *      what it holds and the old books' passages (packages/knowledge/src/newyear.ts). Then the model writes, and its answer
+ *      is held against the chart. Places that are missing or wrong are put right by the model, twice at most; what is then
+ *      still wrong is no reason to keep the text from its reader: a sentence that is never said here is taken out, what the
+ *      chart does not bear out is listed beside the text, and the rest is delivered. There is no limit on how long the text
+ *      is. One call to the model has one (the relay's, its thinking included), and so has one alarm; an answer that stops
+ *      at either, or breaks off, is kept (ny_draft) and written on from there. When the model stops for good, what there is
+ *      of it is delivered too;
+ *   3. the result is stored, and only then is the ledger told to charge. A text that came out as a stub, or after its time ran
+ *      out, can be read all the same and costs nothing; so does a job of which not a readable word came.
  *
  * Clear inputs and relay credentials as soon as the answer is stored. Keep an undelivered
  * result during settlement, then give the owner 24 hours from delivery to retrieve it.
  * Nothing of either is logged.
  */
 import {
-  ZiweiEngine, checkGroup, checkReading, checkReport, fixGroup, fixNote, fixReading, fixReport, groupFacts, groupMessages, jsonOf, mendGroup, mendReading, mendReport, readingMessages, repairNote,
-  reportMessages, yearFacts, type AreaId, type BirthInput, type ChatLine, type Fault, type GroupFacts, type GroupKind, type GroupPerson, type GroupReport, type LoveSituation, type NewYearFacts,
+  GROUP_KEYS, READING_KEYS, REPORT_KEYS, ZiweiEngine, chartLines, checkGroup, checkReading, checkReport, classicsFor, classicsForGroup, classicsForReading, fixGroup, fixNote, fixReading, fixReport,
+  groupFacts, groupMessages, jsonOf, mendGroup, mendReading, mendReport, paragraphsOf, readLoose, readingMessages, repairNote, reportMessages, yearFacts, type AreaId, type Background, type BirthInput, type ChatLine, type Fault, type GroupFacts, type GroupKind, type GroupPerson, type GroupReport, type LoveSituation, type NewYearFacts,
   type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty,
 } from '@ziwei/core';
+import { newYearLookup, type NewYearLookup } from '@ziwei/knowledge';
 import type { Sql } from './history.js';
 import { NEW_YEAR_RULES, type JobKind } from './newyear-ledger.js';
 
@@ -74,9 +78,11 @@ export interface JobAsk {
 export interface JobAuth { pass: string; headers: Record<string, string> }
 
 export type JobResult =
-  | { kind: 'report'; lang: ReportLang; focus: AreaId; facts: NewYearFacts; report: NewYearReport; model: string; at: number }
-  | { kind: 'group'; lang: ReportLang; facts: GroupFacts; report: GroupReport; model: string; at: number }
-  | { kind: 'reading'; lang: ReportLang; ask: ReadingAsk; facts: NewYearFacts; reading: NewYearReading; model: string; at: number };
+  | { kind: 'report'; lang: ReportLang; focus: AreaId; facts: NewYearFacts; report: NewYearReport; model: string; at: number; uncounted?: true }
+  | { kind: 'group'; lang: ReportLang; facts: GroupFacts; report: GroupReport; model: string; at: number; uncounted?: true }
+  | { kind: 'reading'; lang: ReportLang; ask: ReadingAsk; facts: NewYearFacts; reading: NewYearReading; model: string; at: number;
+      /** nothing was used for it: it came out as a stub, or after its time had run out */
+      uncounted?: true };
 
 export type Release = 'timeout' | 'model' | 'check' | 'pick_one' | 'sign_in' | 'busy' | 'payment';
 export interface JobView {
@@ -124,9 +130,31 @@ export function factsOf(ask: Pick<JobAsk, 'input' | 'preset' | 'time' | 'year' |
 }
 
 type Text = NewYearReport | NewYearReading | GroupReport;
-interface Found { ok: Text | null; problems: string[]; draft?: Text; faults?: Fault[]; pickOne?: string[] }
-/** One kind of text: what the model is asked, what is accepted of its answer, and how single places are put right. */
-interface Work { asked: Line[]; check(raw: unknown): Found; fix(draft: Text, raw: unknown): Text; mend(draft: Text): Text | null; result(text: Text, base: { model: string; at: number }): JobResult }
+interface Found { ok: Text | null; problems: string[]; draft?: Text; faults?: Fault[]; again?: string[]; pickOne?: string[] }
+/** One kind of text: what the model is asked, what its answer lacks, how single places are put right, and what is delivered in the end. */
+interface Work {
+  asked: Line[];
+  /** the names by which such an answer is known, and the one that prose goes under when there is no object */
+  keys: readonly string[]; prose: 'letter' | 'answer';
+  check(raw: unknown): Found; fix(draft: Text, raw: unknown): Text; mend(draft: Text): Text; result(text: Text, base: { model: string; at: number; uncounted?: true }): JobResult;
+}
+
+/** The whole birth chart, where the time of birth is known; null where half of it would be a guess. */
+const wholeChart = (ask: JobAsk): { engine: ZiweiEngine; chart: NonNullable<NewYearLookup['chart']> } | null => {
+  if (!ask.input || ask.time !== 'exact') return null;
+  const engine = new ZiweiEngine(ask.preset);
+  const c = engine.fromBirth(ask.input);
+  return { engine, chart: { features: engine.features(c), bazi: engine.bazi(c), astro: engine.astro(c), year: ask.year } };
+};
+/** What is looked up is a help, and never the reason that a text is not written. */
+function looked(make: () => Background): Background {
+  try {
+    return make();
+  } catch (error) {
+    console.error('newyear lookup', error instanceof Error ? error.name : 'Error');
+    return {};
+  }
+}
 
 function workOf(ask: JobAsk): Work {
   const { lang } = ask;
@@ -135,29 +163,46 @@ function workOf(ask: JobAsk): Work {
     if (!ask.group) throw new ModelError('check');
     const facts = groupFacts(new ZiweiEngine(ask.preset), ask.group.kind, ask.group.people, ask.year);
     const of = { lang, context };
+    // by each one's year and by what lies between two, never by a birth chart: the others read along
+    const more = looked(() => ({
+      notes: newYearLookup({ facts: [...facts.members.flatMap((m) => m.facts.facts), ...facts.pairs.flatMap((p) => p.facts)], areas: facts.kind === 'couple' ? ['relationships'] : facts.kind === 'team' ? ['career'] : ['family'], words: context, plain: !!facts.plain, most: 9 + facts.members.length * 2 },
+        { facts: {}, chosen: classicsForGroup(facts), lang }),
+    }));
     return {
-      asked: groupMessages(facts, of), check: (raw) => checkGroup(raw, facts, of), fix: (d, raw) => fixGroup(d as GroupReport, raw), mend: (d) => mendGroup(d as GroupReport, facts, of),
+      asked: groupMessages(facts, of, more), keys: GROUP_KEYS, prose: 'letter', check: (raw) => checkGroup(raw, facts, of), fix: (d, raw) => fixGroup(d as GroupReport, raw), mend: (d) => mendGroup(d as GroupReport, facts, of),
       result: (report, base) => ({ kind: 'group', lang, facts, report: report as GroupReport, ...base }),
     };
   }
   const facts = ask.kind === 'reading' && ask.restoredFacts ? ask.restoredFacts : factsOf(ask);
+  const background = (q: Pick<NewYearLookup, 'areas' | 'month' | 'words' | 'most'>, chosen: ReturnType<typeof classicsFor>): Background => looked(() => {
+    const own = wholeChart(ask);
+    return {
+      ...(own ? { chart: chartLines(own.engine, ask.input!, ask.year) } : {}),
+      notes: newYearLookup({ facts: facts.facts, plain: !!facts.minor, ...(own ? { chart: own.chart } : {}), ...q }, { facts, chosen, lang }),
+    };
+  });
   if (ask.kind === 'reading') {
     const { reading } = ask;
     if (!reading) throw new ModelError('check');
     const of = { ...reading, lang };
+    const more = background({ areas: reading.area ? [reading.area] : [], month: reading.kind === 'month' ? reading.month : undefined, words: `${reading.question} ${reading.passage ?? ''} ${context}`, most: 12 }, classicsForReading(facts, of));
     return {
-      asked: readingMessages(facts, { ...of, context }), check: (raw) => checkReading(raw, facts, of), fix: (d, raw) => fixReading(d as NewYearReading, raw), mend: (d) => mendReading(d as NewYearReading, facts, of),
+      asked: readingMessages(facts, { ...of, context }, more), keys: READING_KEYS, prose: 'answer', check: (raw) => checkReading(raw, facts, of, more), fix: (d, raw) => fixReading(d as NewYearReading, raw), mend: (d) => mendReading(d as NewYearReading, facts, of, more),
       result: (text, base) => ({ kind: 'reading', lang, ask: reading, facts, reading: text as NewYearReading, ...base }),
     };
   }
   const of = { lang, focus: ask.focus, context, combined: ask.combined === true, health: ask.health === true, ...(ask.love ? { love: ask.love } : {}) };
+  const more = background({ areas: [ask.focus, ...(ask.love ? ['relationships' as const] : []), ...(ask.health ? ['routines' as const] : [])], words: context, most: 18 }, classicsFor(facts, ask.focus));
   return {
-    asked: reportMessages(facts, of), check: (raw) => checkReport(raw, facts, of), fix: (d, raw) => fixReport(d as NewYearReport, raw), mend: (d) => mendReport(d as NewYearReport, facts, of),
+    asked: reportMessages(facts, of, more), keys: REPORT_KEYS, prose: 'letter', check: (raw) => checkReport(raw, facts, of, more), fix: (d, raw) => fixReport(d as NewYearReport, raw), mend: (d) => mendReport(d as NewYearReport, facts, of, more),
     result: (report, base) => ({ kind: 'report', lang, focus: ask.focus, facts, report: report as NewYearReport, ...base }),
   };
 }
 
-type Stage = 'queued' | 'held' | 'stored' | 'ready' | 'failed' | 'paid_queue' | 'paid_stored' | 'paying' | 'charged' | 'declined';
+/** Less than this is no text to read but a word of refusal. */
+const READABLE: Record<ReportLang, number> = { en: 240, zh: 90 };
+
+type Stage = 'queued' | 'held' | 'stored' | 'given' | 'ready' | 'failed' | 'paid_queue' | 'paid_stored' | 'paying' | 'charged' | 'declined';
 interface Row { id: string; kind: JobKind; ask: string | null; auth: string | null; stage: Stage; result: string | null; note: string | null; until: number; created: number }
 /** A text on its way, kept between calls and alarms. */
 interface Draft {
@@ -170,8 +215,10 @@ interface Draft {
   tries: number;
   /** the last whole answer that did not hold, and why */
   note?: { answer: string; problems: string[] };
-  /** a whole text that holds but for these places */
+  /** the text as far as it goes, and the places in it that are missing or wrong */
   fix?: { draft: Text; faults: Fault[]; rounds: number };
+  /** the best of the answers that were to be written again as a whole: what is delivered if none is better */
+  best?: Text;
   /** new passes waited for */
   passes: number;
 }
@@ -237,15 +284,15 @@ export class NewYearJobs {
 
   private async arm(): Promise<void> {
     // An alarm may have been scheduled for another submission while the model was running.
-    const next = this.sql.exec("SELECT MIN(CASE WHEN stage IN ('queued','paid_queue','stored') THEN ? ELSE until END) AS n FROM ny_work", this.deps.now()).toArray()[0]?.n;
+    const next = this.sql.exec("SELECT MIN(CASE WHEN stage IN ('queued','paid_queue','stored','given') THEN ? ELSE until END) AS n FROM ny_work", this.deps.now()).toArray()[0]?.n;
     if (typeof next === 'number' || typeof next === 'bigint') await this.deps.schedule(Number(next));
   }
 
   async run(): Promise<void> {
     const now = this.deps.now();
-    this.sql.exec("DELETE FROM ny_work WHERE stage IN ('ready','failed','queued','held','paid_queue','stored') AND until <= ?", now);
+    this.sql.exec("DELETE FROM ny_work WHERE stage IN ('ready','failed','queued','held','paid_queue','stored','given') AND until <= ?", now);
     this.sql.exec('DELETE FROM ny_draft WHERE id NOT IN (SELECT id FROM ny_work WHERE ask IS NOT NULL)');
-    const waiting = this.sql.exec("SELECT id FROM ny_work WHERE stage IN ('queued','paid_queue','stored') OR (stage IN ('paid_stored','paying','charged','declined') AND until <= ?) ORDER BY created", now).toArray();
+    const waiting = this.sql.exec("SELECT id FROM ny_work WHERE stage IN ('queued','paid_queue','stored','given') OR (stage IN ('paid_stored','paying','charged','declined') AND until <= ?) ORDER BY created", now).toArray();
     const ended = await Promise.allSettled(waiting.map(async ({ id }) => {
       if (typeof id !== 'string' || this.active.has(id)) return;
       this.active.add(id);
@@ -265,9 +312,11 @@ export class NewYearJobs {
         const result = await this.compose(JSON.parse(r.ask ?? '{}') as JobAsk, JSON.parse(r.auth ?? '{}') as JobAuth, id, paid, Number(r.created));
         if (result === 'later') return; // what there is of it is kept, and the next alarm goes on
         if (result === 'held') return void this.sql.exec("UPDATE ny_work SET stage = 'held' WHERE id = ? AND stage = ?", id, r.stage);
+        const free = result.uncounted === true;
         this.sql.exec('UPDATE ny_work SET stage = ?, result = ?, ask = NULL, auth = NULL, until = ? WHERE id = ? AND stage = ?',
-          paid ? 'paid_stored' : 'stored', JSON.stringify(result), paid ? this.deps.now() : r.until, id, r.stage);
+          free ? 'given' : paid ? 'paid_stored' : 'stored', JSON.stringify(result), paid && !free ? this.deps.now() : r.until, id, r.stage);
         this.sql.exec('DELETE FROM ny_draft WHERE id = ?', id);
+        if (free) return this.give(id);
       } catch (error) {
         const note = error instanceof PickOne ? { reason: 'pick_one' as const, pickOne: error.questions } : { reason: error instanceof ModelError ? error.reason : ('model' as const) };
         console.error('newyear', note.reason, error instanceof ModelError || error instanceof PickOne ? '' : error instanceof Error ? error.name : 'Error'); // never what was asked or written
@@ -278,11 +327,29 @@ export class NewYearJobs {
         return;
       }
     }
+    if (r.stage === 'given') return this.give(id);
     if (r.stage === 'paid_queue' || settling.has(r.stage)) return this.collect(id);
     const outcome = await this.deps.settle(id, 'completed');
-    if (outcome === 'ok') this.sql.exec("UPDATE ny_work SET stage = 'ready', until = ? WHERE id = ?", this.deps.now() + KEEP_MS, id);
-    // the ledger gave the reservation back in the meantime: it is not delivered, and not charged
-    else this.fail(id, { reason: 'timeout' });
+    if (outcome === 'ok') this.ready(id);
+    // the ledger gave the reservation back in the meantime: it is written, so it can be read, and nothing is charged for it
+    else this.uncounted(id);
+  }
+
+  private ready(id: string): void {
+    this.sql.exec("UPDATE ny_work SET stage = 'ready', until = ? WHERE id = ?", this.deps.now() + KEEP_MS, id);
+  }
+
+  private uncounted(id: string): void {
+    const result = JSON.parse(this.row(id)?.result ?? 'null') as JobResult | null;
+    if (!result) return this.fail(id, { reason: 'timeout' });
+    this.sql.exec('UPDATE ny_work SET result = ? WHERE id = ?', JSON.stringify({ ...result, uncounted: true }), id);
+    this.ready(id);
+  }
+
+  /** A text that is shown and not counted: what it was to draw on is given back first. */
+  private async give(id: string): Promise<void> {
+    await this.deps.settle(id, 'released');
+    this.ready(id);
   }
 
   /** Persist the recovery point before each remote step. A lost reply never means failure. */
@@ -295,7 +362,7 @@ export class NewYearJobs {
     await this.arm();
     if (r.stage === 'paid_stored') {
       const lock = await this.deps.lockPaid?.(id).catch(() => undefined);
-      if (lock === 'ignored') return this.fail(id, { reason: 'timeout' });
+      if (lock === 'ignored') return this.uncounted(id); // given back meanwhile: readable, and never debited
       if (lock !== 'ok') return;
       this.sql.exec("UPDATE ny_work SET stage = 'paying' WHERE id = ? AND stage = 'paid_stored'", id);
     }
@@ -310,7 +377,7 @@ export class NewYearJobs {
     const outcome = await this.deps.settle(id, stage === 'charged' ? 'completed' : 'released').catch(() => undefined);
     if (outcome !== 'ok') return;
     if (stage === 'declined') return this.fail(id, { reason: 'payment' });
-    this.sql.exec("UPDATE ny_work SET stage = 'ready', until = ? WHERE id = ? AND stage = 'charged'", this.deps.now() + KEEP_MS, id);
+    this.ready(id);
   }
 
   private fail(id: string, note: Pick<JobView, 'reason' | 'pickOne'>): void {
@@ -319,26 +386,32 @@ export class NewYearJobs {
   }
 
   /**
-   * The text, whole and held against the chart. 'later': this alarm has run long enough, and the next goes on from what
-   * is kept. 'held': the relay's pass has ended, and the next one the page brings lets it go on.
+   * The text, held against the chart. 'later': this alarm has run long enough, and the next goes on from what is kept.
+   * 'held': the relay's pass has ended, and the next one the page brings lets it go on. It fails only where there is not a
+   * readable word to show.
    */
   private async compose(ask: JobAsk, auth: JobAuth, id: string, paid: boolean, created: number): Promise<JobResult | 'later' | 'held'> {
     const work = this.works.get(id) ?? workOf(ask);
     this.works.set(id, work);
     const began = this.deps.now();
     const d = this.draft(id);
-    const done = (text: Text): JobResult => work.result(text, { model: this.deps.model, at: this.deps.now() });
-    // a whole text with a few places wrong is never lost to a model that stops: they are taken out, and the rest is given
+    const over = (): boolean => this.deps.now() - created >= NEW_YEAR_RULES.jobMs; // the ledger has given it back by then
+    const done = (text: Text): JobResult => work.result(text, { model: this.deps.model, at: this.deps.now(), ...(text.short || over() ? { uncounted: true as const } : {}) });
+    // an answer as whatever it is: the object it should be, one that was cut off or wrapped up, or plain prose
+    const read = (text: string): unknown => readLoose(text, work.keys) ?? { [work.prose]: paragraphsOf(text) };
+    const size = (text: Text | undefined): number => (text ? JSON.stringify(text).length : 0);
+    /** What there is, made into what is delivered; the reason where there is nothing to read. */
     const end = (reason: Release): JobResult => {
-      const text = d.fix && work.mend(d.fix.draft);
+      const last = d.text.length >= READABLE[ask.lang] && !d.fix ? work.check(read(d.text)).draft : undefined;
+      const text = d.fix?.draft ?? (size(last) > size(d.best) ? last : d.best);
       if (!text) throw new ModelError(reason);
-      return done(text);
+      return done(work.mend(text));
     };
     for (;;) {
       const now = this.deps.now();
-      if (now - created >= NEW_YEAR_RULES.jobMs) throw new ModelError('timeout'); // the ledger has given it back by now
-      // so near its end, putting places right is over
-      if (d.fix && now - created >= NEW_YEAR_RULES.jobMs - CALL_MS) return end('timeout');
+      if (over()) return end('timeout');
+      // so near its end, putting places right or starting again is over
+      if ((d.fix || d.best) && now - created >= NEW_YEAR_RULES.jobMs - CALL_MS) return end('timeout');
       if (now - began > ROUND_MS) return 'later';
       let said: Said;
       try {
@@ -353,8 +426,8 @@ export class NewYearJobs {
         const reason = error instanceof ModelError ? error.reason : 'model';
         if (!d.calls) throw error;
         if (reason === 'sign_in') {
-          if (d.fix) return end(reason); // it is whole: nobody has to come back for a few places
-          if (++d.passes > 2) throw error;
+          if (d.fix) return end(reason); // it can be read: nobody has to come back for a few places
+          if (++d.passes > 2) return end(reason);
           this.keep(id, paid, d);
           return 'held';
         }
@@ -363,10 +436,13 @@ export class NewYearJobs {
         await (this.deps.pause ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))))(15_000);
         continue;
       }
-      if (said.end === 'filtered') return end('model');
       d.calls++;
       const text = joined(d.text, said.text);
-      if (text.length > RUNAWAY) return end('model');
+      // stopped by the service's filter, or writing without end: what came before it is kept, and no more is asked for
+      if (said.end === 'filtered' || text.length > RUNAWAY) {
+        if (!d.fix && text.length > d.text.length) d.text = text.slice(0, RUNAWAY);
+        return end('model');
+      }
       const { closed, safe } = scanned(text);
       // back to the last part that is whole, unless that would throw away a long one
       const kept = safe && text.length - safe < 4000 ? text.slice(0, safe) : text;
@@ -375,25 +451,37 @@ export class NewYearJobs {
       const spoken = said.end === 'whole' && !!text.trim() && (!text.includes('{') || jsonOf(text) !== null || !grew);
       if (!closed && !spoken) {
         d.stuck = grew ? 0 : d.stuck + 1;
-        if (d.stuck >= MOST_STUCK) return end(said.end === 'late' ? 'timeout' : 'model');
         if (grew) d.text = kept;
+        if (d.stuck >= MOST_STUCK) return end(said.end === 'late' ? 'timeout' : 'model');
         d.lean = true;
         this.keep(id, paid, d);
         continue;
       }
-      const raw = jsonOf(text);
-      const found = d.fix ? work.check(work.fix(d.fix.draft, raw)) : work.check(raw);
-      if (found.pickOne) throw new PickOne(found.pickOne);
-      if (found.ok) return done(found.ok);
-      const rounds = d.fix?.rounds ?? 0;
-      if (found.draft && found.faults) {
-        d.fix = { draft: found.draft, faults: found.faults, rounds: rounds + 1 };
-        if (rounds >= MOST_FIXES) return end('check');
-        delete d.note;
-      } else if (d.fix) return end('check'); // a correction that broke the whole: the text as it was before it
-      else {
-        if (++d.tries >= MOST_TRIES) throw new ModelError('check');
-        d.note = { answer: text, problems: found.problems };
+      if (d.fix) {
+        // places put right: only what was asked for is taken from it, so it can make nothing worse
+        const before = d.fix;
+        const found = work.check(work.fix(before.draft, jsonOf(text)));
+        if (found.ok) return done(work.mend(found.ok));
+        const draft = found.draft ?? before.draft;
+        const faults = (found.draft ? found.faults : before.faults) ?? [];
+        d.fix = { draft, faults, rounds: before.rounds + 1 };
+        // once more only for what is missing or must go, and only while it gets better
+        if (d.fix.rounds > MOST_FIXES || faults.length >= before.faults.length || !faults.some((f) => f.kind === 'missing' || f.kind === 'never')) return end('model');
+      } else {
+        const found = work.check(read(text));
+        if (found.pickOne) throw new PickOne(found.pickOne);
+        if (found.ok) return done(work.mend(found.ok));
+        const readable = found.draft && text.length >= READABLE[ask.lang] ? found.draft : undefined;
+        if (!readable || found.again) {
+          // a stub, another language, or nothing: written again as a whole, and the best there was is shown in the end
+          if (size(readable) > size(d.best)) d.best = readable!;
+          if (++d.tries >= MOST_TRIES) { d.text = ''; return end('model'); }
+          d.note = { answer: text, problems: found.problems };
+        } else {
+          d.fix = { draft: readable, faults: found.faults ?? [], rounds: 1 };
+          delete d.note;
+          delete d.best;
+        }
       }
       Object.assign(d, { text: '', stuck: 0 });
       this.keep(id, paid, d);

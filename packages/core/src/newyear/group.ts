@@ -24,7 +24,9 @@ import type { Astrolabe } from '../types.js';
 import { ASPECT_EN, AREAS, HUA_LEAN, HUA_NAME, LEANING, PACE, PACE_NAME, PALACE_AREAS, TEN_GOD_LEAN, TEN_GOD_NAME, TEN_GOD_THEME, ALONG_NAME, LOVE_NAME, areaName, ganzhiName, palaceName, pointName, starName, stemName, type AreaId, type Bi, type Leaning } from './names.js';
 import { ROMANCE, ROMANCE_WORDS, ageAt, withoutLove, yearFacts, type NewYearFact, type NewYearFacts, type NewYearSystem, type TimeCertainty } from './facts.js';
 import { faultsOf, sentencesOf, without, type Field } from './claims.js';
-import { FORBIDDEN, RULES, WELL, SYSTEM_NAME, apartFromBooks, common, isData, lengthOf, quoted, said, text, texts, type ChatLine, type Checked, type ReportLang } from './report.js';
+import { describeBackground, type Background } from './background.js';
+import { byArea, idsOf, isData, rows, text, texts } from './loose.js';
+import { FORBIDDEN, RULES, WELL, SYSTEM_NAME, lengthOf, quoted, taken, titled, verdict, wanting, wholeProblems, type Beside, type ChatLine, type Checked, type ReportLang } from './report.js';
 import type { Relation, Voice } from './threads.js';
 import { CLASSICS_SHAPE, classicFields, classicsForGroup, classicsWish, classicsWithout, describeClassics, filledClassics, misquoted, putClassic, readClassics, type OldBook } from './classics.js';
 
@@ -52,7 +54,7 @@ export interface GroupFacts { year: number; kind: GroupKind; members: GroupMembe
   /** at work, or with someone under eighteen among them: no word of love */
   plain?: true }
 
-export interface GroupReport {
+export interface GroupReport extends Beside {
   title: string;
   letter: string[];
   people: { key: MemberKey; text: string; ask: string; /** only where the person chose it */ health?: string; refs: string[] }[];
@@ -288,7 +290,7 @@ export function describeGroup(g: GroupFacts, lang: ReportLang): string {
 }
 
 const keyed = (g: GroupFacts): string => g.members.filter((m) => m.health).map((m) => m.key).join(', ');
-export function groupMessages(g: GroupFacts, ask: GroupAsk): ChatLine[] {
+export function groupMessages(g: GroupFacts, ask: GroupAsk, more?: Background): ChatLine[] {
   const zh = ask.lang === 'zh';
   const keys = g.members.map((m) => m.key).join(', ');
   const pairs = g.pairs.map((p) => p.id).join(', ');
@@ -317,7 +319,7 @@ export function groupMessages(g: GroupFacts, ask: GroupAsk): ChatLine[] {
         '- quarters: four, each with a theme, a text, one thing to do together, and evidence that falls within that quarter. agreements: at least three that could be settled on the spot. talk: three questions for the table. overlooked: one thing all of them may be missing.',
       ];
   return [
-    { role: 'system', content: [...RULES[ask.lang].filter((r) => !/Address the reader as|用"你"称呼/.test(r)), zh ? '语言平实、温和、具体。术语第一次出现时顺手解释。不喊口号,不用感叹号。' : 'Plain, warm, specific sentences. Explain a term the first time it appears. No slogans, no exclamation marks.', ...GROUP_RULES[ask.lang], ABOUT[g.kind][ask.lang], ...(g.plain ? [PLAIN[ask.lang]] : []), ...(g.members.some((m) => m.health) ? [WELL[ask.lang]] : []), '', zh ? '# 依据' : '# Evidence', describeGroup(g, ask.lang), ...(chosen.length ? [describeClassics(chosen, ask.lang)] : [])].join('\n') },
+    { role: 'system', content: [...RULES[ask.lang].filter((r) => !/Address the reader as|用"你"称呼/.test(r)), zh ? '语言平实、温和、具体。术语第一次出现时顺手解释。不喊口号,不用感叹号。' : 'Plain, warm, specific sentences. Explain a term the first time it appears. No slogans, no exclamation marks.', ...GROUP_RULES[ask.lang], ABOUT[g.kind][ask.lang], ...(g.plain ? [PLAIN[ask.lang]] : []), ...(g.members.some((m) => m.health) ? [WELL[ask.lang]] : []), '', zh ? '# 依据' : '# Evidence', describeGroup(g, ask.lang), ...describeBackground(more, ask.lang), ...(chosen.length ? [describeClassics(chosen, ask.lang)] : [])].join('\n') },
     { role: 'user', content: [...wants, '', `<reader>${quoted(ask.context) || (zh ? '(没有补充)' : '(nothing was added)')}</reader>`].join('\n') },
   ];
 }
@@ -353,77 +355,77 @@ export function groupFields(r: GroupReport, g: GroupFacts): Field[] {
     ...r.agreements.flatMap((a, i) => [{ path: `agreements.${i}.title`, text: a.title }, { path: `agreements.${i}.detail`, text: a.detail }]),
     ...r.talk.map((t, i) => ({ path: `talk.${i}`, text: t })),
     { path: 'overlooked', text: r.overlooked },
-  ];
+  ].filter((f) => f.text);
 }
 
-const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isData) : []);
+/** The keys by which a group's reading is known, in whatever it may have been wrapped (loose.ts: readLoose). */
+export const GROUP_KEYS = ['letter', 'people', 'pairs', 'together', 'quarters', 'agreements', 'talk', 'title'] as const;
+const SOMEONE: Bi = { zh: '你们中的一位', en: 'one of you' };
 
-export function checkGroup(raw: unknown, g: GroupFacts, ask: GroupAsk): Checked<GroupReport> {
+/** What an answer still lacks and where (report.ts: checkReport). Nothing is refused here. */
+export function checkGroup(raw: unknown, g: GroupFacts, ask: GroupAsk, more: Background = {}): Checked<GroupReport> {
   if (!isData(raw)) return { ok: null, problems: ['the answer is not a JSON object'] };
-  const problems: string[] = [];
-  const need = (value: string, where: string): string => {
-    if (!value) problems.push(`${where} is missing`);
-    return value;
-  };
-  const refs = (v: unknown): string[] => [...new Set(texts(v))];
-  const keyOf = (v: unknown): string => text(v).replace(/[{}\s]/g, '').toUpperCase();
-  const t = isData(raw.together) ? raw.together : {};
-  const l = isData(raw.love) ? raw.love : {};
-  const report: GroupReport = {
-    title: need(text(raw.title), 'title'),
-    letter: texts(raw.letter),
-    people: g.members.map(({ key, health }) => {
-      const p = rows(raw.people).find((x) => keyOf(x.key) === key);
-      return { key, text: need(text(p?.text), `people.${key}.text`), ask: need(text(p?.ask), `people.${key}.ask`), ...(health ? { health: need(text(p?.health), `people.${key}.health`) } : {}), refs: refs(p?.refs) };
-    }),
-    pairs: g.pairs.map(({ id, between: [a, b] }) => {
-      const p = rows(raw.pairs).find((x) => [`${a}-${b}`, `${b}-${a}`].includes(keyOf(x.id)));
-      return { id, text: need(text(p?.text), `pairs.${id}.text`), tryThis: need(text(p?.tryThis), `pairs.${id}.tryThis`) };
-    }),
-    together: {
-      opening: need(text(t.opening), 'together.opening'),
-      threads: g.threads.map(({ id }) => {
-        const x = rows(t.threads).find((y) => y.id === id);
-        return { id, text: need(text(x?.text), `together.${id}.text`), plan: need(text(x?.plan), `together.${id}.plan`) };
-      }),
-      dates: need(text(t.dates), 'together.dates'),
-    },
-    ...(g.love ? { love: { text: texts(l.text), closer: need(text(l.closer), 'love.closer'), careful: need(text(l.careful), 'love.careful'), say: need(text(l.say), 'love.say'), evening: need(text(l.evening), 'love.evening') } } : {}),
-    quarters: rows(raw.quarters).slice(0, 4).map((q, i) => ({ theme: need(text(q.theme), `quarters.${i}.theme`), text: need(text(q.text), `quarters.${i}.text`), plan: need(text(q.plan), `quarters.${i}.plan`), refs: refs(q.refs) })),
-    agreements: rows(raw.agreements).map((a) => ({ title: text(a.title), detail: text(a.detail) })).filter((a) => a.title && a.detail),
-    talk: texts(raw.talk),
-    overlooked: need(text(raw.overlooked), 'overlooked'),
-  };
-  const chosen = classicsForGroup(g);
-  const old = readClassics(raw.classics, chosen, ask.lang);
-  if (chosen.length) report.classics = old.books;
-  if (report.letter.length < 2) problems.push('letter needs at least two paragraphs');
-  if (report.quarters.length !== 4) problems.push('quarters needs four items');
-  if (report.love && report.love.text.length < 2) problems.push('love.text needs at least two paragraphs');
-  if (report.agreements.length < 3) problems.push('agreements needs three items');
-  if (report.talk.length < 3) problems.push('talk needs three items');
+  const { lang } = ask;
   const evidence = groupEvidence(g);
   const by = new Map(evidence.map((f) => [f.id, f]));
+  const { faults, need, pad } = wanting(lang);
+  // a mark that stands for nobody here is no name, and is not shown as one
+  const own = (t: string): string => t.replace(/\{([^{}]*)\}/g, (mark, k: string) => (g.members.some((m) => m.key === k) ? mark : g.members.some((m) => m.key === k.trim().toUpperCase()) ? `{${k.trim().toUpperCase()}}` : SOMEONE[lang]));
+  const one = (v: unknown): string => own(text(v));
+  const many = (v: unknown): string[] => texts(v).map(own);
+  const keyOf = (v: unknown): string => text(v).replace(/[{}\s]/g, '').replace(/[–—_与和&]/g, '-').toUpperCase();
+  const t = isData(raw.together) ? raw.together : {};
+  const l = isData(raw.love) ? raw.love : {};
+  const people = rows(raw.people, 'key');
+  const pairs = rows(raw.pairs);
+  const named = people.some((p) => g.members.some((m) => m.key === keyOf(p.key)));
+  const threads = byArea(t.threads, g.threads.map((x) => x.id));
+  const quarters = rows(raw.quarters, 'quarter').slice(0, 4);
+  while (quarters.length < 4) quarters.push({});
+  const within = (r: string, i: number): boolean => by.get(r)!.months?.some((x) => Math.ceil(x / 3) === i + 1) ?? true;
+  const report: GroupReport = {
+    title: need(one(raw.title), 'title'),
+    letter: pad(many(raw.letter), 2, 'letter'),
+    people: g.members.map(({ key, health, facts }, i) => {
+      const p = named ? people.find((x) => keyOf(x.key) === key) : people[i];
+      const refs = idsOf(p?.refs, by, key).filter((r) => r.startsWith(`${key}:`));
+      if (!refs.length) refs.push((facts.facts.find((f) => f.id.endsWith(':bz.year')) ?? facts.facts[0]!).id);
+      return { key, text: need(one(p?.text), `people.${key}.text`), ask: need(one(p?.ask), `people.${key}.ask`), ...(health ? { health: need(one(p?.health), `people.${key}.health`) } : {}), refs };
+    }),
+    pairs: g.pairs.map(({ id, between: [a, b] }, i) => {
+      const p = pairs.find((x) => [`${a}-${b}`, `${b}-${a}`].includes(keyOf(x.id))) ?? (pairs.length === g.pairs.length && !pairs.some((x) => keyOf(x.id)) ? pairs[i] : undefined);
+      return { id, text: need(one(p?.text), `pairs.${id}.text`), tryThis: need(one(p?.tryThis), `pairs.${id}.tryThis`) };
+    }),
+    together: {
+      opening: need(one(t.opening), 'together.opening'),
+      threads: g.threads.map(({ id }) => ({ id, text: need(one(threads.get(id)?.text), `together.${id}.text`), plan: need(one(threads.get(id)?.plan), `together.${id}.plan`) })),
+      dates: need(one(t.dates), 'together.dates'),
+    },
+    ...(g.love ? { love: { text: pad(many(l.text), 2, 'love.text'), closer: need(one(l.closer), 'love.closer'), careful: need(one(l.careful), 'love.careful'), say: need(one(l.say), 'love.say'), evening: need(one(l.evening), 'love.evening') } } : {}),
+    quarters: quarters.map((q, i) => {
+      const refs = idsOf(q.refs, by).filter((r) => within(r, i));
+      const dated = evidence.find((f) => f.months && within(f.id, i));
+      if (!refs.length && dated) refs.push(dated.id);
+      return { theme: need(one(q.theme), `quarters.${i}.theme`), text: need(one(q.text), `quarters.${i}.text`), plan: need(one(q.plan), `quarters.${i}.plan`), refs };
+    }),
+    agreements: titled(raw.agreements, 3, 'agreements', (v, path) => need(own(v), path)),
+    talk: pad(many(raw.talk), 3, 'talk'),
+    overlooked: need(one(raw.overlooked), 'overlooked'),
+  };
+  const chosen = classicsForGroup(g);
+  const old = readClassics(raw.classics, chosen, lang);
+  for (const b of old.books) { b.year = own(b.year); b.you = own(b.you); }
+  if (chosen.length) report.classics = old.books;
   const fields = groupFields(report, g);
-  const all = fields.map((f) => f.text).join('\n');
-  problems.push(...common(all.replace(/\{[A-F]\}/g, ''), [...report.people, ...report.quarters].flatMap((x) => x.refs), { facts: evidence }, ask.lang, LEAST_GROUP[ask.lang], apartFromBooks(fields).replace(/\{[A-F]\}/g, '')));
-  const strangers = [...new Set([...all.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!))].filter((k) => !g.members.some((m) => m.key === k));
-  if (strangers.length) problems.push(`marks that stand for nobody: ${strangers.slice(0, 6).map((k) => `{${k}}`).join(', ')}`);
-  if (problems.length) return { ok: null, problems };
-
-  const zh = ask.lang === 'zh';
-  const faults = faultsOf(fields, evidence, { lang: ask.lang, forbidden: either(ask.lang, !!g.plain), ...(ask.context === undefined ? {} : { context: g.kind === 'couple' ? `${ask.context} (partner 伴侣)` : ask.context }) });
-  faults.push(...old.faults, ...misquoted(fields, chosen, ask.lang, ask.context));
-  for (const p of report.people) {
-    const other = p.refs.filter((r) => !r.startsWith(`${p.key}:`));
-    if (other.length) faults.push({ path: `people.${p.key}.refs`, sentence: '', why: zh ? `只引用 {${p.key}} 自己的依据，不要引用：${other.join('、')}` : `cite {${p.key}}’s own evidence only, not ${other.join(', ')}` });
-    if (!p.refs.length) faults.push({ path: `people.${p.key}.refs`, sentence: '', why: zh ? '没有引用依据' : 'no evidence is cited' });
-  }
-  report.quarters.forEach((q, i) => {
-    const late = q.refs.filter((r) => { const m = by.get(r)?.months; return m && !m.some((x) => Math.ceil(x / 3) === i + 1); });
-    if (late.length || !q.refs.length) faults.push({ path: `quarters.${i}.refs`, sentence: '', why: late.length ? (zh ? `这些依据不在这个季度：${late.join('、')}` : `this evidence falls outside the quarter: ${late.join(', ')}`) : zh ? '没有引用依据' : 'no evidence is cited' });
-  });
-  return faults.length ? { ok: null, problems: faults.map(said), draft: report, faults } : { ok: report, problems };
+  const lend = (field: Field, fact: NewYearFact): void => {
+    const [part, key] = field.path.split('.') as [string, string];
+    const into = part === 'people' && fact.id.startsWith(`${key}:`) ? report.people.find((p) => p.key === key) : part === 'quarters' && within(fact.id, Number(key)) ? report.quarters[Number(key)] : undefined;
+    if (into && !into.refs.includes(fact.id)) into.refs.push(fact.id);
+  };
+  faults.push(...old.faults, ...misquoted(fields, chosen, lang, ask.context), ...faultsOf(fields, evidence, {
+    lang, forbidden: either(lang, !!g.plain), lend, also: more.chart, ...(ask.context === undefined ? {} : { context: g.kind === 'couple' ? `${ask.context} (partner 伴侣)` : ask.context }),
+  }));
+  return verdict(report, fields, faults, wholeProblems(fields.map((f) => ({ ...f, text: f.text.replace(/\{[A-F]\}/g, '') })), lang, LEAST_GROUP[lang]));
 }
 
 function put(r: GroupReport, path: string, value: string | string[]): void {
@@ -456,33 +458,17 @@ const INSTEAD: Record<ReportLang, { title: string; text: string }> = {
   en: { title: 'Your 2027, side by side', text: 'What would each of you say here? Go round the table once before reading on.' },
   zh: { title: '你们的 2027', text: '这一点，你们各自会怎么说？先轮流说一句，再往下读。' },
 };
-/** What is still wrong after the model's own corrections is taken out, and the rest is delivered (report.ts: mendReport). */
-export function mendGroup(draft: GroupReport, g: GroupFacts, ask: GroupAsk): GroupReport | null {
-  const next = structuredClone(draft);
-  for (let round = 0; round < 4; round++) {
-    const found = checkGroup(next, g, ask);
-    if (found.ok) return found.ok;
-    if (!found.faults) return null;
-    for (const p of next.people) {
-      p.refs = p.refs.filter((r) => r.startsWith(`${p.key}:`));
-      const m = g.members.find((x) => x.key === p.key)!;
-      if (!p.refs.length) p.refs = [(m.facts.facts.find((f) => f.id.endsWith(':bz.year')) ?? m.facts.facts[0]!).id];
-    }
-    const chosen = classicsForGroup(g);
-    if (chosen.length) next.classics = filledClassics(next.classics, chosen, groupEvidence(g), ask.lang);
-    const dated = g.members.flatMap((m) => m.facts.facts).filter((f) => f.months);
-    next.quarters.forEach((q, i) => {
-      const inside = (f: NewYearFact | undefined): boolean => !!f && (!f.months || f.months.some((x) => Math.ceil(x / 3) === i + 1));
-      q.refs = q.refs.filter((r) => inside(groupEvidence(g).find((f) => f.id === r)));
-      const f = dated.find(inside);
-      if (!q.refs.length && f) q.refs = [f.id];
-    });
-    for (const field of groupFields(next, g)) {
-      const own = found.faults.filter((f) => f.path === field.path && f.sentence);
-      if (own.length) put(next, field.path, without(field.text, own) || (field.path === 'title' ? INSTEAD[ask.lang].title : INSTEAD[ask.lang].text));
-    }
-  }
-  return null;
+/** A draft made into what is delivered, whatever the model left wrong (report.ts: mendReport). */
+export function mendGroup(draft: GroupReport, g: GroupFacts, ask: GroupAsk, more: Background = {}): GroupReport {
+  const { text: next, beside } = taken(draft, (r) => checkGroup(r, g, ask, more), (r) => groupFields(r, g), put, ask.lang, LEAST_GROUP[ask.lang]);
+  const chosen = classicsForGroup(g);
+  if (chosen.length) next.classics = filledClassics(next.classics, chosen, groupEvidence(g), ask.lang);
+  next.title ||= INSTEAD[ask.lang].title;
+  next.letter = next.letter.filter(Boolean);
+  next.talk = next.talk.filter(Boolean);
+  next.agreements = next.agreements.filter((a) => a.title || a.detail);
+  if (next.love) next.love.text = next.love.text.filter(Boolean);
+  return { ...next, ...beside };
 }
 
 // ---------------------------------------------------------------- names, and one person taken out
@@ -512,6 +498,7 @@ export function withoutMember(report: GroupReport, g: GroupFacts, key: MemberKey
   };
   const next: GroupReport = {
     ...structuredClone(report),
+    ...(report.unsure ? { unsure: report.unsure.filter((u) => !u.sentence.includes(mark) && !u.path.split('.').some((k) => k.split('-').includes(key))) } : {}),
     people: report.people.filter((p) => p.key !== key), pairs: report.pairs.filter((p) => !gone(p.id)),
     quarters: report.quarters.map((q) => ({ ...q, refs: q.refs.filter((r) => !gone(r)) })),
   };
@@ -520,7 +507,7 @@ export function withoutMember(report: GroupReport, g: GroupFacts, key: MemberKey
   next.together = { ...next.together, threads: next.together.threads.filter((t) => facts.threads.some((x) => x.id === t.id)) };
   for (const field of groupFields(next, facts)) {
     if (!field.text.includes(mark)) continue;
-    put(next, field.path, without(field.text, sentencesOf(field.text).filter((s) => s.includes(mark)).map((s) => ({ path: field.path, sentence: s.trim(), why: '' }))) || INSTEAD[lang].text);
+    put(next, field.path, without(field.text, sentencesOf(field.text).filter((s) => s.includes(mark)).map((s) => ({ path: field.path, sentence: s.trim(), why: '', kind: 'shape' as const }))) || INSTEAD[lang].text);
   }
   return { report: next, facts };
 }

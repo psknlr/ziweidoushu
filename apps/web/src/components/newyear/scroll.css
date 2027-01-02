@@ -122,3 +122,12 @@
 /* printed from the page itself: the sheet alone (lib/keepsake.ts) */
 .sc-printed { display: none; }
 @media print { html.sc-print body > *:not(.sc-printed) { display: none !important; } html.sc-print, html.sc-print body { background: none !important; height: auto !important; overflow: visible !important; } .sc-printed { display: block; } .sc-parchment, .sc-bamboo { -webkit-box-decoration-break: clone; box-decoration-break: clone; } }
+
+/* what is said about the text itself: that it came out short, what was left out, what the chart does not confirm */
+.sc-about { margin: 1.6rem 0; padding: 0.8rem 1rem; border: 1px solid var(--sc-mark, currentColor); font-size: 0.88rem; line-height: 1.7; color: var(--sc-ink-2, inherit); overflow-wrap: anywhere; }
+.sc-about p { margin: 0; }
+.sc-about p + p, .sc-about p + details, .sc-about details > p { margin-top: 0.5rem; }
+.sc-about summary { cursor: pointer; }
+.sc-about ul { margin: 0.5rem 0 0; padding-inline-start: 1.1rem; }
+.sc-about li + li { margin-top: 0.5rem; }
+.sc-about li small { display: block; }

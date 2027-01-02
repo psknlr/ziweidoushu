@@ -251,32 +251,47 @@ describe('a report', () => {
     expect((await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id, { focus: 'learning' }))).status).toBe(409);
   });
 
-  test('an answer that does not hold is asked for again with the reasons, and then given up at no cost', async () => {
+  test('an answer that lacks something is asked for it by its place, and shown and charged once either way', async () => {
+    const id = uuid();
+    const bare = { ...SAMPLE_REPORT.en, overlooked: '' };
+    for (const second of [JSON.stringify({ fixes: { overlooked: SAMPLE_REPORT.en.overlooked } }), '{"fixes": {}}']) {
+      const s = site();
+      let n = 0;
+      s.answers(() => stream(n++ ? second : JSON.stringify(bare)));
+      await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id));
+      await s.write(ANN);
+      expect(s.asked).toHaveLength(2);
+      expect(s.asked[1]!.body.messages.at(-1)!.content).toContain('"overlooked"');
+      expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body).toMatchObject({ state: 'completed', restorable: true, result: { report: { title: SAMPLE_REPORT.en.title } } });
+      expect(await balance(s, ANN)).toMatchObject({ gift: 'used', hasReport: true });
+    }
+  });
+
+  test.each([
+    ['cut at the same place every time', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), 'length')],
+    ['broken off at the same place every time', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), null)],
+    ['stopped by the filter', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), 'content_filter')],
+  ])('an answer that is %s is shown as far as it goes, and costs nothing', async (_, answer) => {
     const s = site();
     const id = uuid();
-    const invented = { ...SAMPLE_REPORT.en, areas: SAMPLE_REPORT.en.areas.map((a) => ({ ...a, refs: ['zw.hua.nothing'] })) };
-    let n = 0;
-    s.answers(() => (n++ ? goodReport() : stream(JSON.stringify(invented))));
+    s.answers(answer);
     await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id));
     await s.write(ANN);
-    expect(s.asked).toHaveLength(2);
-    expect(s.asked[1]!.body.messages.at(-1)!.content).toContain('zw.hua.nothing');
-    expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body.state).toBe('completed');
-
-    const t = site();
-    t.answers(() => stream(JSON.stringify(invented)));
-    await t.call(ANN, 'POST', '/api/newyear/read', reportAsk(id));
-    await t.write(ANN);
-    expect(t.asked).toHaveLength(3);
-    expect((await t.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body).toMatchObject({ state: 'released', reason: 'check' });
-    expect(await balance(t, ANN)).toMatchObject({ gift: 'ready', hasReport: false });
+    const { body } = await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`);
+    expect(body).toMatchObject({ state: 'completed', uncounted: true, result: { report: { title: SAMPLE_REPORT.en.title, short: true } } });
+    expect(body.result.report.letter[0]).toBe(SAMPLE_REPORT.en.letter[0]);
+    expect(body.restorable).toBeUndefined();
+    expect(await balance(s, ANN)).toMatchObject({ gift: 'ready', hasReport: false });
+    // another one can be made, and then it counts
+    s.answers(goodReport);
+    const next = uuid();
+    expect((await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(next))).body.outcome).toBe('ok');
+    await s.write(ANN);
+    expect(await balance(s, ANN)).toMatchObject({ gift: 'used', report: next });
   });
 
   test.each([
     ['empty', () => stream(''), 'model'],
-    ['cut at the same place every time', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), 'length'), 'model'],
-    ['broken off at the same place every time', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), null), 'model'],
-    ['stopped by the filter', () => stream(JSON.stringify(SAMPLE_REPORT.en).slice(0, 900), 'content_filter'), 'model'],
     ['refused for now', () => new Response('{}', { status: 429 }), 'busy'],
     ['down', () => Promise.reject(new Error('unreachable')), 'model'],
   ])('an answer that is %s costs nothing', async (_, answer, reason) => {
@@ -289,13 +304,13 @@ describe('a report', () => {
     expect((await balance(s, ANN)).gift).toBe('ready');
   });
 
-  test('written after its time ran out: not delivered, not charged', async () => {
+  test('written after its time ran out: shown, and not charged', async () => {
     const s = site();
     const id = uuid();
     await s.call(ANN, 'POST', '/api/newyear/read', reportAsk(id));
     s.promoStore.sql.exec('UPDATE ny_jobs SET until = 1');
     await s.write(ANN);
-    expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body).toMatchObject({ state: 'released', reason: 'timeout' });
+    expect((await s.call(ANN, 'GET', `/api/newyear/jobs/${id}`)).body).toMatchObject({ state: 'completed', uncounted: true });
     expect((await balance(s, ANN)).gift).toBe('ready');
   });
 

@@ -75,3 +75,4 @@ export {
   PROMPT_VERSION,
   type PromptOptions,
 } from './prompt.js';
+export { areasIn, cleanNote, describeNotes, newYearLookup, newYearNotes, type NewYearLookup, type NewYearNote } from './newyear.js';

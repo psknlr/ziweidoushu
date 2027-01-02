@@ -10,7 +10,7 @@
 import { MEMBERS, groupArea, groupEvidence, namesPut, withoutMember, type BirthInput, type GroupFacts, type GroupKind, type GroupReport, type MemberKey, type ReportLang, type TimeCertainty } from '@ziwei/core';
 import { localStore } from './local-store.js';
 import { noteNewYear } from './newyear-status.js';
-import { NOT_MEDICAL, type Asked, type EndReason } from './newyear.js';
+import { aboutText, NOT_MEDICAL, type Asked, type EndReason } from './newyear.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
 import { classicsText } from './newyear-classics.js';
 
@@ -163,6 +163,7 @@ export function groupText(g: Pick<SavedGroup, 'lang' | 'names' | 'facts' | 'repo
     ...r.quarters.flatMap((q, i) => [`## ${zh ? `第 ${i + 1} 季度` : `Q${i + 1}`}: ${q.theme}`, q.text, q.plan, rests(q.refs)]),
     `## ${zh ? '值得说定的事' : 'Worth agreeing on'}`, ...r.agreements.map((a) => `- ${a.title}: ${a.detail}`),
     `## ${zh ? '饭桌上聊聊' : 'For the table'}`, ...r.talk.map((t) => `- ${t}`),
+    ...aboutText(r, lang),
     `---\n${facts.school[lang]}`,
   ].filter(Boolean).map(say).join('\n\n') + '\n';
 }

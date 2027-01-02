@@ -9,7 +9,7 @@ import type { Sql } from '../src/history.js';
 import { askOf, matchReport, newYearRules, profileDigest, type NewYearDeps } from '../src/newyear.js';
 import { NewYearJobs, ModelError, type JobAsk, type JobDeps, type Said } from '../src/newyear-jobs.js';
 import { NEW_YEAR_RULES, NewYearLedger, priceOf, type NewYearRules, type StartAsk } from '../src/newyear-ledger.js';
-import { SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from '../../../apps/web/src/components/newyear/sample.js';
+import { SAMPLE_ASK, SAMPLE_BIRTH, SAMPLE_PRESET, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from '../../../apps/web/src/components/newyear/sample.js';
 import { SAMPLE_COUPLE_CONTEXT, SAMPLE_COUPLE_REPORT, SAMPLE_GROUP, SAMPLE_GROUP_CONTEXT, SAMPLE_GROUP_REPORT } from '../../../apps/web/src/components/newyear/group-sample.js';
 
 const database = (): Sql => {
@@ -299,29 +299,111 @@ describe('writing', () => {
     const g = SAMPLE_GROUP_REPORT.en;
     const wrong = { ...g, overlooked: `${g.overlooked} {A} is the strongest member.` };
     const stubborn = desk((_, call) => (call === 1 ? whole(wrong) : whole({ fixes: { overlooked: wrong.overlooked } })));
-    expect(await stubborn.write(GROUP('en'))).toMatchObject({ state: 'completed', result: { report: g } });
-    expect(stubborn.calls).toHaveLength(3);
+    expect(await stubborn.write(GROUP('en'))).toMatchObject({ state: 'completed', result: { report: { ...g, left: 1 } } });
+    expect(stubborn.calls).toHaveLength(2); // asked once more, and it got no better
     for (const fail of [() => { throw new ModelError('model'); }, () => { throw new ModelError('sign_in'); }, (): Said => ({ text: '', end: 'filtered' }), (): Said => ({ text: 'Sorry.', end: 'whole' })]) {
       const d = desk((_, call) => (call === 1 ? whole(wrong) : fail()));
       expect(await d.write(GROUP('en'))).toMatchObject({ state: 'completed', result: { report: g } });
     }
   });
 
-  test('near the end of its time a text that is whole is delivered without them rather than given up', async () => {
+  test('near the end of its time a text that is whole is delivered as it is rather than given up', async () => {
     const r = SAMPLE_REPORT.zh;
     const wrong = { ...r, overlooked: `${r.overlooked}今年一定会升职。` };
     const d = desk((_, call) => { if (call === 1) d.pass(NEW_YEAR_RULES.jobMs - 300_000); return whole(wrong); });
-    expect(await d.write(REPORT('zh'))).toMatchObject({ state: 'completed', result: { report: r } });
+    expect(await d.write(REPORT('zh'))).toMatchObject({ state: 'completed', result: { report: { overlooked: wrong.overlooked, unsure: [{ path: 'overlooked', sentence: '今年一定会升职。' }] } } });
     expect(d.calls).toHaveLength(1);
   });
 
-  test('a part that is missing is not made up: it is written again, and given up at no cost in the end', async () => {
-    const { love: _, ...without } = SAMPLE_REPORT.en;
-    const d = desk(() => whole(without));
-    expect(await d.write(REPORT('en'))).toMatchObject({ state: 'released', reason: 'check' });
-    expect(d.calls).toHaveLength(3);
-    expect(d.calls[1]!.at(-1)!.content).toContain('love.notice is missing');
-    expect(d.settled).toEqual(['released']);
+  test('a part that is missing is asked for by its place, and the rest is shown whether it comes or not', async () => {
+    const { love, ...without } = SAMPLE_REPORT.en;
+    const d = desk((_, call) => (call === 1 ? whole(without) : whole({ fixes: { 'love.text.0': love!.text[0], 'love.text.1': love!.text[1], 'love.notice': love!.notice } })));
+    const view = await d.write(REPORT('en'));
+    expect(d.calls[1]!.at(-1)!.content).toContain('"love.notice"');
+    expect(d.calls[1]!.at(-1)!.content).not.toContain('"letter');
+    expect(view).toMatchObject({ state: 'completed', result: { report: { letter: without.letter, love: { text: love!.text.slice(0, 2), notice: love!.notice, say: '' } } } });
+    expect(d.settled).toEqual(['completed']);
+  });
+
+  // what a model gets wrong in practice: each of these threw a whole text away before
+  const slips = (lang: 'en' | 'zh'): [string, JobAsk, unknown][] => {
+    const r = SAMPLE_REPORT[lang];
+    const x = SAMPLE_READING[lang];
+    const g = SAMPLE_GROUP_REPORT[lang];
+    const c = SAMPLE_COUPLE_REPORT[lang];
+    const { combined: _c, love: _l, health: _h, ...base } = REPORT(lang);
+    const reading: JobAsk = { ...base, kind: 'reading', report: uuid(), reading: SAMPLE_ASK[lang] };
+    const star = lang === 'en' ? 'Tan Lang asks you to choose one thing.' : '贪狼提醒你只选一件事。';
+    return [
+      ['an id that there is not', REPORT(lang), { ...r, areas: r.areas.map((a, i) => (i ? a : { ...a, refs: [...a.refs, 'zw.year.palace'] })) }],
+      ['an id in the text', REPORT(lang), { ...r, overlooked: `${r.overlooked} [bz.year]` }],
+      ['one empty part', REPORT(lang), { ...r, together: { ...r.together!, threads: r.together!.threads.map((t, i) => (i ? t : { ...t, ask: '' })) } }],
+      ['a question that is not taken', REPORT(lang), { ...r, questions: [...r.questions.slice(0, 2), { area: 'career', text: lang === 'en' ? 'When will I meet someone?' : '今年会不会生病？' }] }],
+      ['five seasons', REPORT(lang), { ...r, seasons: [...r.seasons, 'x'] }],
+      ['another tradition’s fact', REPORT(lang), { ...r, systems: r.systems.map((s, i) => (i ? s : { ...s, refs: [...s.refs, 'bz.year'] })) }],
+      ['a star that is not there, in six months', REPORT(lang), { ...r, months: r.months.map((m) => (m.month < 7 ? { ...m, action: star } : m)) }],
+      ['two actions', REPORT(lang), { ...r, actions: r.actions.slice(0, 2) }],
+      ['wrapped up, its months by name', REPORT(lang), { report: { ...r, months: Object.fromEntries(r.months.map(({ month, ...m }) => [lang === 'en' ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][month - 1] : `${month}月`, m])) } }],
+      ['one situation, and no check', reading, { ...x, situations: x.situations.slice(0, 1), check: '' }],
+      ['an id that there is not', reading, { ...x, basis: { ...x.basis, refs: ['zw.palace.career'] } }],
+      ['two agreements and three quarters', GROUP(lang), { ...g, agreements: g.agreements.slice(0, 2), quarters: g.quarters.slice(0, 3) }],
+      ['a mark for nobody', GROUP(lang), { ...g, overlooked: `${g.overlooked} {D}` }],
+      ['ids without their person', GROUP(lang), { ...g, people: g.people.map((p) => ({ ...p, refs: p.refs.map((q) => q.slice(2)) })) }],
+      ['no love chapter', COUPLE(lang), { ...c, love: undefined }],
+    ];
+  };
+  test.each(['en', 'zh'] as const)('a finished text (%s) is shown whatever slip is in it, even when the model never puts it right', async (lang) => {
+    for (const [slip, ask, answer] of slips(lang)) {
+      const d = desk((_, call) => (call === 1 ? whole(answer) : { text: '{"fixes": {}}', end: 'whole' }));
+      const view = await d.write(ask);
+      expect(view.state, `${ask.kind}: ${slip}`).toBe('completed');
+      expect(d.calls.length, `${ask.kind}: ${slip}`).toBeLessThanOrEqual(2);
+      // the sample reading is as short as a reading may be: without one of its parts it is shown and not counted
+      expect(d.settled, `${ask.kind}: ${slip}`).toEqual([ask.kind === 'reading' && view.result!.uncounted ? 'released' : 'completed']);
+      const shown = JSON.stringify(view.result);
+      const letter = ask.kind === 'reading' ? SAMPLE_READING[lang].answer[0]! : ask.kind === 'report' ? SAMPLE_REPORT[lang].letter[0]! : (ask.group!.kind === 'couple' ? SAMPLE_COUPLE_REPORT : SAMPLE_GROUP_REPORT)[lang].letter[0]!;
+      expect(shown, `${ask.kind}: ${slip}`).toContain(JSON.stringify(letter).slice(1, -1));
+    }
+  });
+
+  test.each(['en', 'zh'] as const)('an answer (%s) that is prose, or breaks off for good, is shown as far as it goes', async (lang) => {
+    const r = SAMPLE_REPORT[lang];
+    const prose = desk(() => ({ text: `# ${r.title}\n\n${r.letter.join('\n\n')}`, end: 'whole' }));
+    const view = await prose.write(REPORT(lang));
+    expect(prose.calls).toHaveLength(3); // asked for the whole of it twice more first
+    expect(view).toMatchObject({ state: 'completed', result: { uncounted: true, report: { short: true, letter: [r.title, ...r.letter] } } });
+    expect(prose.settled).toEqual(['released']);
+
+    const text = JSON.stringify(r);
+    const half = desk((messages, call) => { if (call > 1) throw new ModelError('model'); return { text: text.slice(0, text.indexOf('"months"') + 400), end: 'cut' }; });
+    const cut = await half.write(REPORT(lang));
+    expect(cut).toMatchObject({ state: 'completed', result: { report: { letter: r.letter, areas: r.areas } } });
+  });
+
+  test('a word of refusal is no text: nothing is shown, and nothing is used', async () => {
+    for (const text of ['Sorry, I can’t help with that.', '抱歉，我不能回答。', '{}', '{"note": "x"}']) {
+      const d = desk(() => ({ text, end: 'whole' }));
+      expect(await d.write(REPORT('en')), text).toMatchObject({ state: 'released', reason: 'model' });
+      expect(d.settled).toEqual(['released']);
+    }
+  });
+
+  test('what was looked up is in front of the model before it writes: for a person their whole chart, for a group never', async () => {
+    const d = desk(() => whole(SAMPLE_REPORT.en));
+    await d.write(REPORT('en'));
+    const told = d.calls[0]![0]!.content;
+    expect(told).toContain('## The whole birth chart');
+    expect(told).toContain('Natal Mars in Cancer');
+    expect(told).toMatch(/Notes of the tradition[^#]*\[bz\.year\]/);
+    const g = desk(() => whole(SAMPLE_GROUP_REPORT.zh));
+    await g.write(GROUP('zh'));
+    const all = g.calls[0]![0]!.content;
+    expect(all).toContain('传统注解');
+    expect(all).not.toContain('出生盘全貌');
+    const rough = desk(() => whole(SAMPLE_REPORT.zh));
+    await rough.write({ ...REPORT('zh'), time: 'approximate' });
+    expect(rough.calls[0]![0]!.content).not.toContain('出生盘全貌');
+    expect(rough.calls[0]![0]!.content).toContain('传统注解');
   });
 
   test('a job queued before there were editions is written as it was asked', async () => {

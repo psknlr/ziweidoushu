@@ -68,6 +68,16 @@ describe('asking, waiting and keeping', () => {
     expect(lib.shelf.get().waiting[0]!.ended).toEqual({ reason: 'timeout' });
   });
 
+  test('a text that nothing was used for is kept as well, and known as such', async () => {
+    api.mockResolvedValueOnce({ ok: true, status: 202, outcome: 'ok' });
+    await lib.askReport('Lin', chart, 'en');
+    const { id } = lib.shelf.get().waiting[0]!;
+    const answer = done(id);
+    api.mockResolvedValueOnce({ ...answer, uncounted: true, result: { ...answer.result, report: { ...SAMPLE_REPORT.en, short: true } } });
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(lib.shelf.get()).toMatchObject({ waiting: [], reports: [{ id, uncounted: true, report: { short: true } }] });
+  });
+
   test('another account on the same browser sees nothing of it', async () => {
     api.mockResolvedValueOnce({ ok: true, status: 202, outcome: 'ok' });
     await lib.askReport('', chart, 'en');

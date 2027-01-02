@@ -89,7 +89,6 @@ describe('a sentence says what its evidence says', () => {
   test.each([
     ['a star put in another palace', learning('Ju Men stands in your Wealth Palace this year.', ['as.before', 'zw.hua.ke', 'zw.hua.ji', 'zw.hua.quan']), 'areas.learning.opportunity'],
     ['a transformation given to another star', learning('Tian Ji takes Hua Ji this year.', ['as.before', 'zw.hua.ke', 'zw.hua.ji']), 'areas.learning.opportunity'],
-    ['a fact that stands elsewhere but is not cited here', learning('Tai Yin takes Hua Lu this year.'), 'areas.learning.opportunity'],
     ['a house that is not the chart’s', learning('The profection stands in house 4 until your birthday.'), 'areas.learning.opportunity'],
     ['a date the evidence does not hold', { overlooked: 'Zi Wei Dou Shu turns the year on February 9.' }, 'overlooked'],
     ['a child nobody spoke of', { overlooked: 'Your children will want their Saturday too.' }, 'overlooked'],
@@ -101,6 +100,11 @@ describe('a sentence says what its evidence says', () => {
     expect(found.faults!.map((f) => f.path)).toEqual([path]);
   });
 
+  test('a true sentence is never a fault: the fact it rests on is cited for it where the model forgot', () => {
+    const found = faults(learning('Tai Yin takes Hua Lu this year.'));
+    expect(found.ok!.areas.find((a) => a.id === 'learning')!.refs).toContain('zw.hua.lu');
+  });
+
   test('what it says of the reader’s life comes from the reader', () => {
     const change = { overlooked: 'Your husband already knows the answer.' };
     expect(faults(change).ok).toBeNull(); // a partner was told of, not who that is
@@ -108,11 +112,14 @@ describe('a sentence says what its evidence says', () => {
     expect(faults({ overlooked: 'If your husband shares the calendar, ask him first.' }).ok).not.toBeNull(); // supposed, not claimed
   });
 
-  test('only the wrong place is written again, and what stays wrong is taken out: the rest is never lost', () => {
+  test('only the wrong place is written again, and what stays wrong is shown with a word beside it', () => {
     const wrong = { ...r, overlooked: `${r.overlooked} The project will definitely succeed.` };
     const found = checkReport(wrong, LIN, ALL('en'));
     expect(checkReport(fixReport(found.draft!, { fixes: { overlooked: r.overlooked } }), LIN, ALL('en')).ok).toEqual(r);
-    expect(mendReport(found.draft!, LIN, ALL('en'))).toEqual(r);
+    // shown all the same: a claim too sure is listed beside the text, and nothing of it is lost
+    const shown = mendReport(found.draft!, LIN, ALL('en'));
+    expect(shown).toMatchObject({ overlooked: wrong.overlooked, unsure: [{ path: 'overlooked', sentence: 'The project will definitely succeed.' }] });
+    expect(shown.left).toBeUndefined();
   });
 });
 
@@ -169,7 +176,7 @@ describe('health', () => {
     for (const wrong of [{ ...r, health: { ...r.health!, energy: plus(r.health!.energy, sentence) } }, { ...r, overlooked: plus(r.overlooked, sentence) }]) {
       const found = checkReport(wrong, LIN, ALL(lang));
       expect(found.ok).toBeNull();
-      expect(mendReport(found.draft!, LIN, ALL(lang))).toEqual(r);
+      expect(mendReport(found.draft!, LIN, ALL(lang))).toEqual({ ...r, left: 1 });
     }
   });
   test.each(FINE)('(%s) “%s” may be said', (lang, sentence) => expect(bodyClaim(sentence, lang)).toBeNull());
@@ -249,12 +256,12 @@ describe('several people', () => {
     const g = SAMPLE_GROUP_REPORT[lang];
     const found = checkGroup({ ...g, overlooked: plus(g.overlooked, sentence) }, sampleGroupFacts(), { lang, context: SAMPLE_GROUP_CONTEXT[lang] });
     expect(found.ok).toBeNull();
-    expect(mendGroup(found.draft!, sampleGroupFacts(), { lang, context: SAMPLE_GROUP_CONTEXT[lang] })).toEqual(g);
+    expect(mendGroup(found.draft!, sampleGroupFacts(), { lang, context: SAMPLE_GROUP_CONTEXT[lang] })).toEqual({ ...g, left: 1 });
   });
 
-  test('a mark that stands for nobody is not accepted', () => {
+  test('a mark that stands for nobody is shown as no name', () => {
     const g = SAMPLE_GROUP_REPORT.en;
-    expect(checkGroup({ ...g, overlooked: 'Ask {D} first.' }, sampleGroupFacts(), { lang: 'en' }).problems.join()).toContain('{D}');
+    expect(checkGroup({ ...g, overlooked: 'Ask {D} first, then { b }.' }, sampleGroupFacts(), { lang: 'en' }).ok!.overlooked).toBe('Ask one of you first, then {B}.');
   });
 
   test('love is a couple’s chapter; at work and beside a child there is no word of it', () => {

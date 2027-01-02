@@ -160,21 +160,39 @@ free report and the credits for later. None of it touches the questions a day.
 
 **How one is written.** The page sends birth details and a question, never a placement. The Worker checks who asks and
 their tier (asked of the console afresh), the ledger reserves the report or a credit, and the person's own object writes
-it in its alarm, so that a closed page changes nothing: the engine's facts (`packages/core/src/newyear/facts.ts`) → Tao-R1
-over the relay → the check (`report.ts`). An answer with a part missing is written again, twice at most. One that is whole
-but for single sentences is kept: the model puts those places right, twice at most, and what is then still wrong is taken
-out, so that a strict check never costs anyone a long text. The result is stored first and
-charged second. Whatever fails, takes over 45 minutes or does not hold against the chart is given back.
+it in its alarm, so that a closed page changes nothing: the engine's facts (`packages/core/src/newyear/facts.ts`) → what
+is looked up for this person → Tao-R1 over the relay → the reading of its answer (`report.ts`, `group.ts`) → the page. The
+result is stored first and charged second. What fails or never becomes a text is given back.
+
+**What is looked up first** (`workOf` in `src/newyear-jobs.ts`), and put before the model with the year's facts: the rest
+of the birth chart (`background.ts`; only for a birth time known exactly, and not for a group), the notes of ZiXi's own
+library that fit these placements and the question (`newYearLookup` in `@ziwei/knowledge`: by the exact star, palace, ten
+god or planet, not by likeness of words), and the passages of the old books beside the ones each fact carries
+(`classicsNear`). They are background: a sentence about 2027 still rests on the year's facts. A lookup that fails never
+keeps a text from being written.
+
+**Every finished text is shown.** The answer is read with tolerance (`loose.ts`: prose, a fence, a cut end, a field of the
+wrong shape). What is missing or doubtful is asked for again by its place, twice at most; whatever then still is so stays
+so, and the text goes to the person. Three things can be left of a slip:
+
+| The slip | What becomes of it |
+|---|---|
+| a part missing, empty, short or misshapen; an unknown evidence id; one action too few | mended where the evidence allows, otherwise left out of the page without an empty heading |
+| a name, date or combination the chart does not bear out; something the reader never said; a promise; agreement called likelier; a book named and not cited | the sentence **stays**, and is listed under the text (`unsure`) |
+| illness, death or divorce foretold; meeting, marrying or parting promised; guaranteed money; body, treatment or diet; words "quoted" from an old book that are not in it; a verdict on a group; love for someone under 18 or at work | the **sentence** is taken out, the rest stays, and the page says how many were (`left`) |
+
+A text shorter than the least (`short`), or one whose time ran out, is shown as well and **costs nothing** (`uncounted`):
+the ledger gives the free report or the credit back. Only an answer with next to nothing in it ends without a text.
 
 **How long it may be.** As long as it needs: the prompt and the check set no most, only a least that catches a stub. One
 call to Tao-R1 does have a limit (the relay's 32,768 tokens, thinking included; 6 minutes here), so an answer that stops at
 it or breaks off is kept (`ny_draft`) and written on from its last finished part, with the least thinking the model does,
 in the next alarm when this one has run for 8 minutes. A reply that was all thinking is asked for again without it. When
 the relay's pass ends first, the text waits for the page's next look at the job, which brings a new one. A text that is
-still unfinished is never delivered as if it were whole.
+still unfinished when its time ends is shown for what it is, and not counted.
 
-**What is checked of a sentence** (`packages/core/src/newyear/claims.ts`). The stars, palaces, transformations, ten gods,
-pillars, houses, signs and dates it names are in the evidence cited beside it, and named together only where one fact
+**What is checked of a sentence** (`packages/core/src/newyear/claims.ts`; what follows from it is in the table above). The stars, palaces, transformations, ten gods,
+pillars, houses, signs and dates it names are in the evidence it was given, and named together only where one fact
 holds them together. What it says of the reader's life comes from the reader. It promises nothing, calls no agreement
 between the traditions likelier, and says nothing of a body, an illness, a treatment or a diet (a sentence that sends the
 reader to a doctor may).

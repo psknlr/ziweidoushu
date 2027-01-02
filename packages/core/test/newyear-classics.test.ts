@@ -140,7 +140,7 @@ describe('the model is shown the passages, and is not believed about them', () =
     const found = checkReport(raw, LIN, ASK);
     expect(found.faults?.map((f) => f.path)).toEqual(['classics.q1.you']);
     expect(checkReport(fixReport(found.draft!, { fixes: { 'classics.q1.you': SAMPLE_REPORT.en.classics![0]!.you } }), LIN, ASK).ok).toEqual(SAMPLE_REPORT.en);
-    expect(mendReport(found.draft!, LIN, ASK)).toEqual(SAMPLE_REPORT.en);
+    expect(mendReport(found.draft!, LIN, ASK)).toEqual({ ...SAMPLE_REPORT.en, left: 1 });
   });
 
   test('a passage the model passed over is asked for, and otherwise filled from the chart’s own words', () => {

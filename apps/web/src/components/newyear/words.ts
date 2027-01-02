@@ -256,6 +256,12 @@ export const T = {
   lookBamboo: { en: 'Bamboo scroll', zh: '竹简' },
   lookNight: { en: 'Night sky', zh: '夜空' },
 
+  // about the text itself
+  about: { en: 'About this text', zh: '关于这篇文字' },
+  aboutShort: { en: 'This one came out shorter than it should, so nothing was used for it. It is yours to read, and you can ask for it again.', zh: '这篇没有写全，所以没有扣除任何次数。已写出的部分都在这里，你可以再生成一次。' },
+  uncounted: { en: 'Nothing was used for this report. Keep it, and create another when you like; readings can be asked of the new one.', zh: '这份报告没有扣除任何次数。可以留着看，也可以再生成一份；深入解读请在新的一份里提问。' },
+  aboutUnsure: { en: 'They are shown as they were written. Your chart, or what you told us, does not confirm them, so read them with care.', zh: '原文照样保留。你的命盘或你填写的内容里找不到对应的依据，请留意着读。' },
+
   // evidence
   evidence: { en: 'Chart details', zh: '命盘依据' },
   found: { en: 'What the chart shows', zh: '命盘所见' },
@@ -325,6 +331,10 @@ export function buyWords(ask: { kind: string; area?: AreaId | undefined; month?:
   return lang === 'zh' ? '用 1 次，解读这段话' : 'Get a follow-up reading for 1 credit';
 }
 
+export const leftWords = (n: number, lang: ReportLang): string => (lang === 'zh'
+  ? `有 ${n} 句话已略去：这里不预言疾病、生死、婚恋分合或钱财，也不引用没有核对过的古籍原文。`
+  : `${n === 1 ? 'One sentence was' : `${n} sentences were`} left out: nothing here predicts illness, death, meeting, marrying, parting or money, and no old book is quoted in words that were not checked.`);
+export const unsureWords = (n: number, lang: ReportLang): string => (lang === 'zh' ? `有 ${n} 句话与命盘依据对不上` : n === 1 ? 'One sentence does not match your chart details' : `${n} sentences do not match your chart details`);
 export const costWords = (cost: number, lang: ReportLang): string => (lang === 'zh' ? `用 ${cost} 次创建` : `Create it for ${cost} credit${cost === 1 ? '' : 's'}`);
 
 export const creditsLine = (available: number, lang: ReportLang): string =>

@@ -3,8 +3,8 @@
  * character by character with a readable copy of the work, and chosen for a person by a fact of their own chart.
  *
  *  - The page prints a passage from this file. A language model never writes one: it is given the passages that were
- *    chosen, and writes only what applies this year and what that could mean for the reader. `misquoted` turns away a text
- *    that quotes an old book in any other words, or names one that was not chosen.
+ *    chosen, and writes only what applies this year and what that could mean for the reader. `misquoted` finds a
+ *    sentence that quotes an old book in any other words, which is then taken out.
  *  - `quote` is the original. `plain` is ZiXi's own rendering, in both languages, and the page says that it is.
  *  - `seen` is the day the quotation was last found on the page at `url`. That is a comparison of wording by machine, not
  *    a review by a person who knows the tradition, and the page does not call it one.
@@ -13,8 +13,9 @@
  */
 import type { AreaId, Bi } from './names.js';
 import type { NewYearFact, NewYearFacts, NewYearSystem } from './facts.js';
-import type { Fault, Field } from './claims.js';
+import type { Fault, FaultKind, Field } from './claims.js';
 import { sentencesOf } from './claims.js';
+import { rows, text } from './loose.js';
 import type { ReadingAsk, ReportLang } from './report.js';
 import type { GroupFacts, MemberKey } from './group.js';
 
@@ -254,6 +255,16 @@ export function classicsForReading(facts: NewYearFacts, ask: Pick<ReadingAsk, 'k
   return numbered([...hits.filter((h, i) => hits.findIndex((x) => x.system === h.system) === i).slice(0, 2), found(boat, 'boat', minor)]);
 }
 
+/** Passages beside the chosen ones that this chart also answers to: for the model to know of, not for the page to print. */
+export function classicsNear(facts: NewYearFact[], chosen: Chosen[], minor: boolean, most: number): Passage[] {
+  const out: Passage[] = [];
+  for (const f of facts) for (const k of keysOf(f)) {
+    const p = BY_KEY.get(k);
+    if (only(minor)(p) && !chosen.some((c) => c.passage === p.id) && !out.includes(p)) out.push(p);
+  }
+  return out.slice(0, most);
+}
+
 /** For several people: one for the year they share, one for each of them, and one for a pair where the two charts meet. */
 export function classicsForGroup(g: GroupFacts): Chosen[] {
   const out: Chosen[] = [];
@@ -302,14 +313,14 @@ export const classicsWish = (chosen: Chosen[], lang: ReportLang, group = false):
 const NO_LAYER: Bi = { zh: '这里还没有写', en: 'this is not written yet' };
 /** What the model wrote beside each passage that was chosen. One that it left out is asked for again, and is no reason to refuse the rest. */
 export function readClassics(raw: unknown, chosen: Chosen[], lang: ReportLang, path = 'classics'): { books: OldBook[]; faults: Fault[] } {
-  const rows = (Array.isArray(raw) ? raw : []).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object');
-  const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+  const all = rows(raw, 'key');
   const bare = (v: unknown): string => text(v).replace(/[{}\s]/g, '').toLowerCase();
-  const books = chosen.map((c): OldBook => {
-    const row = rows.find((x) => bare(x.key) === c.key.toLowerCase());
+  const said = all.some((x) => chosen.some((c) => bare(x.key) === c.key.toLowerCase()));
+  const books = chosen.map((c, i): OldBook => {
+    const row = said ? all.find((x) => bare(x.key) === c.key.toLowerCase()) : all[i];
     return { ...c, year: text(row?.year), you: text(row?.you) };
   });
-  const faults = books.flatMap((b) => (['year', 'you'] as const).filter((k) => !b[k]).map((k): Fault => ({ path: `${path}.${b.key}.${k}`, sentence: '', why: NO_LAYER[lang] })));
+  const faults = books.flatMap((b) => (['year', 'you'] as const).filter((k) => !b[k]).map((k): Fault => ({ path: `${path}.${b.key}.${k}`, sentence: '', why: NO_LAYER[lang], kind: 'missing' })));
   return { books, faults };
 }
 const PLAINLY: Bi = { zh: '放到你自己这一年里，这句话让你想起什么？', en: 'Held against your own year, what does this line bring to mind?' };
@@ -336,27 +347,32 @@ const SAYS: Record<ReportLang, RegExp> = {
   en: /\b(?:ancients?|old (?:book|text|verse|saying|line)s?|classic(?:al)? (?:text|book|work|line)s?|classics|the verse|proverb|as the saying goes)\b/i,
 };
 const QUOTED: Record<ReportLang, RegExp> = { zh: /[“「『"]([^”」』"]{4,})[”」』"]/g, en: /[“"]([^”"]{8,})[”"]/g };
+let WORDS: string[] | undefined;
 /**
- * The places where a text puts words in an old book's mouth, or names a book that was not chosen for it. What stands in
- * quotation marks beside such a name has to be in a passage that was, word for word; a thing the reader could say aloud
+ * The places where a text puts words in an old book's mouth (they are taken out), or names a book that was not chosen for
+ * it. What stands in quotation marks beside such a name has to be in a passage that was, word for word; a thing the reader could say aloud
  * is in quotation marks too, and is let be.
  */
 export function misquoted(fields: Field[], chosen: Chosen[], lang: ReportLang, context = ''): Fault[] {
   const cited = chosen.flatMap((c) => passageOf(c.passage) ?? []);
   const books = new Set(cited.map((p) => p.book));
-  const words = cited.flatMap((p) => [p.quote, p.plain.zh, p.plain.en].map(bare));
+  // the words of any passage in the library have been checked, whether or not it was the one chosen here
+  const words = (WORDS ??= PASSAGES.flatMap((p) => [p.quote, p.plain.zh, p.plain.en].map(bare)));
   const own = bare(context);
   const zh = lang === 'zh';
   return fields.flatMap((field) => sentencesOf(field.text).flatMap((sentence): Fault[] => {
-    const fault = (why: string): Fault[] => [{ path: field.path, sentence: sentence.trim(), why }];
+    const fault = (why: string, kind: FaultKind): Fault[] => [{ path: field.path, sentence: sentence.trim(), why, kind }];
     const named = (Object.keys(BOOKS) as BookId[]).filter((b) => BOOKS[b].named.test(sentence));
-    const stranger = named.find((b) => !books.has(b));
-    if (stranger) return fault(zh ? `没有引用这本书：${BOOKS[stranger].title.zh}` : `this book was not cited: ${BOOKS[stranger].title.en}`);
     const other = OTHERS.exec(sentence);
-    if (other && !named.length && !own.includes(bare(other[0]))) return fault(zh ? `依据里没有这本书：${other[0]}` : `a book the evidence does not hold: ${other[0]}`);
-    if (!named.length && !SAYS[lang].test(sentence)) return [];
-    const invented = [...sentence.matchAll(QUOTED[lang])].map((m) => m[1]!).find((q) => !words.some((w) => w.includes(bare(q))) && !own.includes(bare(q)));
-    return invented ? fault(zh ? `古籍里没有核对到这句话：“${invented}”` : `no checked passage holds these words: “${invented}”`) : [];
+    const foreign = other && !named.length && !own.includes(bare(other[0])) ? other[0] : null;
+    if (named.length || foreign || SAYS[lang].test(sentence)) {
+      const invented = [...sentence.matchAll(QUOTED[lang])].map((m) => m[1]!).find((q) => !words.some((w) => w.includes(bare(q))) && !own.includes(bare(q)));
+      if (invented) return fault(zh ? `古籍里没有核对到这句话：“${invented}”` : `no checked passage holds these words: “${invented}”`, 'never');
+    }
+    // named, and nothing put in its mouth: said to be unconfirmed, and left
+    const stranger = named.find((b) => !books.has(b));
+    if (stranger) return fault(zh ? `这份解读没有引用这本书：${BOOKS[stranger].title.zh}` : `this book was not cited for this reading: ${BOOKS[stranger].title.en}`, 'unsure');
+    return foreign ? fault(zh ? `依据里没有这本书：${foreign}` : `a book the evidence does not hold: ${foreign}`, 'unsure') : [];
   }));
 }
 

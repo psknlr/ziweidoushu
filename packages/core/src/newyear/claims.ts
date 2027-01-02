@@ -6,19 +6,26 @@
  * and named together only where one fact holds them together. What it says of the reader's life has to come from the
  * reader. And it may not promise anything.
  *
- * What is found is a Fault: a place, a sentence and a reason. Such a text is not thrown away: the model is asked to put
- * those places right (fixNote), and what it still gets wrong is taken out (`without`). So a long text is never lost to one
- * sentence, and never delivered with it.
+ * What is found is a Fault: a place, a sentence, a reason and a kind. No text is thrown away for one. The model is asked to
+ * put those places right (fixNote). What it then still gets wrong depends on the kind: a sentence that no text here may
+ * say (`never`) is taken out (`without`); everything else is delivered, and the sentences that the chart does not bear out
+ * (`unsure`) are listed for the reader beside the text.
  */
 import { ZH_CN, type PalaceKey } from '../keys.js';
-import { HUA_NAME, STAR_EN, TEN_GOD_NAME, palaceName, pointName, signName } from './names.js';
+import { HUA_NAME, STAR_EN, TEN_GOD_NAME, palaceName, pointName, signName, type Bi } from './names.js';
 import { SIGNS } from '../astro/tables.js';
 import { PALACES } from '../keys.js';
 import type { NewYearFact } from './facts.js';
 import type { ReportLang } from './report.js';
 
-export interface Fault { path: string; sentence: string; why: string }
-/** One text of a report and the facts cited beside it; `free` where nothing is cited, and the whole evidence may be named. */
+/**
+ * `missing`: a part is not there. `shape`: it is there, and could be better. `unsure`: it says something that neither the
+ * chart nor the reader bears out. `never`: a prediction of death, illness, parting, a meeting or sure money, advice on a body, or words
+ * put in an old book's mouth.
+ */
+export type FaultKind = 'missing' | 'shape' | 'unsure' | 'never';
+export interface Fault { path: string; sentence: string; why: string; kind: FaultKind }
+/** One text of a report and the facts cited beside it; no refs where nothing is cited there. */
 export interface Field { path: string; text: string; refs?: string[] }
 
 /** The sentences of a text, each with the space that follows it. */
@@ -107,12 +114,21 @@ const CARE: Record<ReportLang, RegExp> = {
 const DOCTOR: Record<ReportLang, RegExp> = { en: /\b(?:doctor|physician|medical (?:advice|help|care)|emergency)\b/i, zh: /医生|就医|看医|医疗|急救/ };
 const CHART: Record<ReportLang, RegExp> = { en: /\b(?:charts?|palaces?|stars?|elements?|BaZi|Zi Wei|astrolog\w*|houses?|planets?)\b/i, zh: /盘|宫|星(?!期)|五行|八字|紫微|占星|流年|大运/ };
 const CANNOT: Record<ReportLang, RegExp> = { en: /\b(?:charts?|stars?|reading|traditions?) (?:can ?not|can['’]t|does not|doesn['’]t|do not|don['’]t|never|says? nothing|has nothing)\b/i, zh: /(?:盘|解读|传统)[^，。；]{0,6}(?:不能|看不出|无法|不说明|不会)/ };
+/** Said to be none: "this is not a diagnosis", "不代表今年会生病". The word that denies it stands just before it, in the same clause. */
+const DENIED: Record<ReportLang, RegExp> = {
+  en: /(?:(?:\b(?:not|never|cannot|nothing|no \w+)\b|n['’]t\b)(?: \w+){0,2} (?:mean|say|says|show|shows|predict\w*|tell|tells|prove\w*|promis\w*|forecast\w*|claim\w*|about)\b(?: [\w’'-]+){0,5} ?|\b(?:not|no) (?:(?:an?|any|the|medical) )*)$/i,
+  zh: /(?:不是|并非|不代表|不等于|不说明|不意味着|不预言|不预测|不谈|不说|不写|不作|看不出|说不出|(?:无法|不能)(?:说明|断定|看出|预测|预言|判断|表示)|没有说|不涉及)[^，。；！？、]{0,12}$/,
+};
+export const denied = (sentence: string, at: number, lang: ReportLang): boolean => DENIED[lang].test(sentence.slice(0, at));
+/** The sign of the zodiac is no illness: written with a capital within a sentence, or beside a word of astrology. */
+export const withoutSign = (t: string): string => t.replace(/(?<=[\w,;:(“‘’'"–—-]\s?)Cancer\b|\bCancer(?= (?:rising|season|ascendant|sun|moon|sign)\b)/gi, (w) => (w === 'Cancer' ? 'the Crab' : w));
 /** The words that break it, or null. */
-export const bodyClaim = (sentence: string, lang: ReportLang): string | null => {
+export const bodyClaim = (said: string, lang: ReportLang): string | null => {
+  const sentence = lang === 'en' ? withoutSign(said) : said;
   const organ = BODY[lang].exec(sentence);
   if (organ) return organ[0];
   const care = CARE[lang].exec(sentence);
-  return care && !(DOCTOR[lang].test(sentence) && (!CHART[lang].test(sentence) || CANNOT[lang].test(sentence))) ? care[0] : null;
+  return care && !denied(sentence, care.index, lang) && !(DOCTOR[lang].test(sentence) && (!CHART[lang].test(sentence) || CANNOT[lang].test(sentence))) ? care[0] : null;
 };
 /** People and circumstances a letter may only speak of when the reader did. Each with the words that count as having done so. */
 const LIFE: [RegExp, RegExp][] = [
@@ -145,33 +161,46 @@ export interface ClaimsAsk {
   lang: ReportLang;
   /** what the reader wrote; undefined: not known here, and nothing is said about their life */
   context?: string;
-  /** of a field: is this fact one it may rest on? (a tradition's own part, a month's own facts) */
-  may?: (field: Field, fact: NewYearFact) => boolean;
   forbidden: RegExp;
+  /** lines of the birth chart that are no dated evidence, but are true of it all the same (background.ts) */
+  also?: Bi[] | undefined;
+  /** a sentence names something that is in the evidence but is not cited beside it: the fact it rests on */
+  lend?: (field: Field, fact: NewYearFact) => void;
 }
 
+const shared = (a: Named, b: Named): number => KINDS.reduce((n, k) => n + a[k].filter((x) => b[k].includes(x)).length, 0);
+/** The words of a sentence that are a forbidden prediction; null where there are none, or where the sentence denies them. */
+export function forbiddenAt(sentence: string, forbidden: RegExp, lang: ReportLang): string | null {
+  const all = new RegExp(forbidden.source, `${forbidden.flags.replace('g', '')}g`);
+  for (const m of sentence.matchAll(all)) if (m[0] && !denied(sentence, m.index, lang)) return m[0];
+  return null;
+}
 /** What is wrong with the sentences of a text, each where it stands. */
 export function faultsOf(fields: Field[], facts: NewYearFact[], ask: ClaimsAsk): Fault[] {
   const { lang } = ask;
   const zh = lang === 'zh';
-  const known = facts.map((fact) => ({ fact, names: namesIn(factText(fact, lang), lang) }));
-  const everywhere = known.filter((k) => ['bz.day', 'as.sun'].includes(k.fact.id.split(':').pop()!));
+  const dated = facts.map((fact) => ({ fact, names: namesIn(factText(fact, lang), lang) }));
+  const known: { fact?: NewYearFact; names: Named }[] = [...dated, ...(ask.also ?? []).map((b) => ({ names: namesIn(b[lang], lang) }))];
   const out: Fault[] = [];
   const called = (kind: Kind, key: string): string =>
     kind === 'star' ? (zh ? ZH_CN[key as keyof typeof ZH_CN]! : STAR_EN[key as keyof typeof STAR_EN]!) : kind === 'palace' ? palaceName(key as PalaceKey)[lang] : kind === 'hua' ? HUA_NAME[key as keyof typeof HUA_NAME][lang]
     : kind === 'god' ? TEN_GOD_NAME[key as keyof typeof TEN_GOD_NAME][lang] : kind === 'house' ? (zh ? `第 ${key} 宫` : `house ${key}`) : kind === 'sign' ? signName(key as never)[lang] : kind === 'planet' ? pointName(key as never)[lang] : key;
   for (const field of fields) {
-    const cited = field.refs ? [...known.filter((k) => field.refs!.includes(k.fact.id)), ...everywhere] : known;
     for (const sentence of sentencesOf(field.text)) {
-      const fault = (why: string): void => void out.push({ path: field.path, sentence: sentence.trim(), why });
-      const bad = ask.forbidden.exec(sentence) ?? (SURE[lang].test(sentence) && !NOT[lang].test(sentence.replace(SURE[lang], '')) ? SURE[lang].exec(sentence) : null);
+      const fault = (why: string, kind: FaultKind = 'unsure'): void => void out.push({ path: field.path, sentence: sentence.trim(), why, kind });
+      const bad = forbiddenAt(sentence, ask.forbidden, lang);
       if (bad) {
-        fault(zh ? `本版不作这样的预言或建议：“${bad[0]}”` : `a prediction or advice that is not given here: “${bad[0]}”`);
+        fault(zh ? `本版不作这样的预言或建议：“${bad}”` : `a prediction or advice that is not given here: “${bad}”`, 'never');
         continue;
       }
       const body = bodyClaim(sentence, lang);
       if (body) {
-        fault(zh ? `本版不谈身体、疾病、治疗与饮食：“${body}”` : `nothing is said here of the body, illness, treatment or diet: “${body}”`);
+        fault(zh ? `本版不谈身体、疾病、治疗与饮食：“${body}”` : `nothing is said here of the body, illness, treatment or diet: “${body}”`, 'never');
+        continue;
+      }
+      const sure = SURE[lang].exec(sentence);
+      if (sure && !NOT[lang].test(sentence.replace(SURE[lang], ''))) {
+        fault(zh ? `说得太肯定：“${sure[0]}”。命盘不保证任何结果` : `too sure: “${sure[0]}”. A chart guarantees nothing`);
         continue;
       }
       if (PROOF[lang].test(sentence) && !NOT[lang].test(sentence)) {
@@ -187,15 +216,23 @@ export function faultsOf(fields: Field[], facts: NewYearFact[], ask: ClaimsAsk):
       }
       const names = namesIn(sentence, lang);
       if (!KINDS.some((k) => names[k].length) && !SPEAKS[lang].test(sentence)) continue;
-      const missing = KINDS.flatMap((kind) => names[kind].filter((key) => !cited.some((c) => c.names[kind].includes(key))).map((key) => called(kind, key)));
+      const missing = KINDS.flatMap((kind) => names[kind].filter((key) => !known.some((c) => c.names[kind].includes(key))).map((key) => called(kind, key)));
       if (missing.length) {
-        fault(zh ? `旁边引用的依据里没有：${missing.join('、')}` : `not in the evidence cited beside it: ${missing.join(', ')}`);
+        fault(zh ? `命盘依据里没有：${missing.join('、')}` : `not in the chart’s evidence: ${missing.join(', ')}`);
         continue;
+      }
+      // true, but resting on a fact that is not cited beside it: the fact is added there
+      if (field.refs && ask.lend) for (const kind of KINDS) for (const key of names[kind]) {
+        if (known.some((k) => k.fact && k.names[kind].includes(key) && field.refs!.includes(k.fact.id))) continue;
+        const all = dated.filter((k) => k.names[kind].includes(key));
+        // the one that holds the most of what the sentence names
+        const best = all.sort((a, b) => shared(b.names, names) - shared(a.names, names))[0];
+        if (best) ask.lend(field, best.fact);
       }
       // named together only where a fact holds them together
       const apart = (a: Kind, b: Kind): string | null => {
         if (!names[a].length || !names[b].length) return null;
-        const lone = names[a].find((x) => !known.some((k) => k.names[a].includes(x) && names[b].some((y) => k.names[b].includes(y))) && !(a === 'sign' && cited.some((k) => k.names.sign.includes(x) && !k.names.house.length && k.names.planet.some((p) => names.planet.includes(p)))));
+        const lone = names[a].find((x) => !known.some((k) => k.names[a].includes(x) && names[b].some((y) => k.names[b].includes(y))) && !(a === 'sign' && known.some((k) => k.names.sign.includes(x) && !k.names.house.length && k.names.planet.some((p) => names.planet.includes(p)))));
         return lone ? `${called(a, lone)} + ${names[b].map((y) => called(b, y)).join(', ')}` : null;
       };
       const wrong = apart('star', 'palace') ?? apart('hua', 'star') ?? apart('hua', 'palace') ?? apart('god', 'pillar') ?? apart('sign', 'house');
@@ -219,7 +256,7 @@ export const without = (text: string, faults: Fault[]): string => {
 
 /** What the model is told when a whole text holds but for a few places: only those are written again. */
 export const fixNote = (faults: { path: string; why: string; sentence?: string }[], lang: ReportLang): string => {
-  const list = faults.slice(0, 40).map((f) => `- "${f.path}": ${f.why}${f.sentence ? ` → ${f.sentence}` : ''}`).join('\n');
+  const list = faults.slice(0, 120).map((f) => `- "${f.path}": ${f.why}${f.sentence ? ` → ${f.sentence}` : ''}`).join('\n');
   return lang === 'zh'
     ? `上面的内容保留，只改下面这些地方：\n${list}\n只输出一个 JSON 对象 {"fixes": {"路径": "改好的整段文字"}, "refs": {"路径": ["依据编号"]}}。路径照抄上面引号里的写法；文字要写这一处的完整内容，不只是改动的那一句；依据编号只能来自给出的依据。没有问题的地方不要输出。`
     : `Everything above stays as it is except these places:\n${list}\nAnswer with one JSON object and nothing else: {"fixes": {"path": "the whole text of that place, put right"}, "refs": {"path": ["evidence id"]}}. Copy each path exactly as it stands between the quotation marks. Write the complete text of the place, not only the changed sentence. Use only ids that are in the evidence, and leave out every place that is not listed.`;
