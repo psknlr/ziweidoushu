@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { namesPut, type GroupReport } from '@ziwei/core';
+import { namesPut, withoutBirthdays, type GroupReport } from '@ziwei/core';
 import { Confirm, EMPTY_FORM, ReportView, tabsOf, type ProfileChoice } from '../src/components/newyear/parts.js';
 import { EMPTY_GROUP, GroupConfirm, askedOf, newPerson, type GroupForm } from '../src/components/newyear/GroupView.js';
 import { planOf } from '../src/components/newyear/NewYearView.js';
@@ -179,7 +179,7 @@ describe('the sheets', () => {
     for (const lang of ['en', 'zh'] as const) {
       for (const [report, facts] of [[SAMPLE_GROUP_REPORT[lang], sampleGroupFacts()], [SAMPLE_COUPLE_REPORT[lang], sampleCoupleFacts()]] as const) {
         const at = (basis: boolean) => plain(renderToStaticMarkup(createElement(GroupScroll, { lang, look: 'bamboo', report: report as GroupReport, facts, names: SAMPLE_NAMES[lang], basis })));
-        for (const t of everything(report)) if (!TAGS.test(t)) expect(at(false)).toContain(namesPut(t, SAMPLE_NAMES[lang]));
+        for (const t of everything(report)) if (!TAGS.test(t)) for (const basis of [true, false]) expect(at(basis).includes(namesPut(basis ? t : withoutBirthdays(t, facts, lang), SAMPLE_NAMES[lang])), t.slice(0, 60)).toBe(true);
         expect(at(false)).not.toMatch(/\{[A-F]\}|sc-basis/);
         expect(at(true)).toContain('sc-basis');
       }
