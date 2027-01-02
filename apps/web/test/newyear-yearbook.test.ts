@@ -85,6 +85,13 @@ describe('the year on one page', () => {
   test('says nothing of love to someone under eighteen', () => {
     for (let y = 2010; y < 2020; y++) { const f = yearFacts(engine, born(y), 2027, 'exact'); for (const lang of LANGS) expect(ROMANCE_WORDS[lang].exec(JSON.stringify([glanceOf(f, lang), asksOf(f, lang)]))?.[0]).toBeUndefined(); }
   }, 20_000);
+  test('says the year’s dates as the general reading says them', () => {
+    for (const lang of LANGS) {
+      const own = new Map(glanceOf(sampleFacts(), lang).map((r) => [r.system, r.span]));
+      for (const g of yearBook({ sign: 'ziEarthly' }, lang).glance) if (g.system !== 'western') expect(own.get(g.system), g.system).toBe(g.span);
+      expect(own.get('ziwei')).toContain('2028');
+    }
+  });
   test('is in the sheet, in its list of contents and in the text file, for one and for several', () => {
     for (const lang of LANGS) {
       const one = draw(h(YearScroll, { lang, look: 'parchment', name: '', report: SAMPLE_REPORT[lang], facts: sampleFacts(), focus: 'career', basis: true }));

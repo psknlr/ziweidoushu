@@ -9,7 +9,8 @@ import type { MutagenKey, PalaceKey, StarKey } from '../keys.js';
 import { stemFromZh, type PillarPos, type TenGodKey } from '../bazi/tables.js';
 import { HUA_NAME, LEANING, TEN_GOD_NAME, areaName, palaceName, starName, type AreaId, type Bi } from './names.js';
 import { TAI_SUI, ZODIAC_NAME } from './zodiac.js';
-import { YEAR_SYSTEM, dayName, houseSaid, type YearBook, type YearSystem } from './yearbook.js';
+import { LUNAR_NEW_YEAR, MONTHS_2027 } from './year2027.js';
+import { YEAR_SYSTEM, dayName, houseSaid, yearSpans, type YearBook, type YearSystem } from './yearbook.js';
 import type { NewYearFact, NewYearFacts, NewYearSystem } from './facts.js';
 import type { ReportLang } from './report.js';
 
@@ -29,6 +30,8 @@ export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
   const all = byId(facts);
   const day = (d: string): string => { const [y, m, n] = d.split('-').map(Number) as [number, number, number]; const other = y === facts.year ? '' : zh ? `${y} 年 ` : `, ${y}`; return zh ? `${other}${m} 月 ${n} 日` : `${EN[m - 1]} ${n}${other}`; };
   const span = (f: NewYearFact | undefined): string => (!f?.from || !f.to ? (zh ? '整年' : 'all year') : zh ? `${day(f.from)} 至 ${day(f.to)}` : `${day(f.from)} to ${day(f.to)}`);
+  // the facts of a year stop where their calendar page does; the year itself is said whole, as the general reading says it
+  const solar = (f: NewYearFact | undefined): string => (f?.from === MONTHS_2027[0]!.from.slice(0, 10) ? yearSpans(lang).solar : span(f));
   const list = (of: string[]): string => (zh ? of.join('、') : of.length > 1 ? `${of.slice(0, -1).join(', ')} and ${of.at(-1)}` : (of[0] ?? ''));
   const missing = (s: NewYearSystem): string => facts.omitted.filter((o) => o.system === s).map((o) => o.said[lang]).join(zh ? '；' : '; ');
   const rows: YearRow[] = [];
@@ -38,7 +41,7 @@ export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
     const r = TAI_SUI[z.relations[0]!];
     rows.push({
       system: 'zodiac', says: zh ? `属${ZODIAC_NAME[z.sign].zh}，${r.folk.zh}。${r.means.zh}。` : `${ZODIAC_NAME[z.sign].en}. ${upper(r.folk.en)}. ${upper(r.means.en)}.`,
-      rests: zh ? '年支与流年地支的关系，与八字合计一次' : 'your year branch and the year’s, counted once with BaZi', span: span(all.get('bz.year')),
+      rests: zh ? '年支与流年地支的关系，与八字合计一次' : 'your year branch and the year’s, counted once with BaZi', span: solar(all.get('bz.year')),
     });
   }
 
@@ -57,7 +60,7 @@ export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
         pillars.length ? (zh ? `流年与${list(pillars)}有牵动。` : `The year stirs your ${list(pillars)} ${pillars.length > 1 ? 'pillars' : 'pillar'}.`) : '',
         next?.from ? (zh ? `${day(next.from)}换大运，天干转为${TEN_GOD_NAME[next.fields.tenGod as TenGodKey]?.zh ?? ''}。` : `A new ten-year period begins on ${day(next.from)}, led by the ${TEN_GOD_NAME[next.fields.tenGod as TenGodKey]?.en ?? ''} star.`) : '',
       ].filter(Boolean).join(zh ? '' : ' '),
-      rests: zh ? '完整四柱与流年、大运' : 'your four pillars, the year and the ten-year period', span: span(year),
+      rests: zh ? '完整四柱与流年、大运' : 'your four pillars, the year and the ten-year period', span: solar(year),
     });
   }
 
@@ -73,7 +76,7 @@ export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
         palace ? (zh ? `流年命宫落在本命${palace}${names.length ? `，主星是${list(names)}` : ''}。` : `The year’s Life Palace falls in your natal ${palace}${names.length ? `, where ${list(names)} ${names.length > 1 ? 'sit' : 'sits'}` : ''}.`) : '',
         hua.length ? (zh ? `${hua.map((f) => `${starName(f.fields.star as StarKey).zh}${HUA_NAME[f.fields.transformation as MutagenKey].zh}入${palaceName(f.fields.palace as PalaceKey).zh}`).join('，')}。` : `${hua.map((f) => `${starName(f.fields.star as StarKey).en} ${HUA_NAME[f.fields.transformation as MutagenKey].en} in the ${palaceName(f.fields.palace as PalaceKey).en}`).join('; ')}.`) : '',
       ].filter(Boolean).join(zh ? '' : ' '),
-      rests: zh ? '出生时辰定下的十二宫，与丁年四化' : 'the twelve palaces your birth hour sets, and the transformations of the year', span: span(flow),
+      rests: zh ? '出生时辰定下的十二宫，与丁年四化' : 'the twelve palaces your birth hour sets, and the transformations of the year', span: flow?.from === LUNAR_NEW_YEAR ? yearSpans(lang).lunar : solar(flow),
     });
   } else if (missing('ziwei')) rows.push({ system: 'ziwei', says: `${missing('ziwei').replace(/[。.]$/, '')}${zh ? '。' : '.'}`, rests: zh ? '需要出生时辰' : 'it needs the hour of birth', span: zh ? '不计' : 'not counted' });
 
@@ -87,7 +90,7 @@ export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
       says: a && b
         ? (zh ? `生日之前小限在${said(a)}，${day(b.from!)}起到${said(b)}。` : `Until your birthday the year is read from ${said(a)}, and from ${day(b.from!)} on from ${said(b)}.`)
         : (zh ? `小限在${said(houses[0]!)}。` : `The year is read from ${said(houses[0]!)}.`),
-      rests: zh ? '上升星座起算的整宫制，一岁一宫' : 'whole-sign houses from your ascendant, one for each year of age', span: span({ ...houses[0]!, ...(houses.at(-1)!.to ? { to: houses.at(-1)!.to } : {}) } as NewYearFact),
+      rests: zh ? '上升星座起算的整宫制，一岁一宫' : 'whole-sign houses from your ascendant, one for each year of age', span: zh ? `公历 ${facts.year} 年` : `the calendar year ${facts.year}`,
     });
   } else if (sun) rows.push({ system: 'western', says: zh ? `${sun.said.zh}。${missing('astro') ? `${missing('astro').replace(/。$/, '')}。` : ''}` : `${upper(sun.said.en)}.${missing('astro') ? ` ${upper(missing('astro').replace(/\.$/, ''))}.` : ''}`, rests: zh ? '出生日期' : 'the date of birth', span: zh ? '整年' : 'all year' });
   return rows;

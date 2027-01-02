@@ -267,7 +267,7 @@ export function newCredits(user: string, earned: number): number {
 }
 
 /** What every text says of itself, once, before its first word: on the page, in the saved file and in the text file. */
-export const FRAMING: Record<ReportLang, string> = { en: 'Before you read: three traditions are used here as a mirror for thinking. Nothing below says what will happen, a shared view is no proof, and the parts on rest say nothing about your body.', zh: '读之前：这里把三种传统当作一面用来想事情的镜子。下面的话不预告会发生什么，几家说法一致也不算证明，谈作息的部分不说明身体状况。' };
+export const FRAMING: Record<ReportLang, string> = { en: 'Before you read: the traditions here are used as a mirror for thinking. Nothing below says what will happen, a shared view is no proof, and the parts on rest say nothing about your body.', zh: '读之前：这里把各家传统当作一面用来想事情的镜子。下面的话不预告会发生什么，几家说法一致也不算证明，谈作息的部分不说明身体状况。' };
 /** Said with every text on health, by the page and never by the model. */
 export const NOT_MEDICAL: Record<ReportLang, string> = {
   en: 'This is not medical advice, and no chart can show the state of anyone’s body. Please take symptoms, or anything that worries you, to a doctor.',

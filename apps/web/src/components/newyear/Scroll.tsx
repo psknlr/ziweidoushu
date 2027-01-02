@@ -235,7 +235,7 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
           ...readings.map((r) => [`sc-r-${r.id}`, r.ask.question] as const),
         ]}
       />
-      {rows.length > 1 && <Part title={T.ybPage[lang]} kicker={T.ybPageSub[lang]} id="sc-page"><FourRows rows={rows} lang={lang} /></Part>}
+      {rows.length > 1 && <Part title={T.ybPage[lang]} kicker={(rows.length === 4 ? T.ybPageSub : T.ybPageSubSome)[lang]} id="sc-page"><FourRows rows={rows} lang={lang} /></Part>}
       <section className="sc-letter sc-stop" id="sc-letter" data-title={S.letter[lang]}>
         <p className="sc-hello">{zh ? `${name ? `${name}，` : ''}新年好。` : `Happy New Year${name ? `, ${name}` : ''}.`}</p>
         <Lines of={report.letter} />

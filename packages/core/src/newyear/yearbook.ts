@@ -17,7 +17,7 @@ import { computeCalendar } from '../bazi/calendar.js';
 import { SIGNS, type PlanetKey, type SignKey } from '../astro/tables.js';
 import { planetEcliptic, toSignPosition, wholeSignHouse } from '../astro/compute.js';
 import { ASPECT_EN, HUA_NAME, JIE, TEN_GOD_NAME, ganzhiName, houseTheme, pointName, signName, starName, stemName, type Bi } from './names.js';
-import { MOOD, TAI_SUI, ZODIAC_NAME, relationsOf, signOf, type BirthSign } from './zodiac.js';
+import { MOOD, TAI_SUI, ZODIAC_NAME, relationsOf, signOf, yearTurns, type BirthSign } from './zodiac.js';
 import { DAY_2027, type DayReading } from './daymaster.js';
 import { STAYS, SUN_2027, type Stay, type SunReading } from './sunsign.js';
 import { LUNAR_NEW_YEAR, MONTHS_2027, SKY_2027, YEAR_ENDS, type SkyTurn } from './year2027.js';
@@ -129,6 +129,14 @@ const ofMonth = (t: SkyTurn): boolean => t.what !== 'aspect' || t.body === 'jupi
 
 // ---------------------------------------------------------------- the reading
 
+/** From when to when each Chinese calendar counts this year, said in one way wherever it is said. */
+export function yearSpans(lang: ReportLang): { solar: string; lunar: string } {
+  const eve = dayBefore(yearTurns(2028).newYear);
+  return lang === 'zh'
+    ? { solar: `${sayChinese(MONTHS_2027[0]!.from, lang)}立春 至 ${sayChinese(YEAR_ENDS, lang)}立春`, lunar: `${sayChinese(LUNAR_NEW_YEAR, lang)}正月初一 至 ${sayChinese(eve, lang)}除夕` }
+    : { solar: `${sayChinese(MONTHS_2027[0]!.from, lang)} to ${sayChinese(YEAR_ENDS, lang)}, from one Start of Spring to the next`, lunar: `${sayChinese(LUNAR_NEW_YEAR, lang)} to ${sayChinese(eve, lang)}, the lunar year` };
+}
+
 export interface YearKeys { sign?: BranchKey | undefined; day?: StemKey | undefined; sun?: SignKey | undefined; /** leave out what is for grown readers */ minor?: boolean | undefined }
 export type YearSystem = 'zodiac' | 'bazi' | 'ziwei' | 'western';
 export const YEAR_SYSTEM: Record<YearSystem, Bi> = { zodiac: { zh: '生肖', en: 'Zodiac' }, bazi: { zh: '八字', en: 'BaZi' }, ziwei: { zh: '紫微斗数', en: 'Zi Wei Dou Shu' }, western: { zh: '西方占星', en: 'Western astrology' } };
@@ -179,7 +187,8 @@ export function yearBook(keys: YearKeys, lang: ReportLang, now?: Date): YearBook
   const branchGod = keys.day && tenGodOf(keys.day, HIDDEN_STEMS[BRANCH][0]!);
   const topicOf = (stay: Stay): TopicId => HOUSE_TOPIC[houseOf(stay, keys.sun!)]!;
   const T = (t: TopicId): string => (zh ? `“${TOPIC_NAME[t].zh}”` : TOPIC_NAME[t].en.toLowerCase());
-  const whole = zh ? `${shortDay(MONTHS_2027[0]!.from, lang)}立春 至 次年立春` : `${sayChinese(MONTHS_2027[0]!.from, lang)} to ${sayChinese(YEAR_ENDS, lang)}`;
+  const spans = yearSpans(lang);
+  const whole = spans.solar;
 
   const glance: YearBook['glance'] = [
     {
@@ -196,7 +205,7 @@ export function yearBook(keys: YearKeys, lang: ReportLang, now?: Date): YearBook
       system: 'ziwei',
       says: zh ? `丁年四化：${HUA_2027.map((h) => `${starName(h.star).zh}${HUA_NAME[h.hua].zh}`).join('、')}。` : `The four transformations of a Ding year: ${HUA_2027.map((h) => `${starName(h.star).en} ${HUA_NAME[h.hua].en}`).join(', ')}.`,
       rests: zh ? '流年天干，人人相同；落在哪一宫要看出生时辰' : 'the year’s stem, the same for everyone; the palaces they fall in depend on the hour of birth',
-      span: zh ? `${shortDay(LUNAR_NEW_YEAR, lang)}正月初一 至 除夕` : `${sayChinese(LUNAR_NEW_YEAR, lang)}, the Lunar New Year, to the next one`,
+      span: spans.lunar,
     },
     {
       system: 'western',
