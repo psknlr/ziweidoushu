@@ -12,10 +12,11 @@
  */
 import {
   BOOKS, FORBIDDEN, ROMANCE, ROMANCE_WORDS, astroSignals, baziSignals, baziYearSignals, bodyClaim, classicsNear, sentencesOf,
-  type AreaId, type AstroChart, type BaZiChart, type ChartFeatures, type Chosen, type NewYearFact, type NewYearFacts, type NewYearSystem, type Passage, type Signal,
+  type AreaId, type Astrolabe, type AstroChart, type BaZiChart, type ChartFeatures, type Chosen, type NewYearFact, type NewYearFacts, type NewYearSystem, type Passage, type Signal,
 } from '@ziwei/core';
 import { ALL_ENTRIES } from './entries/index.js';
 import type { KnowledgeEntry, Topic } from './schema.js';
+import { settledClause, type Against } from './conditions.js';
 
 export interface NewYearLookup {
   facts: NewYearFact[];
@@ -26,7 +27,7 @@ export interface NewYearLookup {
   /** what was asked and what the reader told, in their own words */
   words?: string | undefined;
   /** the whole birth chart, where the time of birth is known */
-  chart?: { features: ChartFeatures; bazi: BaZiChart; astro: AstroChart; year: number } | undefined;
+  chart?: { features: ChartFeatures; bazi: BaZiChart; astro: AstroChart; year: number; /** the palaces themselves, for the conditions a note sets (conditions.ts) */ palaces?: Astrolabe } | undefined;
   /** nothing on love: someone under eighteen, a team, a family with a child */
   plain?: boolean | undefined;
   /** how many notes */
@@ -78,10 +79,10 @@ function soughtBy(f: NewYearFact, month: number | undefined): Sought[] {
 }
 
 const LEFT_OUT = /[「」“”『』]|古断|古云|古诀|古称|男命|女命|旧说|夫星|妻星|克夫|克妻|旺夫|旺妻|大富|暴富|富贵|横|破财|破产|官非|牢狱|凶|灾|祸|夭|死|亡|寿|流产|离婚|二婚|再婚|外遇|第三者|无成|穷|贫/;
-/** A note without what would lead a text astray, and no longer than it has to be. */
-export function cleanNote(e: KnowledgeEntry, plain: boolean): string {
+/** A note without what would lead a text astray, its conditions settled against the chart, and no longer than it has to be. */
+export function cleanNote(e: KnowledgeEntry, plain: boolean, of: Against = {}): string {
   const fine = (t: string): boolean => !LEFT_OUT.test(t) && !bodyClaim(t, 'zh') && !FORBIDDEN.zh.test(t) && !(plain && (ROMANCE.zh.test(t) || ROMANCE_WORDS.zh.test(t) || /配偶|婚|情缘|异性/.test(t)));
-  const clauses = (t: string): string[] => sentencesOf(t).flatMap((s) => s.split(/(?<=[;；])/)).map((c) => c.trim()).filter((c) => c && fine(c));
+  const clauses = (t: string): string[] => sentencesOf(t).flatMap((s) => s.split(/(?<=[;；])/)).map((c) => c.trim()).filter((c) => c && fine(c)).flatMap((c) => settledClause(c, e, of) ?? []);
   let out = '';
   for (const c of [...clauses(e.content.summary), ...clauses(e.content.detail)]) {
     if (out.length + c.length > 260) break;
@@ -117,7 +118,7 @@ export function newYearNotes(q: NewYearLookup, entries: readonly KnowledgeEntry[
       near ||= s.areas.length < 5 && s.areas.some((a) => areas.includes(a));
     }
     if (!best) continue;
-    const text = cleanNote(entry, !!q.plain);
+    const text = cleanNote(entry, !!q.plain, { chart: q.chart?.palaces, bazi: q.chart?.bazi });
     if (text.length < 16) continue;
     const words = asked.size ? [...pairs(`${entry.content.summary}${entry.content.detail}`)].filter((w) => asked.has(w)).length : 0;
     const score = best * (0.6 + 0.4 * entry.confidence) + (entry.topics.some((t) => first.has(t)) ? 14 : entry.topics.some((t) => rest.has(t)) ? 7 : 0) + (near ? 8 : 0) + Math.min(12, words * 3) + (refs.length ? 4 : 0);

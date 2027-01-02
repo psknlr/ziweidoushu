@@ -10,9 +10,9 @@
 import { MEMBERS, groupArea, groupEvidence, namesPut, withoutMember, type BirthInput, type GroupFacts, type GroupKind, type GroupReport, type MemberKey, type ReportLang, type TimeCertainty } from '@ziwei/core';
 import { localStore } from './local-store.js';
 import { noteNewYear } from './newyear-status.js';
-import { aboutText, NOT_MEDICAL, type Asked, type EndReason } from './newyear.js';
+import { aboutText, FRAMING, NOT_MEDICAL, type Asked, type EndReason } from './newyear.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
-import { classicsText } from './newyear-classics.js';
+import { classicsText, zodiacText } from './newyear-classics.js';
 
 export type Names = Partial<Record<MemberKey, string>>;
 export interface AskedPerson { name: string; input: BirthInput; time: TimeCertainty; spread?: number; health?: true; agreed: boolean }
@@ -153,8 +153,9 @@ export function groupText(g: Pick<SavedGroup, 'lang' | 'names' | 'facts' | 'repo
   return [
     `# ${r.title}`,
     `${zh ? '紫析 2027 多人合读 · 内容由 AI 生成，仅供文化探索与自我思考' : 'ZiXi 2027 group reading · AI-generated, for cultural exploration and personal reflection'} · ${new Date(g.at).toISOString().slice(0, 10)}`,
+    FRAMING[lang], ...facts.members.flatMap((m) => zodiacText(m.facts.zodiac, lang, `{${m.key}}`)),
     ...r.letter, r.overlooked,
-    ...r.people.flatMap((p) => [`## {${p.key}}`, p.text, p.ask, ...(p.health ? [p.health, NOT_MEDICAL[lang]] : []), rests(p.refs)]),
+    ...r.people.flatMap((p, i) => [`## {${p.key}}`, p.text, p.ask, ...(p.health ? [p.health, ...(r.people.findIndex((q) => q.health) === i ? [NOT_MEDICAL[lang]] : [])] : []), rests(p.refs)]),
     ...(r.love ? [`## ${zh ? '感情' : 'Love'}`, ...r.love.text, r.love.closer, r.love.careful, `> ${r.love.say}`, r.love.evening] : []),
     ...r.pairs.flatMap((p) => [`## ${(pairs.get(p.id)?.between ?? []).map((k) => `{${k}}`).join(zh ? '与' : ' and ')}`, p.text, p.tryThis, rests(pairs.get(p.id)?.facts.map((f) => f.id) ?? [])]),
     ...classicsText(r.classics, lang, rests, (b) => b.who?.map((k) => `{${k}}`).join(zh ? '、' : ', ') ?? (zh ? '大家' : 'All of you')),

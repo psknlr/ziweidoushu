@@ -224,3 +224,13 @@
 .ny-sources summary { cursor: pointer; font-weight: 600; min-height: 28px; } .ny-sources h4 { margin: 20px 0 8px; } .ny-sources ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
 .ny-sources small { display: block; color: var(--text-faint); } .ny-sources p { margin: 4px 0 0; } .ny-used { margin-left: 6px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--text-dim); white-space: nowrap; } .ny-used.on { border-color: currentColor; }
 .ny-links { display: flex; flex-wrap: wrap; gap: 4px 18px; } .ny-links a { padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+
+/* by zodiac sign (Signs.tsx) */
+.zo-choose { display: grid; gap: 14px; }
+.zo-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.zo-grid button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 92px; padding: 10px 4px; border: 1px solid rgb(var(--tint-rgb) / 0.16); border-radius: 14px; background: rgb(var(--tint-rgb) / 0.04); color: var(--text); font: inherit; cursor: pointer; }
+.zo-grid button:hover { background: rgb(var(--tint-rgb) / 0.09); } .zo-grid button.active { border-color: var(--gold-bright); background: rgb(var(--tint-rgb) / 0.12); } .zo-grid button:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+.zo-grid i { font: 700 26px/1.1 'Kaiti SC', STKaiti, KaiTi, 'Songti SC', 'Noto Serif SC', serif; color: var(--gold-bright); } .zo-grid span { font-size: 14px; } .zo-grid small { font-size: 12px; line-height: 1.35; color: var(--text-dim); text-align: center; text-wrap: balance; }
+.zo-birth { display: flex; flex-wrap: wrap; gap: 12px 20px; } .zo-birth label { display: grid; gap: 5px; font-size: 13px; color: var(--text-dim); } .zo-birth input { min-height: 44px; }
+.zo-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; } .zo-next p { margin: 0; flex: 1 1 240px; }
+@media (max-width: 720px) { .zo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ny-who { flex-wrap: wrap; } }

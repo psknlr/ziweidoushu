@@ -20,6 +20,7 @@ import {
   type StarKey,
 } from '@ziwei/core';
 import { MUTAGENS } from '@ziwei/core';
+import { BODY_RULE } from './prompt.js';
 
 export type BranchRelation = 'same' | 'liuhe' | 'sanhe' | 'chong' | 'hai' | 'xing' | 'none';
 
@@ -193,6 +194,7 @@ export function buildSynastryPrompt(a: Astrolabe, b: Astrolabe, syn: SynastryFea
     `4. 经营之道:针对冲/刑/忌给出具体相处策略`,
     ``,
     `# 断语纪律`,
+    BODY_RULE,
     `- 严禁「必离/不合适/克夫克妻」宿命论断言;冲刑一律转译为磨合课题与经营策略`,
     `- 吉凶并陈;古断只作现代化转译`,
     ``,

@@ -15,7 +15,7 @@ import { S } from './share-words.js';
 import { T } from './words.js';
 import './share.css';
 
-const kindOf = (k: LineKind, ours: boolean) => (k === 'old' ? S.kindOld : k === 'title' ? (ours ? S.kindOurs : S.kindTitle) : ours ? S.kindAgree : S.kindTry);
+const kindOf = (k: LineKind, ours: boolean) => (k === 'old' ? S.kindOld : k === 'sign' ? S.kindSign : k === 'title' ? (ours ? S.kindOurs : S.kindTitle) : ours ? S.kindAgree : S.kindTry);
 const SIZE = { portrait: [S.portrait, S.portraitFor], story: [S.story, S.storyFor], square: [S.square, S.squareFor] } as const;
 
 interface Made { url: string; file: File; canvas: HTMLCanvasElement }
@@ -198,7 +198,7 @@ export function SharePeek({ source, look, onOpen }: { source: ShareSource; look:
   const { lang } = source;
   const some = useMemo(() => {
     const all = source.lines([]);
-    return (['title', 'old', 'try'] as const).flatMap((k) => all.find((l) => l.kind === k) ?? []);
+    return (['title', 'sign', 'old', 'try'] as const).flatMap((k) => all.find((l) => l.kind === k) ?? []).slice(0, 3);
   }, [source]);
   return <div className="sh-peek">{some.map((l) => <Peek key={`${l.id}:${look}`} line={l} lang={lang} look={look} ours={!!source.members} sample={!!source.sample} onOpen={() => onOpen(l.id)} />)}</div>;
 }

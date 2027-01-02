@@ -3,7 +3,7 @@
  * (@ziwei/core newyear/classics.ts), then three things kept apart, each under its own name: what the text says, what
  * applies this year, and what it could mean for the reader. And the list of the books, each with a place to read it.
  */
-import { BOOKS, SOURCES, SOURCE_GROUP, passageOf, type NewYearFact, type OldBook, type Passage, type ReportLang, type SourceGroup } from '@ziwei/core';
+import { BOOKS, CONDITION, SOURCES, TIER_NAME, SOURCE_GROUP, passageOf, type NewYearFact, type OldBook, type Passage, type ReportLang, type SourceGroup } from '@ziwei/core';
 import type { ReactNode } from 'react';
 import { shownQuote } from '../../lib/newyear-classics.js';
 import { ShareSpot } from './Share.js';
@@ -17,19 +17,20 @@ function OldPassage({ book, lang, head, say, rests }: { book: OldBook; lang: Rep
   if (!p) return null;
   const from = BOOKS[p.book];
   const note = p.note?.[lang];
+  const asks = book.met === undefined ? undefined : CONDITION[p.id]?.asks[lang];
   return (
     <section className="sc-old">
       {head && <h3>{head}</h3>}
       <figure>
         <blockquote className="sc-quote" lang={TONGUE[p.in]}>{shownQuote(p)}</blockquote>
         <figcaption>
-          <cite>{from.title[lang]}</cite>{lang === 'zh' ? '，' : ', '}{p.chapter[lang]}
+          <small className="sc-tier">{TIER_NAME.classical_canon[lang]}</small><cite>{from.title[lang]}</cite>{lang === 'zh' ? '，' : ', '}{p.chapter[lang]}
           <small>{from.by[lang]}{lang === 'zh' ? '。' : '. '}<a className="sc-from" href={p.url} target="_blank" rel="noopener noreferrer">{T.classicsSeen[lang]}{from.copy[lang]}</a></small>
         </figcaption>
       </figure>
       <ShareSpot id={`old:${book.passage}`} />
       <dl>
-        <div><dt>{T.classicsSays[lang]}</dt><dd>{p.plain[lang]}{note && <small>{note}</small>}</dd></div>
+        <div><dt>{T.classicsSays[lang]}</dt><dd>{p.plain[lang]}{note && <small>{note}</small>}{asks && <small className={book.met ? 'sc-met' : 'sc-unmet'}>{asks}{lang === 'zh' ? '。' : '. '}{T[book.met ? 'classicsMet' : 'classicsUnmet'][lang]}</small>}</dd></div>
         <div><dt>{T.classicsYear[lang]}</dt><dd>{say(book.year)}{rests(book.refs)}</dd></div>
         <div><dt>{T[head ? 'classicsThem' : 'classicsYou'][lang]}</dt><dd>{say(book.you)}</dd></div>
       </dl>

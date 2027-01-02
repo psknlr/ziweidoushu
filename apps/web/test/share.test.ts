@@ -14,7 +14,7 @@ import { ShareHost } from '../src/components/newyear/Share.js';
 import { ShareForm } from '../src/components/newyear/SharePicture.js';
 import { S } from '../src/components/newyear/share-words.js';
 import { shownQuote } from '../src/lib/newyear-classics.js';
-import { SHARE_HOST, SHARE_LINK, groupLinesOf, linesOf, pictureWords, toldAgain, whoLine, type ShareSource } from '../src/lib/share-lines.js';
+import { SHARE_HOST, SHARE_LINK, groupLinesOf, linesOf, pictureWords, signLines, toldAgain, whoLine, type ShareSource } from '../src/lib/share-lines.js';
 import { clausesOf, groundOf, PICTURE_SIZES } from '../src/lib/share-picture.js';
 import { shareWay } from '../src/lib/share-make.js';
 
@@ -27,9 +27,10 @@ describe('the lines that may be a picture', () => {
     for (const lang of LANGS) {
       const r = SAMPLE_REPORT[lang];
       const lines = linesOf(r, sampleFacts(), lang, '');
-      expect(new Set(lines.map((l) => l.kind))).toEqual(new Set(['title', 'old', 'try']));
+      expect(new Set(lines.map((l) => l.kind))).toEqual(new Set(['title', 'old', 'sign', 'try']));
       for (const l of lines) {
         if (l.kind === 'title') expect(l.words.line).toBe(r.title);
+        else if (l.kind === 'sign') expect(l).toEqual(signLines(sampleFacts().zodiac!.sign, lang)[0]);
         else if (l.kind === 'try') expect(r.actions.map((a) => a.title)).toContain(l.words.line);
         else {
           const p = passageOf(l.id.slice(4))!;
@@ -45,8 +46,8 @@ describe('the lines that may be a picture', () => {
   });
 
   test('love, health and the body are never on one, nor a day or an age', () => {
-    for (const t of ['Look back with your partner', 'Sleep first, then answer', 'A year to fall in love', 'At 33, begin again', 'Begin on May 16', 'See a doctor once', 'Clear your debts']) expect(ids(withTitle('en', t, [t]), 'en', '').filter((i) => !i.startsWith('old:'))).toEqual([]);
-    for (const t of ['和伴侣一起回看', '先睡够，再答应', '今年好好恋爱', '三十三岁，重新开始', '五月十六日起重新安排', '把身体放在前面', '先还清债']) expect(ids(withTitle('zh', t, [t]), 'zh', '').filter((i) => !i.startsWith('old:'))).toEqual([]);
+    for (const t of ['Look back with your partner', 'Sleep first, then answer', 'A year to fall in love', 'At 33, begin again', 'Begin on May 16', 'See a doctor once', 'Clear your debts']) expect(ids(withTitle('en', t, [t]), 'en', '').filter((i) => !/^(?:old|sign):/.test(i))).toEqual([]);
+    for (const t of ['和伴侣一起回看', '先睡够，再答应', '今年好好恋爱', '三十三岁，重新开始', '五月十六日起重新安排', '把身体放在前面', '先还清债']) expect(ids(withTitle('zh', t, [t]), 'zh', '').filter((i) => !/^(?:old|sign):/.test(i))).toEqual([]);
     expect(ids(SAMPLE_REPORT.en, 'en', '')).not.toContain('try:2'); // the sample's own: "Look back with your partner"
     expect(ids(SAMPLE_REPORT.zh, 'zh', '')).not.toContain('try:2');
   });
@@ -65,7 +66,7 @@ describe('the lines that may be a picture', () => {
     expect(toldAgain('把会的教给别人，把周末留给自己', '我想把周末找回来')).toBe(true);
     expect(toldAgain('把会的教给别人，把周末留给自己', '我在考虑换一座城市')).toBe(false);
     // not known on this device what was told: every line written for them is looked at first
-    expect(linesOf(SAMPLE_REPORT.en, sampleFacts(), 'en', undefined).filter((l) => l.kind !== 'old').every((l) => l.look === 'unknown')).toBe(true);
+    expect(linesOf(SAMPLE_REPORT.en, sampleFacts(), 'en', undefined).filter((l) => l.kind === 'title' || l.kind === 'try').every((l) => l.look === 'unknown')).toBe(true);
     expect(linesOf(SAMPLE_REPORT.en, sampleFacts(), 'en', '')[0]!.id).toBe('title');
   });
 
@@ -97,7 +98,7 @@ describe('the lines that may be a picture', () => {
     for (const lang of LANGS) {
       for (const p of PASSAGES) {
         const facts = sampleFacts();
-        const [l] = linesOf({ ...SAMPLE_REPORT[lang], title: '', actions: [], classics: [{ key: 'q1', passage: p.id, refs: [], year: '', you: '' }] }, facts, lang, '');
+        const l = linesOf({ ...SAMPLE_REPORT[lang], title: '', actions: [], classics: [{ key: 'q1', passage: p.id, refs: [], year: '', you: '' }] }, facts, lang, '').find((x) => x.kind === 'old');
         if (!l) continue;
         const said = `${l.words.line} ${l.words.besideIs === 'rendering' ? l.words.beside : ''}`;
         expect(said, p.id).not.toMatch(/Under Ji|Ding (?:Fire|-)|Day Master|palace|Officer|化忌|丁火|官禄|命宫|七杀|纳音/);

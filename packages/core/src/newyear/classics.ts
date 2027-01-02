@@ -85,10 +85,10 @@ export const PASSAGES: Passage[] = [
   star('taiyangMaj', '太阳星属火，日之精也。乃造化之表仪，', { zh: '太阳属火，是日的精华，是天地造化显在外面的样子。', en: 'Tai Yang belongs to fire; it is the essence of the sun, the outward face of all that is made.' }),
   star('wuquMaj', '主于人，性刚果决，有喜有怒，可福可灾。', { zh: '在人身上，它主刚强果断，有喜有怒；可以成事，也可以添麻烦。', en: 'In a person it stands for firmness and quick decisions, for gladness and for anger; it can turn out well or badly.' }),
   star('tiantongMaj', '主为人谦逊，禀性温和。', { zh: '主为人谦逊，性情温和。', en: 'It stands for modesty and a gentle temper.' }),
-  star('lianzhenMaj', '若在他宫，祸福宜详。', { zh: '（除命宫、官禄宫外）若在别的宫位，是好是坏要细细分辨。', en: 'In the other palaces, apart from Life and Career, whether it brings good or ill has to be worked out with care.' }, { on: ['star:lianzhenMaj:elsewhere'] }),
+  star('lianzhenMaj', '若在他宫，祸福宜详。', { zh: '若在别的宫位，是好是坏要细细分辨。', en: 'If it stands in the other palaces, whether it brings good or ill has to be worked out with care.' }, { on: ['star:lianzhenMaj:elsewhere'], note: { zh: '“他宫”指命宫、官禄宫以外的宫位，前文刚说完这两宫。', en: '“The other palaces” are those apart from Life and Career, which the lines before this one have just dealt with.' } }),
   star('tianfuMaj', '在数则职掌财帛、田宅、衣禄之神。', { zh: '在命数里，它掌管钱财、房产和衣食。', en: 'In the chart it is the keeper of money, of house and land, and of food and clothing.' }, { adult: true }),
   star('taiyinMaj', '太阴乃水之精，为田宅主，化富，与日为配。', { zh: '太阴是水的精华，主管家宅，主富足，与太阳相配。', en: 'Tai Yin is the essence of water, keeper of house and home; it stands for plenty, and is the partner of the sun.' }, { adult: true }),
-  star('tanlangMaj', '入庙乐之宫，可为祥可为祸。', { zh: '即使落在它得力的宫位，也是可好可坏。', en: 'Even in the palaces where it is at its best, it can bring good or trouble.' }),
+  star('tanlangMaj', '入庙乐之宫，可为祥可为祸。', { zh: '落在它入庙、得乐的宫位，可以是好事，也可以是麻烦。', en: 'In the palaces where it is at its best, it can bring good and it can bring trouble.' }),
   star('jumenMaj', '巨门乃是非之曜，在庙敦厚温良。', { zh: '巨门是主口舌是非的星；落在得力的位置，就敦厚温和。', en: 'Ju Men is the star of disputes; well placed, it is honest, kind and gentle.' }, { chapter: { zh: '卷一 · 形性赋', en: 'book 1, the rhapsody on form and nature' } }),
   star('tianxiangMaj', '言语诚实，事不虚伪。', { zh: '说话诚实，做事不作假。', en: 'Honest in speech, and nothing false in what is done.' }),
   star('tianliangMaj', '于人命则性情磊落，于相貌则厚重温谦，循直无私。', { zh: '在人身上，主性情坦荡，举止稳重谦和，正直无私。', en: 'In a person it stands for openness, for a steady and modest bearing, and for being straight and without self-interest.' }),
@@ -97,14 +97,14 @@ export const PASSAGES: Passage[] = [
   // the year's transformations
   zw({ id: 'zw.lu', chapter: STARS, quote: '禄为福德之神。', plain: { zh: '化禄是主福气与恩惠的星。', en: 'Lu is the spirit of blessing and kindness.' }, on: ['hua:sihuaLu'] }),
   zw({ id: 'zw.ke', chapter: STARS, quote: '科星上界应试，主掌文墨之星。', plain: { zh: '化科是主考试、掌管文章笔墨的星。', en: 'Ke is the star of examinations, keeper of writing and ink.' }, on: ['hua:sihuaKe'] }),
-  zw({ id: 'zw.ji', chapter: STARS, quote: '处事只求七分。', plain: { zh: '化忌之年，做事只求七分，不求满。', en: 'Under Ji, aim for seven parts in ten in what you do.' }, on: ['hua:sihuaJi'], note: { zh: '同一段里还有更重的话，是那个时代的说法，这里不引。', en: 'The same paragraph also holds harsher lines, which belong to their time and are not quoted here.' } }),
+  zw({ id: 'zw.ji', chapter: STARS, quote: '处事只求七分。', plain: { zh: '做事只求七分。', en: 'In what you do, aim for only seven parts in ten.' }, on: ['hua:sihuaJi'], note: { zh: '这一句出自原书论化忌的一段。同一段里还有更重的话，是那个时代的说法，这里不引。', en: 'The line stands where the book speaks of Ji. The same paragraph also holds harsher lines, which belong to their time and are not quoted here.' } }),
   // how a year is read, and how far
   zw({ id: 'zw.each', chapter: { zh: '卷三 · 论二限太岁吉凶', en: 'book 3, on the periods and the year' }, quote: '须详大限独守吉凶何如，小限独守吉凶何如，太岁独守吉凶何如。', plain: { zh: '要分别看：十年大限自己怎样，小限自己怎样，这一年的太岁自己又怎样。', en: 'Look at each on its own: how the ten-year period stands, how the small period stands, and how the year itself stands.' }, on: ['zw:year'] }),
   zw({ id: 'zw.limit', chapter: { zh: '卷一 · 斗数骨髓赋', en: 'book 1, the Marrow Rhapsody' }, quote: '祸福不可一途而惟，吉凶不可一例而断。', plain: { zh: '祸福不能只从一条路去推，吉凶不能照一个例子去断。', en: 'Good and ill fortune cannot be worked out along one road alone, nor settled by a single precedent.' }, on: ['limit:ziwei'] }),
 
   // ------------------------------------------------ BaZi: the year, and what its stem is to the Day Master
-  bz({ id: 'bz.ding', book: 'ditiansui', chapter: { zh: '天干论 · 丁火', en: 'on the stems: Ding Fire' }, quote: '旺而不烈，衰而不穷，', plain: { zh: '丁火旺的时候不猛烈，弱的时候也不断绝。', en: 'Ding Fire: strong, yet it does not blaze; weak, yet it does not go out.' }, on: ['stem:丁'], url: URLS.dts }),
-  bz({ id: 'bz.dingwei', book: 'sanming', chapter: { zh: '卷一 · 释六十甲子性质吉凶，丙午丁未天河水', en: 'book 1, on the sixty pairs: Bing-Wu and Ding-Wei' }, quote: '此乃天上雨露，发生万物，无不赖之。', plain: { zh: '丁未在纳音里叫“天河水”：这是天上的雨露，万物生长，都要靠它。', en: 'Ding-Wei is called “water of the river of heaven”: this is the rain and dew from above, on which everything that grows depends.' }, on: ['pillar:丁未'], url: URLS.sm('%E4%B8%80') }),
+  bz({ id: 'bz.ding', book: 'ditiansui', chapter: { zh: '天干论 · 丁火', en: 'on the stems: Ding Fire' }, quote: '旺而不烈，衰而不穷，', plain: { zh: '旺的时候不猛烈，弱的时候也不断绝。', en: 'Strong, yet it does not blaze; weak, yet it does not go out.' }, on: ['stem:丁'], url: URLS.dts }),
+  bz({ id: 'bz.dingwei', book: 'sanming', chapter: { zh: '卷一 · 释六十甲子性质吉凶，丙午丁未天河水', en: 'book 1, on the sixty pairs: Bing-Wu and Ding-Wei' }, quote: '此乃天上雨露，发生万物，无不赖之。', plain: { zh: '这是天上的雨露，万物生长，没有一样不靠它。', en: 'This is the rain and dew of heaven; it brings the ten thousand things to life, and there is none that does not depend on it.' }, on: ['pillar:丁未'], url: URLS.sm('%E4%B8%80') }),
   bz({ id: 'bz.biJian', book: 'yuanhai', chapter: { zh: '论兄弟姊妹', en: 'on brothers and sisters' }, quote: '比肩者，兄弟也。', plain: { zh: '比肩，说的是兄弟手足。', en: 'The Friend star is a brother.' }, on: ['god:biJian'], url: URLS.yh }),
   bz({ id: 'bz.jieCai', book: 'yuanhai', chapter: { zh: '论劫财', en: 'on Rob Wealth' }, quote: '财者，人之所欲，方令弟兄见之，多有争竞，如夷、齐能几人。', plain: { zh: '钱财人人想要，兄弟见了也常会相争；像伯夷、叔齐那样互相推让的，能有几个？', en: 'Wealth is what people want. Let brothers see it and there is often a contest; how many are like Boyi and Shuqi, who each gave way to the other?' }, on: ['god:jieCai'], url: URLS.yh, adult: true }),
   bz({ id: 'bz.shiShen', book: 'zhenquan', chapter: { zh: '论食神', en: 'on the Eating God' }, quote: '食神本属泄气，以其能生正财，所以喜之。', plain: { zh: '食神本是把力气用出去；因为它能生出正财，所以受人喜欢。', en: 'The Eating God is at root a giving out of strength; because it can bring forth honest earnings, it is welcome.' }, on: ['god:shiShen'], url: URLS.zp('27-lun-yin-shou-qu-yun'), note: { zh: '链接的那一页先是另一章，这一章在同一页往下。', en: 'The linked page opens with another chapter; this one begins further down the same page.' } }),
@@ -122,7 +122,7 @@ export const PASSAGES: Passage[] = [
   bz({ id: 'bz.time', book: 'wuxing', chapter: { zh: '卷三十三 · 论大运，莹和尚注', en: 'book 33, a note by the monk Ying' }, quote: '身须逐运，必假运而资身，势须及时，亦假时而成势。', plain: { zh: '人要顺着运走，借它来养自己；势要赶上时候，借时候来成势。', en: 'A person moves with the cycle and draws on it; momentum has to meet its moment, and takes its strength from it.' }, on: ['bz:month'], url: `${WS}${WUXING}` }),
   bz({ id: 'bz.both', book: 'wuxing', chapter: { zh: '卷三十三 · 论大运，壶中子注', en: 'book 33, a note on Hu Zhongzi' }, quote: '生旺虽吉，而未必吉，衰灭虽凶，而未必凶，达此者始可论运。', plain: { zh: '旺未必好，衰未必坏，明白这一点，才可以谈运。', en: 'A strong phase is called good and may not be; a weak one is called bad and may not be. Whoever sees this may begin to speak of luck.' }, on: ['limit:bazi'], url: `${WS}${WUXING}` }),
   // what the year's pillar does to one of the person's own, or two people's to each other
-  bz({ id: 'bz.stemHe', book: 'sanming', chapter: { zh: '卷二 · 论十干合', en: 'book 2, on the stems combining' }, quote: '夫合者，乃和谐之义，', plain: { zh: '天干相合，是和谐的意思。', en: 'When stems combine, it means harmony.' }, on: ['meet:stemHe'], url: URLS.sm('%E4%BA%8C') }),
+  bz({ id: 'bz.stemHe', book: 'sanming', chapter: { zh: '卷二 · 论十干合', en: 'book 2, on the stems combining' }, quote: '夫合者，乃和谐之义，', plain: { zh: '合，就是和谐的意思。', en: 'To combine has the sense of harmony.' }, on: ['meet:stemHe'], url: URLS.sm('%E4%BA%8C') }),
   bz({ id: 'bz.liuHe', book: 'sanming', chapter: { zh: '卷二 · 论支元六合', en: 'book 2, on the branches combining' }, quote: '夫合者，和也，乃阴阳相和，其气自合。', plain: { zh: '合就是和：阴阳相和，气自然合在一起。', en: 'To combine is to be in harmony: yin and yang agree, and of themselves they come together.' }, on: ['meet:liuHe'], url: URLS.sm('%E4%BA%8C') }),
   bz({ id: 'bz.stemChong', book: 'ditiansui', chapter: { zh: '战合论', en: 'on opposing and combining' }, quote: '天战犹自可，地战急如火。', plain: { zh: '天干相冲还过得去，地支相冲才急得像火。', en: 'Stems opposing can still be borne; it is branches opposing that are as urgent as fire.' }, on: ['meet:stemChong'], url: URLS.dts }),
   bz({ id: 'bz.liuChong', book: 'sanming', chapter: { zh: '卷二 · 论冲击', en: 'book 2, on opposing' }, quote: '可见冲破有吉有凶，不可概论。', plain: { zh: '可见冲和破，有好有坏，不能一概而论。', en: 'So opposing and breaking can be for good or for ill; they cannot all be judged alike.' }, on: ['meet:liuChong', 'meet:po'], url: URLS.sm('%E4%BA%8C') }),
@@ -149,7 +149,7 @@ export const PASSAGES: Passage[] = [
   pt({ id: 'as.venus', chapter: { zh: '卷二第九章', en: 'book II, chapter IX' }, quote: 'Venus, alone in domination, generally produces the same effects as Jupiter, yet with greater suavity and more agreeably.', plain: { zh: '金星的作用大体与木星相同，只是更温婉，更讨人喜欢。', en: 'Venus works much as Jupiter does, only more gently and more pleasantly.' }, on: ['lord:venus'] }),
   pt({ id: 'as.mars', chapter: { zh: '卷一第四章', en: 'book I, chapter IV' }, quote: 'Mars chiefly causes dryness, and is also strongly heating, by means of his own fiery nature, which is indicated by his colour', plain: { zh: '火星主要使万物干燥，也使之发热，因为它本性如火，从颜色就看得出来。', en: 'Mars mostly dries, and heats strongly too, from a fiery nature that shows in his colour.' }, on: ['lord:mars'] }),
   pt({ id: 'as.jupiter', chapter: MIND, quote: 'When Jupiter alone has dominion of the mind, and is gloriously situated, he renders it generous, gracious, pious, reverent, joyous, courteous,', plain: { zh: '（木星得力时）使心地慷慨、和善、虔敬、快乐、有礼。', en: 'Well placed, Jupiter makes the mind generous, kind, reverent, glad and courteous.' }, on: ['lord:jupiter'] }),
-  pt({ id: 'as.saturn', chapter: MIND, quote: 'strong and profound in opinion, austere, singular in their modes of thinking, laborious,', plain: { zh: '（土星得力时）使人见解坚定而深，严肃，想法独特，肯下苦功。', en: 'Well placed, Saturn makes people firm and deep in their views, strict, unusual in how they think, and hard-working.' }, on: ['lord:saturn'] }),
+  pt({ id: 'as.saturn', chapter: MIND, quote: 'strong and profound in opinion, austere, singular in their modes of thinking, laborious,', plain: { zh: '见解坚定而深，严肃，想法独特，肯下苦功。', en: 'Firm and deep in their views, strict, unusual in how they think, and hard-working.' }, on: ['lord:saturn'] }),
   pt({ id: 'as.ingress', chapter: { zh: '卷四第十章', en: 'book IV, chapter X' }, quote: 'the ingresses made by Saturn, on places of general periods, require special observation; those made by Jupiter, on places of annual periods;', plain: { zh: '土星走到主管长期的位置，要特别留意；木星则看它走到主管一年的位置。', en: 'Watch Saturn where it reaches a place that rules a long stretch of life, and Jupiter where it reaches one that rules a single year.' }, on: ['pass:jupiter', 'pass:saturn'] }),
   pt({ id: 'as.soft', chapter: { zh: '卷一第十六章', en: 'book I, chapter XVI' }, quote: 'the trine and the sextile are each called harmonious, because they are constituted between signs of the same kind;', plain: { zh: '三合与六合都叫和谐，因为成角的两个星座是同一类。', en: 'The trine and the sextile are called harmonious because they join signs of one kind.' }, on: ['aspect:trine', 'aspect:sextile'] }),
   pt({ id: 'as.hard', chapter: { zh: '卷一第十六章', en: 'book I, chapter XVI' }, quote: 'The opposition and quartile are considered to be discordant, because they are configurations made between signs not of the same kind,', plain: { zh: '对分与四分被看作不和谐，因为成角的两个星座不是同一类。', en: 'The opposition and the square were held to be discordant because they join signs of different kinds.' }, on: ['aspect:opposition', 'aspect:square'] }),
@@ -182,25 +182,48 @@ export function keysOf(f: NewYearFact): string[] {
   return [];
 }
 
+/**
+ * Some lines hold only where something stands as the book asks: "in its temple", "if he be in a glorious position", "kept in
+ * hand". Whether this chart meets that is worked out here from the structure behind the fact (structure.ts), and printed
+ * beside the line. Undefined: the chart does not say, as with a birth time that leaves it open.
+ */
+export interface Condition { asks: Bi; met(f: NewYearFact): boolean | undefined }
+const lit = (star: string, ...levels: string[]) => (f: NewYearFact): boolean | undefined => {
+  const at = String(f.fields.stars ?? '').split(',').indexOf(star);
+  const bright = String(f.fields.bright ?? '').split(',')[at];
+  return bright ? levels.includes(bright) : undefined;
+};
+const dignified = (f: NewYearFact): boolean | undefined => (f.fields.lordDignity === undefined ? undefined : f.fields.lordDignity === 'domicile' || f.fields.lordDignity === 'exaltation');
+const WELL_PLACED = (planet: Bi): Condition => ({ asks: { zh: `这句话说的是得力的${planet.zh}（入庙或旺）`, en: `The line speaks of ${planet.en} well placed (in its own sign or exalted)` }, met: dignified });
+export const CONDITION: Partial<Record<string, Condition>> = {
+  'zw.tanlangMaj': { asks: { zh: '这句话说的是入庙、得乐的贪狼', en: 'The line speaks of Tan Lang in the palaces where it is at its best' }, met: lit('tanlangMaj', 'miao', 'wang') },
+  'zw.jumenMaj': { asks: { zh: '后半句说的是在庙的巨门', en: 'Its second half speaks of Ju Men at its brightest' }, met: lit('jumenMaj', 'miao') },
+  'bz.qiSha': { asks: { zh: '“有制伏”说的是盘里有食神接得住它', en: '“Kept in hand” means that an Eating God in the chart can take it on' }, met: (f) => (f.fields.held === undefined ? undefined : f.fields.held === 'yes') },
+  'as.sun': WELL_PLACED({ zh: '太阳', en: 'the Sun' }), 'as.mercury': WELL_PLACED({ zh: '水星', en: 'Mercury' }), 'as.jupiter': WELL_PLACED({ zh: '木星', en: 'Jupiter' }),
+  'as.saturn': { ...WELL_PLACED({ zh: '土星', en: 'Saturn' }), asks: { zh: '原书这一段说的是得力的土星（入庙或旺）', en: 'In the book this passage speaks of Saturn well placed (in its own sign or exalted)' } },
+};
+
 /** A passage chosen for a text: where it goes, the facts it answers to, and in a group whose they are. */
-export interface Chosen { key: string; passage: string; refs: string[]; who?: MemberKey[] }
+export interface Chosen { key: string; passage: string; refs: string[]; who?: MemberKey[]; /** whether this chart meets the condition the line itself sets; absent where it sets none, or the chart leaves it open */ met?: boolean }
 /** And with what was written beside it. */
 export interface OldBook extends Chosen { /** what applies this year */ year: string; /** what it could mean for the reader */ you: string }
 
 const only = (minor: boolean) => (p: Passage | undefined): p is Passage => !!p && !(minor && p.adult);
 /** The passage a fact answers to, by the kind of key asked for. */
-function found(f: NewYearFact | undefined, kind: string, minor: boolean): { p: Passage; refs: string[] } | null {
+function found(f: NewYearFact | undefined, kind: string, minor: boolean): { p: Passage; refs: string[]; met?: boolean } | null {
   for (const k of f ? keysOf(f) : []) {
     if (!k.startsWith(`${kind}:`)) continue;
     const p = BY_KEY.get(k);
-    if (only(minor)(p)) return { p, refs: [f!.id] };
+    if (!only(minor)(p)) continue;
+    const met = CONDITION[p.id]?.met(f!);
+    return { p, refs: [f!.id], ...(met === undefined ? {} : { met }) };
   }
   return null;
 }
 type Found = ReturnType<typeof found>;
 const numbered = (all: Found[]): Chosen[] => {
   const out: Chosen[] = [];
-  for (const x of all) if (x && !out.some((o) => o.passage === x.p.id)) out.push({ key: `q${out.length + 1}`, passage: x.p.id, refs: x.refs });
+  for (const x of all) if (x && !out.some((o) => o.passage === x.p.id)) out.push({ key: `q${out.length + 1}`, passage: x.p.id, refs: x.refs, ...(x.met === undefined ? {} : { met: x.met }) });
   return out;
 };
 const days = (f: NewYearFact): number => (f.from && f.to ? Date.parse(f.to) - Date.parse(f.from) : 0);
@@ -275,7 +298,8 @@ export function classicsForGroup(g: GroupFacts): Chosen[] {
     const get = (id: string): NewYearFact | undefined => m.facts.facts.find((f) => local(f.id) === id);
     const hit = found(get('bz.year'), 'god', m.minor) ?? found(get('zw.year.stars'), 'star', m.minor) ?? found(get('as.after'), 'lord', m.minor);
     const same = hit && out.find((o) => o.who && o.passage === hit.p.id);
-    if (same) { same.who!.push(m.key); same.refs.push(...hit.refs); } else if (hit) out.push({ key: m.key, passage: hit.p.id, refs: hit.refs, who: [m.key] });
+    // two people share a line, and its condition only where both charts answer it alike
+    if (same) { if (same.met !== hit!.met) delete same.met; same.who!.push(m.key); same.refs.push(...hit!.refs); } else if (hit) out.push({ key: m.key, passage: hit.p.id, refs: hit.refs, who: [m.key], ...(hit.met === undefined ? {} : { met: hit.met }) });
   }
   for (const p of g.pairs) {
     const hit = p.facts.reduce<Found>((h, f) => h ?? found(f, 'meet', false), null) ?? p.facts.reduce<Found>((h, f) => h ?? found(f, 'aspect', false), null);
@@ -289,6 +313,11 @@ export function classicsForGroup(g: GroupFacts): Chosen[] {
 
 // ---------------------------------------------------------------- what the model is told, and what is accepted
 
+/** The condition a line sets and whether the chart meets it, as the model is told it. */
+const conditionSaid = (c: Chosen, lang: ReportLang): string => {
+  const asks = c.met === undefined ? undefined : CONDITION[c.passage]?.asks[lang];
+  return asks === undefined ? '' : lang === 'zh' ? ` (条件:${asks}。这张盘${c.met ? '符合' : '不符合:只能写成对照,不得当作说中了'})` : ` (Condition: ${asks}. This chart ${c.met ? 'meets it' : 'does not meet it: use the line as a contrast, never as if it applied'}.)`;
+};
 /** The passages as the model reads them. */
 export function describeClassics(chosen: Chosen[], lang: ReportLang): string {
   const zh = lang === 'zh';
@@ -297,7 +326,7 @@ export function describeClassics(chosen: Chosen[], lang: ReportLang): string {
     ...chosen.map((c) => {
       const p = passageOf(c.passage)!;
       const book = BOOKS[p.book];
-      return `${c.key}${c.who ? ` (${c.who.map((k) => `{${k}}`).join(', ')})` : ''} · ${book.title[lang]}, ${p.chapter[lang]}: ${zh && p.in === 'zh' ? `“${p.quote}” 大意:${p.plain.zh}` : p.plain[lang]} ${zh ? '对应依据' : 'Answers to'}: [${c.refs.join('] [')}]`;
+      return `${c.key}${c.who ? ` (${c.who.map((k) => `{${k}}`).join(', ')})` : ''} · ${book.title[lang]}, ${p.chapter[lang]}: ${zh && p.in === 'zh' ? `“${p.quote}” 大意:${p.plain.zh}` : p.plain[lang]}${conditionSaid(c, lang)} ${zh ? '对应依据' : 'Answers to'}: [${c.refs.join('] [')}]`;
     }),
   ].join('\n');
 }

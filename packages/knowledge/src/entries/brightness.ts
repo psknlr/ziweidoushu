@@ -25,7 +25,7 @@ export const BRIGHTNESS_ENTRIES: KnowledgeEntry[] = [
   entry({
     id: 'bright.qingyang.miao', domain: 'star', entities: ['qingyangMin', 'miao'], topics: ['career'],
     summary: '擎羊入庙(辰戌丑未),刚烈成执行利刃,宜武职技术。',
-    detail: '擎羊庙于四墓之地,锋芒得鞘,主决断力与开刀见血的执行力,宜外科/工程/竞技/纪检类「带刃」行业;午宫遇天同太阴另成马头带箭。落陷时方主刑伤是非。',
+    detail: '擎羊庙于四墓之地,锋芒得鞘,主决断力与一刀切下去的执行力,宜外科/工程/竞技/纪检类「带刃」行业;午宫遇天同太阴另成马头带箭。落陷时方主刑伤是非。',
     source: srcs.quanshu('擎羊入庙,富贵声扬'), confidence: 0.75,
   }),
   entry({
@@ -43,7 +43,7 @@ export const BRIGHTNESS_ENTRIES: KnowledgeEntry[] = [
   }),
   entry({
     id: 'bright.huoxing.xian', domain: 'star', entities: ['huoxingMin', 'xian'], topics: ['overview', 'health'],
-    summary: '火星落陷,急躁虚火,宜慢事缓办、忌情绪化决策。',
+    summary: '火星落陷,急躁易燥,宜慢事缓办、忌情绪化决策。',
     detail: '陷地火星主性急多变、虎头蛇尾与燥热之扰;建议表述为节奏管理与情绪冷却机制,得吉化会照可减。',
     source: srcs.modern('通行亮度释义'), confidence: 0.66,
   }),

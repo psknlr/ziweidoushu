@@ -8,7 +8,7 @@ import {
   type ChartFeatures, type Signal, zh,
 } from '@ziwei/core';
 import { describeChart, DISCLAIMER } from './prompt.js';
-import { buildGuidanceBlock } from './prompt.js';
+import { BODY_RULE, buildGuidanceBlock } from './prompt.js';
 import type { RetrievedEntry } from './retrieval.js';
 import { buildSkillBlock, type ReadingSkill } from './skills.js';
 import { compareCharts, type SynastryFeatures } from './synastry.js';
@@ -150,10 +150,11 @@ export function buildGroupPrompt(facts: GroupFacts, retrieved: RetrievedEntry[],
     buildGuidanceBlock(retrieved),
     ``,
     `# 语言风格与断语纪律`,
+    BODY_RULE,
     `- 白话为主,吉凶并陈;严禁「必离/不合/克某人」宿命论断言,冲刑一律转译为磨合课题与经营策略`,
     `- 逐人称谓必须使用给定名称,不得混淆;涉及第三方只讲互动模式,不作道德评判`,
     `- 关系矩阵与对照请用 Markdown 表格呈现;断语强度与置信度匹配`,
-    ...(options.withBazi ? [`- 紫微定「舞台与角色」,八字定「体质与动力」;相合处加重,相悖处并陈`] : []),
+    ...(options.withBazi ? [`- 紫微定「舞台与角色」,八字定「底子与动力」;相合处加重,相悖处并陈`] : []),
     ...(options.withAstro ? [`- 星座以双方日月金火上升的元素关系与跨盘相位定「心理契合与摩擦点」;与紫微合冲刑害相合处加重,相悖处并陈,不混用术语`] : []),
     ``,
     `# 输出结构(严格遵循)`,

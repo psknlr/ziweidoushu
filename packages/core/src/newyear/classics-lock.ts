@@ -1,0 +1,76 @@
+/**
+ * A lock on every passage: the quotation and its two renderings are one thing. Whoever changes one of the three has to read
+ * all three against the source again, and then write the new lock here (test/newyear-zodiac.test.ts prints it).
+ */
+import type { Passage } from './classics.js';
+
+/** FNV-1a over the code units: a check against slips, not against anyone. */
+export function lockOf(p: Pick<Passage, 'quote' | 'plain'>): string {
+  let h = 0x811c9dc5;
+  for (const c of `${p.quote}|${p.plain.zh}|${p.plain.en}`) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+export const PASSAGE_LOCK: Record<string, string> = {
+  'zw.ziweiMaj': '56b0a1ca',
+  'zw.tianjiMaj': 'e4e8b97a',
+  'zw.taiyangMaj': 'ed147a0f',
+  'zw.wuquMaj': '13be4eed',
+  'zw.tiantongMaj': 'f1b2cdd8',
+  'zw.lianzhenMaj': '8592769a',
+  'zw.tianfuMaj': '8f23cd90',
+  'zw.taiyinMaj': 'b749eb25',
+  'zw.tanlangMaj': '9493539f',
+  'zw.jumenMaj': 'bba4408d',
+  'zw.tianxiangMaj': '89dd77f0',
+  'zw.tianliangMaj': '17f48f5a',
+  'zw.qishaMaj': '27b8b47f',
+  'zw.pojunMaj': 'e189a7ba',
+  'zw.lu': 'a03c76ee',
+  'zw.ke': '95c82fb1',
+  'zw.ji': '767625cb',
+  'zw.each': '26e6d9a6',
+  'zw.limit': '1f799139',
+  'bz.ding': 'ed9477b1',
+  'bz.dingwei': '59c921d0',
+  'bz.biJian': 'a1b67148',
+  'bz.jieCai': 'b9592c8b',
+  'bz.shiShen': '11566d20',
+  'bz.shangGuan': '6dc09da3',
+  'bz.pianCai': 'aa286ce3',
+  'bz.zhengCai': '95fd72e5',
+  'bz.qiSha': '57198a7c',
+  'bz.zhengGuan': '4719cb2e',
+  'bz.pianYin': '9985a05a',
+  'bz.zhengYin': '902e9233',
+  'bz.road': '69863497',
+  'bz.turn': 'dcdbef18',
+  'bz.boat': 'fea3a6db',
+  'bz.time': 'd06bb7df',
+  'bz.both': 'a4fc8412',
+  'bz.stemHe': 'd83803dc',
+  'bz.liuHe': '4a340d79',
+  'bz.stemChong': 'e4130f4f',
+  'bz.liuChong': '6ef8c662',
+  'bz.xing': 'e6c22ffc',
+  'bz.hai': '25f7634b',
+  'bz.fuyin': '247db810',
+  'bz.calm': '1e18a293',
+  'as.count': 'b854fb9a',
+  'as.twelves': 'ef29e2ae',
+  'as.east': 'fef706bc',
+  'as.round': '87f283ed',
+  'as.birthday': '3951afa2',
+  'as.transit': 'fbaf2be7',
+  'all.method': 'd54969fd',
+  'as.sun': '1747f7ea',
+  'as.moon': '88134da8',
+  'as.mercury': 'fbe66cb0',
+  'as.venus': '42f08fdc',
+  'as.mars': 'bc4b1a2c',
+  'as.jupiter': '06436ac0',
+  'as.saturn': '2c157ecb',
+  'as.ingress': '6af75936',
+  'as.soft': '3f125c2e',
+  'as.hard': 'd081caa0',
+  'as.limit': '564aeec1',
+};

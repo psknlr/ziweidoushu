@@ -131,3 +131,22 @@
 .sc-about ul { margin: 0.5rem 0 0; padding-inline-start: 1.1rem; }
 .sc-about li + li { margin-top: 0.5rem; }
 .sc-about li small { display: block; }
+
+/* the zodiac, as the light layer the sheet opens with (Zodiac.tsx) */
+.sc .sc-framing { max-width: 36rem; margin: 0 auto 1.6rem; text-align: center; text-wrap: pretty; }
+.zo-card { padding: 1.4rem 1.5rem 1.3rem; border: 1px solid var(--sc-line); border-top: 2px solid var(--sc-mark); background: var(--sc-wash); }
+.zo-card > header { display: flex; align-items: center; gap: 1rem; } .zo-card > header h2 { font-size: 1.55rem; }
+.zo-card > p { margin-top: 0.9rem; } .sc .zo-line { font-size: 1.3rem; line-height: 1.5; text-wrap: balance; }
+.zo-mark { flex: 0 0 auto; display: inline-grid; place-items: center; width: 3.6rem; height: 3.6rem; border: 1.5px solid var(--sc-mark); outline: 1px solid var(--sc-line); outline-offset: 3px; border-radius: 50%; color: var(--sc-mark); font: 700 1.9rem/1 'Kaiti SC', STKaiti, KaiTi, 'LXGW WenKai', 'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC', serif; }
+.zo-tie b { color: var(--sc-mark); margin-right: 0.5rem; } .zo-tie small { font-size: 0.86rem; color: var(--sc-ink-2); } .zo-tie span { display: block; }
+.zo-meets { padding-left: 1rem; border-left: 3px solid var(--sc-mark); }
+.sc .zo-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 1.8rem; margin-top: 1.2rem; } .sc .zo-parts > div + div { margin-top: 0; }
+.sc .zo-folk { margin-top: 1.1rem; } .zo-folk b { color: var(--sc-mark); }
+.sc .zo-notice { margin: 1rem 0 0; }
+.zo-group { padding-top: 0.6rem; } .zo-group > h2 { font-size: 1.25rem; text-align: center; margin-bottom: 1rem; } .zo-small { padding: 1rem 1.2rem; } .zo-small + .zo-small { border-top-width: 0; } .zo-small .zo-mark { width: 2.7rem; height: 2.7rem; font-size: 1.4rem; } .zo-small > header h2 { font-size: 1.2rem; } .zo-group .zo-folk { text-align: center; }
+.sc .zo-for { display: flex; align-items: center; gap: 0.9rem; font-size: 1.3rem; }
+.zo-script { margin: 0.6rem 0 0; padding: 0; list-style: none; } .zo-script li { position: relative; padding: 0.45rem 0 0.45rem 2rem; line-height: 1.7; } .zo-script li + li { border-top: 1px solid var(--sc-line, rgb(var(--tint-rgb) / 0.14)); } .zo-script li::before { content: ''; position: absolute; left: 0.2rem; top: 0.95em; width: 0.8rem; height: 0.8rem; border: 1.5px solid var(--sc-mark, #eed9a9); border-radius: 2px; }
+.sc .sc-first { margin-top: 0.4rem; font-size: 0.95rem; line-height: 1.7; }
+.sc-old figcaption .sc-tier { display: inline-block; margin-right: 0.6rem; padding: 0 0.5rem; border: 1px solid var(--sc-mark); color: var(--sc-mark); }
+@media (max-width: 640px) { .zo-card { padding: 1.1rem 1rem; } .sc .zo-parts { grid-template-columns: minmax(0, 1fr); gap: 0.9rem; } }
+@media print { .zo-card, .zo-parts > div { break-inside: avoid; } }

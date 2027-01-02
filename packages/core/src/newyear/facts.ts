@@ -29,6 +29,10 @@ import { branchFromZh, stemFromZh, tenGodOf, type PillarPos } from '../bazi/tabl
 import { liuNianOf, flowInteractions, type FlowKind } from '../bazi/flow.js';
 import { astroYear, planetEcliptic, type PlanetKey, type PointKey } from '../astro/index.js';
 import { threadsOf, turnsOf, type NewYearThread, type NewYearTurn } from './threads.js';
+import { balanceStructure, lordStructure, palaceStructure, STRUCTURE_FIELDS, type Structure } from './structure.js';
+import { checkTimeline, onDay } from './timeline.js';
+import { leadOf } from './ledger.js';
+import { zodiacFact, zodiacView, type ZodiacView } from './zodiac.js';
 import {
   AREAS, AREA_PALACE, ASPECT_EN, HOUSE_AREAS, HUA_LEAN, HUA_NAME, HUA_THEME, JIE, PALACE_AREAS, PASS_LEAN, PASS_THEME, PLANET_LEAN, POINT_AREAS, TEN_GOD_AREAS, TEN_GOD_LEAN,
   TEN_GOD_NAME, TEN_GOD_THEME, ganzhiName, houseTheme, palaceName, pointName, signName, starName, starTheme, stemName, VENUS_THEME, type AreaId, type Bi, type Leaning,
@@ -63,6 +67,12 @@ export interface NewYearFact {
   speaks?: AreaId[];
   /** the Gregorian months it may be used for; absent: the whole year */
   months?: number[];
+  /** what stands behind it in the chart: a star's own seat or a borrowed one, the lord's dignity (./structure.ts) */
+  detail?: Bi;
+  /** a folk view of another fact: weighed lightly, and never counted beside the fact it is a view of (./zodiac.ts) */
+  derived?: true;
+  /** it was over on the day the text was written: something to look back on, and no more (./timeline.ts) */
+  over?: true;
 }
 
 export interface NewYearFacts {
@@ -84,6 +94,10 @@ export interface NewYearFacts {
   turns?: NewYearTurn[];
   /** the reader is under eighteen on the first day of the year: nothing here speaks of love */
   minor?: true;
+  /** the zodiac, as the layer a text opens with; absent in a text written before there was one */
+  zodiac?: ZodiacView;
+  /** the moment the text was written for, Beijing time (YYYY-MM-DD HH:mm): what was over by then is left out */
+  asOf?: string;
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -134,6 +148,10 @@ function ziweiSegments(year: number, exact: boolean): { from: string; to: string
     .filter((s) => s.to && s.to >= ymd(year, 1, 1) && s.from <= ymd(year, 12, 31));
 }
 
+/** A palace's fields and the line on what stands behind them. */
+const told = (p: Parameters<typeof palaceStructure>[0], fields: NewYearFact['fields']): Pick<NewYearFact, 'fields' | 'detail'> => joined(palaceStructure(p), fields);
+const joined = (x: Structure, fields: NewYearFact['fields']): Pick<NewYearFact, 'fields' | 'detail'> => ({ fields: { ...fields, ...x.fields }, ...(x.detail ? { detail: x.detail } : {}) });
+
 function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { facts: NewYearFact[]; start: string } {
   const out: NewYearFact[] = [];
   const school = chart.meta.school;
@@ -160,7 +178,7 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
         en: `Natal ${name.en}: ${shown.length ? `${shown.map((s) => starName(s).en).join(', ')}${borrowed.length ? ' (empty; read from the opposite palace)' : ''}` : 'no major star'}`,
       },
       ...(shown.length ? { theme: { zh: shown.map((s) => starTheme(s).zh).join(';'), en: shown.map((s) => starTheme(s).en).join('; ') } } : {}),
-      fields: { palace: key, stars: shown.join(',') },
+      ...told(p, { palace: key, stars: shown.join(',') }),
       rule: 'zw.natal-palace',
       areas: key === 'soulPalace' ? [...AREAS] : PALACE_AREAS[key],
     });
@@ -177,7 +195,7 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
         en: `Natal ${palaceName('healthPalace').en}: ${shown.length ? shown.map((s) => starName(s).en).join(', ') : 'no major star'}; asked here about rest and rhythm only, it says nothing about the body`,
       },
       ...(shown.length ? { theme: { zh: `放到作息里问：${shown.map((s) => starTheme(s).zh).join('；')}`, en: `Asked of daily rhythm: ${shown.map((s) => starTheme(s).en).join('; ')}` } } : {}),
-      fields: { palace: 'healthPalace', stars: shown.join(',') }, rule: 'zw.rest', areas: ['routines'],
+      ...told(restful, { palace: 'healthPalace', stars: shown.join(',') }), rule: 'zw.rest', areas: ['routines'],
     });
   }
 
@@ -200,10 +218,14 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
   const seat = natal(main.shot.yearly.index);
   const until = shots.find((s) => s.from > start && !same(s.shot))?.from;
   const span = { from: start, to: until ? plus(until, -1) : ymd(year, 12, 31) };
+  // a year that runs through a palace without a major star is read across: told here, where no line on its stars follows
+  const through = chart.palaces[main.shot.yearly.index];
+  const across = through && !through.majorStars.some((s) => s.type === 'major') ? (through.borrowed?.stars ?? []).filter((s) => s.type === 'major') : [];
+  const crossing: Bi | null = across.length && seat !== 'healthPalace' ? { zh: `这一宫没有主星，从对宫借${across.map((s) => starName(s.key).zh).join('、')}来看，分量较轻`, en: `this palace has no major star; ${across.map((s) => starName(s.key).en).join(', ')} ${across.length > 1 ? 'are' : 'is'} read across from the opposite one, and weigh${across.length > 1 ? '' : 's'} less` } : null;
   out.push({
     id: 'zw.year', system: 'ziwei', ...span,
     said: { zh: `${gz.zh}年自 ${start} 起；流年命宫落在本命${palaceName(seat).zh}`, en: `The ${gz.en} year begins on ${start}; the year’s Life Palace sits on the natal ${palaceName(seat).en}` },
-    fields: { yearly: gz.zh, yearlyPalace: seat }, rule: 'zw.year-palace', areas: PALACE_AREAS[seat], months: monthsOf(year, span.from, span.to),
+    ...(crossing ? { detail: crossing } : {}), fields: { yearly: gz.zh, yearlyPalace: seat, ...(crossing ? { derived: 'borrowed' } : {}) }, rule: 'zw.year-palace', areas: PALACE_AREAS[seat], months: monthsOf(year, span.from, span.to),
   });
   // the star the year runs through: what the old books' verses on a year are about. Not said of the health palace
   const met = chart.palaces[main.shot.yearly.index]?.majorStars.filter((s) => s.type === 'major').map((s) => s.key) ?? [];
@@ -212,7 +234,7 @@ function ziweiFacts(engine: ZiweiEngine, chart: Astrolabe, year: number): { fact
       id: 'zw.year.stars', system: 'ziwei', ...span,
       said: { zh: `流年命宫所在的本命${palaceName(seat).zh}，主星是${met.map((s) => starName(s).zh).join('、')}`, en: `In the natal ${palaceName(seat).en}, where the year’s Life Palace sits: ${met.map((s) => starName(s).en).join(', ')}` },
       theme: { zh: met.map((s) => starTheme(s).zh).join('；'), en: met.map((s) => starTheme(s).en).join('; ') },
-      fields: { palace: seat, stars: met.join(',') }, rule: 'zw.year-stars', areas: PALACE_AREAS[seat], months: monthsOf(year, span.from, span.to),
+      ...told(chart.palaces[main.shot.yearly.index]!, { palace: seat, stars: met.join(',') }), rule: 'zw.year-stars', areas: PALACE_AREAS[seat], months: monthsOf(year, span.from, span.to),
     });
   }
   // the ten-year period, which may change within the year (at the birthday, in some schools): found to the day
@@ -323,7 +345,7 @@ function baziFacts(engine: ZiweiEngine, chart: Astrolabe, year: number, time: Ti
   out.push({
     id: 'bz.year', system: 'bazi', from: spring.day, to: plus(solarDay(next), -1), at: spring.at, ...over,
     said: { zh: `立春（${spring.at}）起为${now.gz.zh}年，流年天干对日主${stemName(day).zh}为${TEN_GOD_NAME[now.god].zh}`, en: `From the Start of Spring (${spring.at}) it is the ${now.gz.en} year; its stem is ${TEN_GOD_NAME[now.god].en} to your ${stemName(day).en} Day Master` },
-    theme: TEN_GOD_THEME[now.god], fields: { yearly: now.gz.zh, tenGod: now.god }, rule: `bz.ten-god.${now.god}`, areas: [...AREAS], lean: TEN_GOD_LEAN[now.god], speaks: TEN_GOD_AREAS[now.god],
+    theme: TEN_GOD_THEME[now.god], ...(time === 'unknown' ? { fields: { yearly: now.gz.zh, tenGod: now.god } } : joined(balanceStructure(bazi, now.stem, now.god === 'qiSha'), { yearly: now.gz.zh, tenGod: now.god })), rule: `bz.ten-god.${now.god}`, areas: [...AREAS], lean: TEN_GOD_LEAN[now.god], speaks: TEN_GOD_AREAS[now.god],
   });
   // the ten-year cycles that touch the year: each begins on its own day, which is seldom the first of January
   const opens = (i: number): string => `${Number(bazi.yun.startDate.slice(0, 4)) + (i - 1) * 10}${bazi.yun.startDate.slice(4, 10)}`;
@@ -479,7 +501,7 @@ function astroFacts(engine: ZiweiEngine, chart: Astrolabe, year: number, time: T
           zh: `${from} 至 ${to}（${y.age} 周岁）：小限行至第 ${house} 宫（${signName(sign).zh}），年主星${pointName(timeLord).zh}`,
           en: `${from} to ${to} (age ${y.age}): annual profection reaches house ${house} (${signName(sign).en}); lord of the year ${pointName(timeLord).en}`,
         },
-        theme: houseTheme(house), fields: { age: y.age, house, sign, lord: timeLord }, rule: 'as.profection', areas: HOUSE_AREAS[house] ?? [], ...(PLANET_LEAN[timeLord] ? { lean: PLANET_LEAN[timeLord] } : {}), months: monthsOf(year, from, to),
+        theme: houseTheme(house), ...joined(lordStructure(astro, timeLord), { age: y.age, house, sign, lord: timeLord }), rule: 'as.profection', areas: HOUSE_AREAS[house] ?? [], ...(PLANET_LEAN[timeLord] ? { lean: PLANET_LEAN[timeLord] } : {}), months: monthsOf(year, from, to),
       };
     };
     if (birthday > ymd(year, 1, 1)) out.push(fact(before, 'as.before', ymd(year, 1, 1), plus(birthday, -1)));
@@ -547,12 +569,17 @@ export function newYearFacts(engine: ZiweiEngine, chart: Astrolabe, year = 2027,
       en: `The ${name.en} year begins on different days: ${early ? 'BaZi' : 'Zi Wei Dou Shu'} on ${a}, ${early ? 'Zi Wei Dou Shu' : 'BaZi'} on ${b}. In between, each tradition keeps its own date and both are shown.`,
     });
   }
-  const facts = [...(zw?.facts ?? []), ...bz.facts, ...as];
-  return {
+  // the zodiac, from the year pillar that BaZi has already: one more view of it, and no further witness
+  const opened = bz.facts.find((f) => f.id === 'bz.year')!;
+  const flow = liuNianOf(engine.bazi(chart), year);
+  const zodiac = zodiacView(engine, chart, year, { stem: flow.stem, branch: flow.branch }, time, others);
+  const sign = zodiacFact(zodiac, { from: opened.from, to: opened.to, at: opened.at, until: opened.until, months: opened.months });
+  zodiac.refs = [...(sign ? [sign.id] : []), ...bz.facts.filter((f) => f.id.startsWith('bz.meet.') && f.fields.pillar === 'year').map((f) => f.id)];
+  const facts = [...(zw?.facts ?? []), ...bz.facts, ...(sign ? [sign] : []), ...as];
+  return steady({
     year,
     time,
-    threads: threadsOf(facts),
-    turns: turnsOf(facts, year),
+    zodiac,
     school: {
       preset: school.preset,
       yearStart: exact ? 'lichun' : 'lunar',
@@ -566,8 +593,30 @@ export function newYearFacts(engine: ZiweiEngine, chart: Astrolabe, year = 2027,
     facts,
     omitted,
     disagreements,
-  };
+  });
 }
+
+/** The same facts with what is worked out from them: the threads, which tradition leads where they pull apart, and the days that turn. */
+export function woven(f: NewYearFacts): NewYearFacts {
+  const threads = threadsOf(f.facts).map((t) => {
+    const lead = t.relation === 'differ' ? leadOf(t.voices, f) : undefined;
+    return lead ? { ...t, lead } : t;
+  });
+  return { ...f, threads, turns: turnsOf(f.facts, f.year).map((t) => (f.asOf && (t.at ?? `${t.date} 00:00`) <= f.asOf ? { ...t, past: true as const } : t)) };
+}
+/** Held to the calendars before anything rests on it: periods that contradict each other are left out and said to be. */
+function steady(f: NewYearFacts): NewYearFacts {
+  const wrong = checkTimeline(f);
+  if (!wrong.length) return woven(f);
+  const ids = new Set(wrong.flatMap((w) => w.ids));
+  const systems = [...new Set(wrong.map((w) => w.system))];
+  return woven({
+    ...f, facts: f.facts.filter((x) => !ids.has(x.id)),
+    omitted: [...f.omitted, ...systems.map((system) => ({ system, said: { zh: `${SYSTEM_SAID[system].zh}有几段起止日期互相矛盾，已经略去`, en: `Some ${SYSTEM_SAID[system].en} periods contradict each other in their dates and are left out` } }))],
+  });
+}
+/** As they stand on the day a text is written. Facts that were kept from an earlier day are only ever pruned further. */
+export const asOn = (f: NewYearFacts, asOf: string | undefined): NewYearFacts => (asOf ? woven(onDay(f, asOf)) : f);
 
 /** The facts one Gregorian month may use: those of the month, and those that hold all year. */
 export const factsForMonth = (facts: NewYearFacts, month: number): NewYearFact[] => facts.facts.filter((f) => !f.months || f.months.includes(month));
@@ -594,16 +643,17 @@ export function withoutLove(f: NewYearFacts): NewYearFacts {
   const facts = f.facts
     .map((x) => (x.theme && x.rule === 'as.profection' && (ROMANCE.en.test(x.theme.en) || ROMANCE.zh.test(x.theme.zh)) ? { ...x, theme: x.fields.house === 7 ? { zh: '与人相处、说好约定', en: 'getting along and keeping agreements' } : { zh: '创造与玩', en: 'making things and play' } } : x))
     .filter((x) => !(x.areas.length === 1 && x.areas[0] === 'relationships' && !x.id.startsWith('as.pass.')) && !ROMANCE.en.test(x.said.en) && !(x.theme && (ROMANCE.en.test(x.theme.en) || ROMANCE.zh.test(x.theme.zh))));
-  return { ...f, facts, threads: threadsOf(facts), turns: turnsOf(facts, f.year) };
+  return woven({ ...f, facts });
 }
 
 /**
  * The facts of a birth whose time is known, roughly known, or not known. With a rough one the chart is computed across
- * the whole range (`spread` minutes either side), and a fact stays only if every chart in it says the same.
+ * the whole range (`spread` minutes either side), and a fact stays only if every chart in it says the same. `asOf`: the
+ * moment of writing, Beijing time; what is over by then is left out (./timeline.ts).
  */
-export function yearFacts(engine: ZiweiEngine, input: BirthInput, year: number, time: TimeCertainty, spread = SPREAD): NewYearFacts {
+export function yearFacts(engine: ZiweiEngine, input: BirthInput, year: number, time: TimeCertainty, spread = SPREAD, asOf?: string): NewYearFacts {
   const facts = allFacts(engine, input, year, time, spread);
-  return ageAt(input, year) < 18 ? { ...withoutLove(facts), minor: true } : facts;
+  return asOn(ageAt(input, year) < 18 ? { ...withoutLove(facts), minor: true } : facts, asOf);
 }
 function allFacts(engine: ZiweiEngine, input: BirthInput, year: number, time: TimeCertainty, spread: number): NewYearFacts {
   if (time === 'exact') return newYearFacts(engine, engine.fromBirth(input), year, time);
@@ -621,9 +671,14 @@ function allFacts(engine: ZiweiEngine, input: BirthInput, year: number, time: Ti
   const seen = new Map([[key(given), given], ...all.map((c) => [key(c), c] as const)]);
   const read = new Map<string, Ziwei>();
   const base = newYearFacts(engine, given, year, time, ends, read);
-  const said = [...seen.values()].filter((c) => c !== given).map((c) => new Set(newYearFacts(engine, c, year, time, ends, read).facts.map((f) => f.said.zh)));
+  const said = [...seen.values()].filter((c) => c !== given).map((c) => new Map(newYearFacts(engine, c, year, time, ends, read).facts.map((f) => [f.said.zh, f.detail?.zh])));
   // the windows of the slow planets were already taken over the whole range
-  let facts = base.facts.filter((f) => f.id.startsWith('as.pass.') || said.every((s) => s.has(f.said.zh)));
+  let facts = base.facts.filter((f) => f.id.startsWith('as.pass.') || said.every((s) => s.has(f.said.zh))).map((f): NewYearFact => {
+    // the placement holds throughout and what stands behind it does not: the placement is kept, the rest is not said
+    if (!f.detail || said.every((s) => s.get(f.said.zh) === f.detail!.zh)) return f;
+    const { detail: _, ...rest } = f;
+    return { ...rest, fields: Object.fromEntries(Object.entries(f.fields).filter(([k]) => !(STRUCTURE_FIELDS as readonly string[]).includes(k))) };
+  });
   const omitted = [...base.omitted];
   for (const system of ['ziwei', 'bazi', 'astro'] as const) {
     const own = facts.filter((f) => f.system === system);
@@ -639,5 +694,6 @@ function allFacts(engine: ZiweiEngine, input: BirthInput, year: number, time: Ti
     });
   }
   const gone = !facts.some((f) => f.system === 'ziwei');
-  return { ...base, spread, facts, omitted, threads: threadsOf(facts), turns: turnsOf(facts, year), ...(gone ? { starts: { ...base.starts, ziwei: null }, disagreements: [] } : {}) };
+  const sign = facts.some((f) => f.id === 'bz.zodiac');
+  return woven({ ...base, spread, facts, omitted, ...(base.zodiac ? { zodiac: { ...base.zodiac, refs: base.zodiac.refs.filter((r) => (r === 'bz.zodiac' ? sign : facts.some((f) => f.id === r))) } } : {}), ...(gone ? { starts: { ...base.starts, ziwei: null }, disagreements: [] } : {}) });
 }

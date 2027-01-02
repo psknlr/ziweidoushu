@@ -19,6 +19,7 @@ import { Confirm, EMPTY_FORM, Evidence, ReadingText, Readings, ReportView, Welco
 import { SAMPLE_ASK, SAMPLE_NAME, SAMPLE_READING, SAMPLE_REPORT, sampleFacts } from './sample.js';
 import { CastleEntry } from './CastleEntry.js';
 import { GroupView } from './GroupView.js';
+import { Signs } from './Signs.js';
 import { YearScroll } from './Scroll.js';
 import { linesOf, type ShareSource } from '../../lib/share-lines.js';
 import { Kept } from './SheetTools.js';
@@ -50,15 +51,16 @@ function PlayOption({ onNavigate }: Pick<NewYearViewProps, 'onNavigate'>) {
 export function NewYearView(props: NewYearViewProps) {
   const lang = useLang();
   const { balance } = useNewYear();
-  const [several, setSeveral] = useState(false);
+  const [who, setWho] = useState<'me' | 'several' | 'sign'>('me');
   return (
     <div className="ny-wrap" id="ny-shop">
       {(!balance?.hasReport || balance.unlimited) && <PlayOption onNavigate={props.onNavigate} />}
       <div className="seg ny-who" role="group">
-        <button type="button" className={several ? 'seg-btn' : 'seg-btn active'} aria-pressed={!several} onClick={() => setSeveral(false)}>{tr(lang, T.meTab)}</button>
-        <button type="button" className={several ? 'seg-btn active' : 'seg-btn'} aria-pressed={several} onClick={() => setSeveral(true)}>{tr(lang, T.groupTab)}</button>
+        {([['me', T.meTab], ['several', T.groupTab], ['sign', T.signTab]] as const).map(([id, label]) => (
+          <button key={id} type="button" className={who === id ? 'seg-btn active' : 'seg-btn'} aria-pressed={who === id} onClick={() => setWho(id)}>{tr(lang, label)}</button>
+        ))}
       </div>
-      {several ? <Several {...props} /> : <YearContent {...props} />}
+      {who === 'sign' ? <Signs mine={props.lastInput ?? props.profiles[0]?.input} onFull={() => setWho('me')} /> : who === 'several' ? <Several {...props} /> : <YearContent {...props} />}
     </div>
   );
 }

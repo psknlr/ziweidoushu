@@ -13,6 +13,7 @@ import type { Look } from '../../lib/keepsake.js';
 import { OldPassages } from './Classics.js';
 import { goTo } from './Guide.js';
 import { ShareSpot } from './Share.js';
+import { FolkNote, Script, ZodiacCard } from './Zodiac.js';
 import { S } from './share-words.js';
 import { SYSTEM, T, leftWords, monthName, unsureWords } from './words.js';
 import './scroll.css';
@@ -128,7 +129,7 @@ export function Sheet({ lang, look, title, over, under, children, foot }: { lang
 // ---------------------------------------------------------------- what several texts share
 
 /** What the engine found a part of life to rest on, one line a tradition: who speaks, which way, and how they stand together. */
-export function Voices({ thread, lang }: { thread: Pick<NewYearThread, 'relation' | 'voices'>; lang: ReportLang }) {
+export function Voices({ thread, lang }: { thread: Pick<NewYearThread, 'relation' | 'voices' | 'lead'>; lang: ReportLang }) {
   return (
     <div className="sc-voices">
       <p className={`sc-relation ${thread.relation}`}>{T[thread.relation === 'differ' ? 'differs' : thread.relation][lang]}</p>
@@ -139,6 +140,7 @@ export function Voices({ thread, lang }: { thread: Pick<NewYearThread, 'relation
           </li>
         ))}
       </ul>
+      {thread.lead && <p className="sc-first">{lang === 'zh' ? `先听${SYSTEM[thread.lead.system].zh}：${thread.lead.why.zh}。` : `Follow ${SYSTEM[thread.lead.system].en} first: ${thread.lead.why.en}.`}</p>}
     </div>
   );
 }
@@ -219,11 +221,13 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
         </>
       )}
     >
+      <p className="sc-fine sc-framing">{T.framing[lang]}</p>
+      {facts.zodiac && <ZodiacCard view={facts.zodiac} lang={lang} />}
       <Glance lang={lang} quarters={report.seasons} now={now} />
       <Contents
         lang={lang}
         of={[
-          ['sc-letter', S.letter[lang]], !!report.together && ['sc-together', T.togetherTitle[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]], !!report.love && ['sc-love', T.loveTitle[lang]],
+          !!facts.zodiac && ['sc-zodiac', T.zodiacTitle[lang]], ['sc-letter', S.letter[lang]], !!report.together && ['sc-together', T.togetherTitle[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]], !!report.love && ['sc-love', T.loveTitle[lang]],
           !!report.health && ['sc-health', T.healthTitle[lang]], areas.length > 0 && ['sc-areas', (own.size ? T.otherAreas : T.tabAreas)[lang]], (months.length > 0 || report.seasons.some(Boolean)) && ['sc-months', T.tabMonths[lang]],
           (systems.length > 0 || facts.omitted.length > 0) && ['sc-charts', T.tabCharts[lang]], report.actions.length > 0 && ['sc-actions', T.yourActions[lang]],
           ...readings.map((r) => [`sc-r-${r.id}`, r.ask.question] as const),
@@ -310,7 +314,7 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
           {rests(r.reading.basis.refs)}
           {r.reading.classics && <><h3>{T.classicsTitle[lang]}</h3><OldPassages books={r.reading.classics} lang={lang} rests={rests} /></>}
           <Situations of={r.reading.situations} />
-          {r.reading.words && <><h3>{T.words[lang]}</h3><blockquote>{r.reading.words}</blockquote></>}
+          {r.reading.words && <><h3>{T.words[lang]}</h3><Script of={r.reading.words} lang={lang} /></>}
           {r.reading.check && <><h3>{T.check[lang]}</h3><p>{r.reading.check}</p></>}
           <AboutText of={r.reading} lang={lang} />
         </Part>
@@ -367,6 +371,7 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
   const by = new Map(groupEvidence(facts).map((f) => [f.id, f]));
   const rests = (refs: string[]) => basis && <Basis lang={lang} facts={refs.flatMap((id) => by.get(id) ?? []).map((f) => ({ ...f, said: { zh: say(f.said.zh), en: say(f.said.en) } }))} />;
   const member = new Map(facts.members.map((m) => [m.key, m]));
+  const signed = facts.members.filter((m) => m.facts.zodiac);
   const pairs = new Map(facts.pairs.map((p) => [p.id, p]));
   const threads = new Map(facts.threads.map((t) => [t.id, t]));
   const sides = (t: GroupThread) => (
@@ -395,11 +400,13 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
         </>
       )}
     >
+      <p className="sc-fine sc-framing">{T.framing[lang]}</p>
+      {signed.length > 0 && <section className="zo-group sc-stop" id="sc-zodiac" data-title={T.zodiacGroup[lang]}><h2>{T.zodiacGroup[lang]}</h2>{signed.map((m) => <ZodiacCard key={m.key} view={m.facts.zodiac!} lang={lang} who={say(`{${m.key}}`)} />)}<FolkNote lang={lang} /></section>}
       <Glance lang={lang} quarters={report.quarters.map((q) => say(q.theme))} now={now} />
       <Contents
         lang={lang}
         of={[
-          ['sc-letter', S.letter[lang]], ['sc-people', T.groupPeople[lang]], report.love ? ['sc-love', T.loveTitle[lang]] : ['sc-pairs', T.groupPairs[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]],
+          signed.length > 0 && ['sc-zodiac', T.zodiacGroup[lang]], ['sc-letter', S.letter[lang]], ['sc-people', T.groupPeople[lang]], report.love ? ['sc-love', T.loveTitle[lang]] : ['sc-pairs', T.groupPairs[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]],
           ['sc-together', T.groupTogether[lang]], ['sc-quarters', T.groupQuarters[lang]], report.agreements.length > 0 && ['sc-agree', T.groupAgree[lang]], report.talk.length > 0 && ['sc-talk', T.groupTalk[lang]],
         ]}
       />
@@ -417,7 +424,7 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
             {member.get(p.key)?.time !== 'exact' && <p className="sc-fine">{T[member.get(p.key)?.time === 'unknown' ? 'groupUnknown' : 'groupRough'][lang]}</p>}
             <Line of={say(p.text)} />
             <Line of={say(p.ask)} as="sc-ask" before={`${T[report.people.length === 2 ? 'coupleAsk' : 'groupAsk'][lang]}${zh ? '：' : ': '}`} />
-            {p.health && <dl><div><dt>{T.groupRest[lang]}</dt><dd>{say(p.health)}<small>{T.notMedical[lang]}</small></dd></div></dl>}
+            {p.health && <dl><div><dt>{T.groupRest[lang]}</dt><dd>{say(p.health)}{report.people.find((q) => q.health) === p && <small>{T.notMedical[lang]}</small>}</dd></div></dl>}
             {rests(p.refs)}
           </section>
         ))}

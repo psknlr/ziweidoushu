@@ -10,6 +10,7 @@ export const S = {
   kindTitle: { en: 'My line for the year', zh: '我的一句话' },
   kindOurs: { en: 'Our line for the year', zh: '我们的一句话' },
   kindOld: { en: 'From an old book', zh: '古籍里的一句' },
+  kindSign: { en: 'Annual overview by sign', zh: '生肖年度总览' },
   kindTry: { en: 'One thing to try', zh: '想试的一件事' },
   kindAgree: { en: 'One thing to agree on', zh: '先说定的一件事' },
   look: { en: 'Look', zh: '样式' },

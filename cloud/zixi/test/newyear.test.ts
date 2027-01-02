@@ -2,6 +2,7 @@
  * /api/newyear… from the page's request to the stored letter (cloud/zixi/src/newyear.ts, newyear-jobs.ts and the two
  * objects in worker.ts), over SQLite, with a stand-in for the account service and the model.
  */
+import { filler } from './fixtures/filler.js';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -474,11 +475,12 @@ test('the thinking of an answer is left out', async () => {
 
 describe('a text of any length arrives whole', () => {
   type Ask = { messages: { role: string; content: string }[]; thinking?: unknown };
-  const more = { en: ' Write down what was agreed, say who decides, and look at it again together when the quarter ends.', zh: '把说好的事写下来，讲清楚由谁决定，等到季度结束的时候再一起回看。' };
+  let more = { en: filler('en'), zh: filler('zh') };
+  beforeEach(() => { more = { en: filler('en'), zh: filler('zh') }; });
   /** the sample, every part of it written out at length */
   const long = <T,>(v: T, lang: 'en' | 'zh', times: number): T => {
     const grow = (x: unknown, key = ''): unknown =>
-      typeof x === 'string' ? (['title', 'headline', 'id', 'system', 'area', 'refs', 'situation', 'key', 'passage', 'who'].includes(key) || !x ? x : x + more[lang].repeat(times))
+      typeof x === 'string' ? (['title', 'headline', 'id', 'system', 'area', 'refs', 'situation', 'key', 'passage', 'who'].includes(key) || !x ? x : x + more[lang](times))
         : Array.isArray(x) ? x.map((y) => grow(y, key)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, grow(y, k)])) : x;
     return grow(v) as T;
   };
@@ -517,7 +519,7 @@ describe('a text of any length arrives whole', () => {
   test.each(['en', 'zh'] as const)('a reading (%s), for one credit however many calls it took', async (lang) => {
     const s = site();
     const report = await withReport(s);
-    const reading = long({ ...SAMPLE_READING[lang], situations: [...SAMPLE_READING[lang].situations, ...SAMPLE_READING[lang].situations.map((x) => ({ ...x, when: `${x.when} ` + more[lang] }))] }, lang, 30);
+    const reading = long({ ...SAMPLE_READING[lang], situations: [...SAMPLE_READING[lang].situations, ...SAMPLE_READING[lang].situations.map(() => ({ when: more[lang](1).trim(), then: more[lang](1).trim() }))] }, lang, 30);
     scribe(s, JSON.stringify(reading), 7000, 'length');
     const id = uuid();
     await s.call(ANN, 'POST', '/api/newyear/read', { ...readingAsk(id, report), lang, reading: SAMPLE_ASK[lang] });
