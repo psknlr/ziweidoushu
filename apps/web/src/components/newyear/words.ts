@@ -237,7 +237,7 @@ export const T = {
   groupTeam: { en: 'For talking about how to work together. It may not be used for hiring, reviews, pay or who stays.', zh: '用来聊怎样合作。不得用于招聘、考核、薪酬或去留。' },
   groupWait: { en: 'Writing your group reading', zh: '正在写这份合读' },
   groupShow: { en: 'Show chart details', zh: '显示命盘依据' },
-  groupShowNote: { en: 'Chart details can give away someone’s birthday. They are left out unless you turn this on. The reading itself can still name a date.', zh: '命盘依据可能透露生日，不打开就不会显示或导出。正文里仍可能提到日期。' },
+  groupShowNote: { en: 'Chart details can give away someone’s birthday. Unless you turn this on, they are left out, and birthdays are mentioned without the date.', zh: '命盘依据可能透露生日。不打开时不显示也不导出，正文提到生日也不写日期。' },
   groupRemoveOne: { en: 'Take one person out', zh: '去掉一个人' },
   groupRemoveOneAsk: { en: 'Their part, their pairs and every sentence that names them go, here and on the server. This cannot be undone.', zh: '会删去写这个人的部分、与其相关的配对，以及提到其名字的每一句话，本机和服务器都删。不能恢复。' },
   groupRemoveAsk: { en: 'Delete this group reading for good? It goes from this device and from the server.', zh: '永久删除这份合读？本机和服务器上的都会删除。' },

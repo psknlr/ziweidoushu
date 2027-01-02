@@ -7,7 +7,7 @@
  * until the text has arrived, and the finished reading does not hold them. Another account on the same browser does not
  * see any of it.
  */
-import { MEMBERS, groupArea, groupEvidence, namesPut, withoutMember, type BirthInput, type GroupFacts, type GroupKind, type GroupReport, type MemberKey, type ReportLang, type TimeCertainty } from '@ziwei/core';
+import { MEMBERS, groupArea, groupEvidence, namesPut, withoutBirthdays, withoutMember, type BirthInput, type GroupFacts, type GroupKind, type GroupReport, type MemberKey, type ReportLang, type TimeCertainty } from '@ziwei/core';
 import { localStore } from './local-store.js';
 import { noteNewYear } from './newyear-status.js';
 import { aboutText, FRAMING, NOT_MEDICAL, type Asked, type EndReason } from './newyear.js';
@@ -146,7 +146,7 @@ export async function takeOut(id: string, key: MemberKey): Promise<boolean> {
 export function groupText(g: Pick<SavedGroup, 'lang' | 'names' | 'facts' | 'report' | 'at'>, basis = false): string {
   const { lang, report: r, facts } = g;
   const zh = lang === 'zh';
-  const say = (t: string): string => namesPut(t, g.names);
+  const say = (t: string): string => namesPut(basis ? t : withoutBirthdays(t, facts, lang), g.names);
   const by = new Map(groupEvidence(facts).map((f) => [f.id, f.said[lang]]));
   const rests = (refs: string[]): string => (basis ? refs.flatMap((id) => by.get(id) ?? []).map((x) => `> ${x}`).join('\n') : '');
   const pairs = new Map(facts.pairs.map((p) => [p.id, p]));

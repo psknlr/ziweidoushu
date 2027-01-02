@@ -7,7 +7,7 @@
  * pictures gone, what is left is headings, paragraphs and lists in reading order.
  */
 import type { MouseEvent, ReactNode } from 'react';
-import { LEANING, glanceOf, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type Beside, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
+import { LEANING, glanceOf, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type Beside, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, withoutBirthdays, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
 import type { SavedReading } from '../../lib/newyear.js';
 import type { Look } from '../../lib/keepsake.js';
 import { OldPassages } from './Classics.js';
@@ -369,7 +369,7 @@ export interface GroupScrollProps {
 
 export function GroupScroll({ lang, look, report, facts, names, at, basis, now = 0 }: GroupScrollProps) {
   const zh = lang === 'zh';
-  const say = (t: string): string => namesPut(t, names);
+  const say = (t: string): string => namesPut(basis ? t : withoutBirthdays(t, facts, lang), names);
   const list = (keys: MemberKey[]): string => keys.map((k) => say(`{${k}}`)).join(zh ? '、' : ', ');
   const by = new Map(groupEvidence(facts).map((f) => [f.id, f]));
   const rests = (refs: string[]) => basis && <Basis lang={lang} facts={refs.flatMap((id) => by.get(id) ?? []).map((f) => ({ ...f, said: { zh: say(f.said.zh), en: say(f.said.en) } }))} />;

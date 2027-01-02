@@ -2,7 +2,7 @@
 import { createElement as h } from 'react';
 import { renderToStaticMarkup as draw } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { FROM_REPORT, TOPICS, ZiweiEngine, askWith, asksOf, glanceOf, newYearFacts, yearBook, yearFacts, type BirthInput, type NewYearFacts, type ReportLang } from '@ziwei/core';
+import { FROM_REPORT, TOPICS, ZiweiEngine, askWith, asksOf, glanceOf, withoutBirthdays, newYearFacts, yearBook, yearFacts, type BirthInput, type NewYearFacts, type ReportLang } from '@ziwei/core';
 import { ROMANCE_WORDS } from '../../../packages/core/src/newyear/facts.js';
 import { GroupScroll, YearScroll } from '../src/components/newyear/Scroll.js';
 import { SAMPLE_REPORT, sampleFacts } from '../src/components/newyear/sample.js';
@@ -97,12 +97,27 @@ describe('the year on one page', () => {
     for (const lang of LANGS) {
       const facts = sampleGroupFacts();
       const group = { lang, names: SAMPLE_NAMES[lang], facts, report: SAMPLE_GROUP_REPORT[lang], at: 0 };
-      const page = (basis: boolean) => plain(draw(h(GroupScroll, { lang, look: 'parchment', report: group.report, facts, names: group.names, basis }))).split(lang === 'zh' ? '新年好' : 'Happy New Year')[0]!;
+      const page = (basis: boolean) => plain(draw(h(GroupScroll, { lang, look: 'parchment', report: group.report, facts, names: group.names, basis })));
       const dated = facts.members.flatMap((m) => glanceOf(m.facts, lang)).filter((r) => r.system === 'western' && /\d+ 日起|from [A-Z]\w+ \d/.test(r.says));
       expect(dated.length).toBeGreaterThan(0);
       for (const r of dated) { expect(page(true)).toContain(r.says); expect(page(false)).not.toContain(r.says); expect(groupText(group, true)).toContain(r.says); expect(groupText(group, false)).not.toContain(r.says); }
+      const birthdays = lang === 'zh' ? /(?<!\d)(3 月 1[12] 日|11 月 2[67] 日)/ : /(March 1[12]|November 2[67])(?!\d)/;
+      for (const text of [page(false), groupText(group, false)]) expect(text).not.toMatch(birthdays);
+      for (const text of [page(true), groupText(group, true)]) expect(text).toMatch(birthdays);
       for (const m of facts.members) for (const r of glanceOf(m.facts, lang, { dates: false })) expect(r.says).not.toMatch(/\d 日|(January|February|March|April|May|June|July|August|September|October|November|December) \d/);
     }
+  });
+  test('calls a birthday by its name, however the date is written, and leaves every other day alone', () => {
+    const facts = sampleGroupFacts();
+    const en = (t: string) => withoutBirthdays(t, facts, 'en');
+    const zh = (t: string) => withoutBirthdays(t, facts, 'zh');
+    for (const t of ['from March 12 on', 'from Mar 12 on', 'from Mar. 12th on', 'from 12 March on', 'from March 12, 2027 on']) expect(en(t)).toBe('from {A}’s birthday on');
+    for (const t of ['3 月 12 日起', '3月12日起', '三月十二日起', '2027 年 3 月 12 日起']) expect(zh(t)).toBe('{A}生日起');
+    expect(zh('十一月二十七日，再看一次。')).toBe('{B}生日，再看一次。');
+    expect(en('March 11 is free. Until March 11, wait.')).toBe('The day before {A}’s birthday is free. Until {A}’s birthday, wait.');
+    expect(en('{A}’s birthday (March 12) and {B}’s, November 27.')).toBe('{A}’s birthday and {B}’s.');
+    expect(zh('{A}生日（3 月 12 日）和 11 月 27 日生日的{B}')).toBe('{A}生日和生日的{B}');
+    for (const t of ['March 1 and March 120', 'February 4 and 6, March 2', '13 月 12 日', '3 月 1 日、3 月 2 日、二月四日', '十三月十二日']) { expect(en(t)).toBe(t); expect(zh(t)).toBe(t); }
   });
   test('is in the sheet, in its list of contents and in the text file, for one and for several', () => {
     for (const lang of LANGS) {
