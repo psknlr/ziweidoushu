@@ -312,6 +312,20 @@ price are one of them; anything else is never shown. To open checkout:
 TaoChronos must be able to spend them first (its relay binds the class `ZixiPayments` of this Worker). **Never rename the
 class or the Worker.**
 
+### TaoChronos points
+
+`chat.impf.ai` sells points and spends them on questions. Its relay reaches them through the class `ZixiPayments`, naming the
+unit `POINT`; no HTTP route here does. They use the merchant account and keys the New Year readings have, a product of their own,
+and the same journal: one request number for one top-up and one for one answer, a debit never repeated, only looked up.
+How often a person topped up is the points Alipay granted them in all, divided by the points of one top-up, so **never change the
+points of the option once it has sold**: another amount is another product. Bonus points are TaoChronos's own and kept in its relay.
+
+1. In Alipay, one product: billing `QUANTITY`, unit `POINT`, exactly one option: 50 points for 9.9. Never one of the New Year four:
+   with one of those, nothing is sold.
+2. In Cloudflare, one secret of the Worker `zixi`: `TAO_POINTS_PRODUCT_ID`. Saving it opens top-ups. A product whose
+   points or price are not `TAO_POINTS_TOPUP`, or with a second option, is never sold.
+3. To pause, `TAO_POINTS_MODE = "drain"`.
+
 ## Everyday questions from the app
 
 **The rule.** In the installed app (Android, iOS), a signed-in person's *everyday* questions go from the phone

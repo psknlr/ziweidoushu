@@ -13,6 +13,11 @@ export interface PackEnv extends Partial<AlipayConfig> {
   /** Absent = off. inspect = one read-only account. drain = no new sales. */
   ZIXI_PAY_MODE?: string;
   ZIXI_PAY_TEST_USER?: string;
+  /** TaoChronos points: a product of its own, counted in points, never one of the New Year four. Without it nothing is sold.
+   * TAO_POINTS_MODE (wrangler.toml [vars]) is live or drain; TAO_POINTS_TOPUP is the one top-up, as points:price in CNY. */
+  TAO_POINTS_PRODUCT_ID?: string;
+  TAO_POINTS_MODE?: string;
+  TAO_POINTS_TOPUP?: string;
   ZIXI_NY_INSPECT_PRODUCTS?: string; // protected list, read-only unless the entire set is pinned separately
   /** Distinct, deliberately configured New Year product bindings. Never inherit the TaoChronos switch. */
   ZIXI_NY_PAY_MODE?: string;
@@ -49,8 +54,16 @@ export interface PackConfig extends AlipayConfig {
   mode: Mode;
   tiers: PackTier[];
   newYear?: boolean;
+  /** Absent = COUNT, one use at a time. POINT: the relay names how many points an answer costs. */
+  unit?: 'POINT';
 }
 type Call = (action: AlipayAction, biz: RecordData) => Promise<RecordData>;
+type Provider = (cfg: PackConfig, action: AlipayAction, biz: RecordData) => Promise<RecordData>;
+const unitOf = (cfg: PackConfig) => cfg.unit ?? 'COUNT';
+/** The most one answer may cost, whatever a caller asks for. */
+const MOST_POINTS = 1000;
+/** Where Alipay sends a person who topped up on TaoChronos. */
+const TAOCHRONOS = 'https://chat.impf.ai/?points=return';
 const CALLBACK = 'https://zixi.impf.ai/?view=you&zixi_pay=return';
 const USER = /^usr_[0-9a-z]{26}$/;
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
@@ -72,6 +85,34 @@ export function packConfig(env: PackEnv): PackConfig | null {
   return { mode, outProductId, tiers, ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY, ALIPAY_PUBLIC_KEY };
 }
 
+/** TaoChronos's points, on the merchant account the New Year readings are sold with. Off unless its product is its own. */
+export function pointsConfig(env: PackEnv): PackConfig | null {
+  const { ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY, ALIPAY_PUBLIC_KEY, TAO_POINTS_MODE: mode } = env;
+  const outProductId = env.TAO_POINTS_PRODUCT_ID?.trim();
+  if ((mode !== 'live' && mode !== 'drain') || !ALIPAY_APP_ID || !ALIPAY_PRIVATE_KEY || !ALIPAY_PUBLIC_KEY) return null;
+  if (!str(outProductId, 128) || !/^[\w-]+$/.test(outProductId)) return null;
+  const readings = [env.ZIXI_PAY_PRODUCT_ID, ...(env.ZIXI_NY_INSPECT_PRODUCTS ?? '').split(',')].map((id) => id?.trim());
+  if (readings.includes(outProductId)) return null;
+  const tiers = packTiers(env.TAO_POINTS_TOPUP);
+  // One amount to a product, as the readings have it: what Alipay granted in all then also says how often a person topped up.
+  return tiers?.length !== 1 ? null : { mode, outProductId, tiers, unit: 'POINT', ALIPAY_APP_ID, ALIPAY_PRIVATE_KEY, ALIPAY_PUBLIC_KEY };
+}
+
+// Retry only reads and the already-journalled link request. A purchase retry uses
+// the exact same beneficiary, SKU, callback and out_request_no. Never retry a debit.
+export async function reliableCall(provider: Provider, cfg: PackConfig, action: AlipayAction, biz: RecordData): Promise<RecordData> {
+  const link = action === 'purchase.create' && typeof biz.out_request_no === 'string';
+  if (!(link || action === 'charge.query' || action === 'quota.query')) return provider(cfg, action, biz);
+  try {
+    const r = await provider(cfg, action, biz);
+    if (r.code !== '20000' && !(link && r.sub_code === 'NOW_PAY_PURCHASE_LINK_CREATING')) return r;
+  } catch (e) {
+    if (!(e instanceof GatewayError) || !/^(?:timeout|network|http_(?:408|502|503|504|500))$/.test(e.stage)) throw e;
+  }
+  await new Promise<void>(resolve => setTimeout(resolve, 220 + Math.floor(Math.random() * 180)));
+  return provider(cfg, action, biz);
+}
+
 type Reply = { status: number; body: RecordData };
 const ok = (body: RecordData): Reply => ({ status: 200, body });
 const fail = (error: string, status = 409): Reply => ({ status, body: { error } });
@@ -91,7 +132,7 @@ export async function catalogue(call: Call, cfg: PackConfig) {
   const r = await call('charge.query', { out_product_id: cfg.outProductId });
   if (r.code !== '10000' || !str(r.capability_status, 32)) throw businessFailure(r, 'catalog_fields');
   const options: { skuId: string; name: string; amount: number; price: string }[] = [];
-  const isCount = r.billing_mode === 'QUANTITY' && r.quota_unit === 'COUNT';
+  const isCount = r.billing_mode === 'QUANTITY' && r.quota_unit === unitOf(cfg);
   if (isCount && Array.isArray(r.charging_options)) {
     for (const o of r.charging_options as unknown[]) {
       if (!obj(o) || !str(o.sku_id, 32) || !str(o.display_name, 128) || !str(o.price, 32) ||
@@ -109,16 +150,16 @@ export async function catalogue(call: Call, cfg: PackConfig) {
   const missing = cfg.tiers.filter((t) => !offered.some((o) => o.amount === t.amount));
   const unexpected = options.filter((o) => !offered.includes(o));
   const sale = cfg.mode === 'live' && r.capability_status === 'ENABLED' && isCount && offered.length > 0 &&
-    (!cfg.newYear || (Array.isArray(r.charging_options) && r.charging_options.length === 1 && offered.length === 1));
+    (!(cfg.newYear || cfg.unit) || (Array.isArray(r.charging_options) && r.charging_options.length === 1 && offered.length === 1));
   // management_url and product_icon_url are never passed to the browser.
   return { productName: str(r.product_name, 32) ? r.product_name : '', status: r.capability_status,
     inspect: cfg.mode === 'inspect', billingMode: r.billing_mode, quotaUnit: r.quota_unit, sale, options: sale ? offered : cfg.mode === 'inspect' ? options : [],
     ...(cfg.mode === 'inspect' ? { missing, unexpected: unexpected.map((o) => o.skuId) } : {}) };
 }
 
-async function balance(call: Call, identity: RecordData) {
+async function balance(call: Call, identity: RecordData, unit: 'COUNT' | 'POINT' = 'COUNT') {
   const r = await call('quota.query', identity);
-  if (r.code !== '10000' || r.quota_unit !== 'COUNT' || !count(r.total) || !count(r.used) || !count(r.remaining) ||
+  if (r.code !== '10000' || r.quota_unit !== unit || !count(r.total) || !count(r.used) || !count(r.remaining) ||
       r.remaining + r.used > r.total || !Number.isFinite(validTime(r.as_of_time))) throw businessFailure(r, 'balance_fields');
   // Reserved quota is neither available nor used.
   return { remaining: r.remaining, used: r.used, total: r.total, asOf: r.as_of_time };
@@ -150,15 +191,15 @@ function purchaseLinks(r: RecordData): Reply {
 }
 
 export type DebitResult =
-  | { state: 'succeeded'; requestNo: string; consumed: 1; remainingAtDebit?: number; updatedAt?: string }
+  | { state: 'succeeded'; requestNo: string; consumed: number; remainingAtDebit?: number; updatedAt?: string }
   | { state: 'failed' | 'insufficient' | 'pending'; requestNo: string };
 
-function resultOf(r: RecordData, requestNo: string, initial: boolean): DebitResult {
+function resultOf(r: RecordData, requestNo: string, initial: boolean, unit: string, amount: number): DebitResult {
   if (r.code === '10000') {
     if (r.consume_status === 'FAILED') return { state: 'failed', requestNo };
-    if (r.consume_status === 'SUCCEEDED' && r.quota_unit === 'COUNT' && r.consumed === 1 &&
+    if (r.consume_status === 'SUCCEEDED' && r.quota_unit === unit && r.consumed === amount &&
         (r.remaining === undefined || count(r.remaining))) {
-      return { state: 'succeeded', requestNo, consumed: 1, remainingAtDebit: r.remaining as number | undefined,
+      return { state: 'succeeded', requestNo, consumed: amount, remainingAtDebit: r.remaining as number | undefined,
         updatedAt: str(r.update_time, 32) ? r.update_time : undefined };
     }
   } else if (initial && r.sub_code === 'NOW_PAY_QUOTA_INSUFFICIENT') return { state: 'insufficient', requestNo };
@@ -204,15 +245,22 @@ export class CountLedger {
   async run(task: Task, user: string, input: RecordData = {}): Promise<Reply> {
     if (!USER.test(user)) return fail('user', 400);
     const identity = { out_product_id: this.cfg.outProductId, external_buyer_id: user };
-    if (task === 'quota') return ok(await balance(this.call, identity));
+    if (task === 'quota') {
+      const q = await balance(this.call, identity, unitOf(this.cfg));
+      // Only what Alipay has granted counts as a top-up: not a link, not a return to the page.
+      return ok(this.cfg.unit ? { ...q, topUps: Math.floor(q.total / this.cfg.tiers[0]!.amount) } : q);
+    }
     if (task === 'catalog') return ok(await catalogue(this.call, this.cfg));
     const buy = task === 'purchase';
     if ((this.cfg.mode !== 'live' && buy) || (this.cfg.mode === 'inspect' && task === 'redeem')) return fail('unavailable');
     if (!str(input.requestId, 96) || !(buy ? UUID : DELIVERY).test(input.requestId)) return fail('id', 400);
-    if (buy && !this.cfg.newYear && !str(input.skuId, 32)) return fail('sku', 400);
+    const points = this.cfg.unit === 'POINT';
+    if (points && buy && (!count(input.amount) || !str(input.price, 12))) return fail('fields', 400);
+    if (points && task === 'redeem' && (!count(input.amount) || input.amount < 1 || input.amount > MOST_POINTS)) return fail('amount', 400);
+    if (buy && !this.cfg.newYear && !points && !str(input.skuId, 32)) return fail('sku', 400);
     if (task === 'redeem' && (!str(input.reason, 256) || /[\u0000-\u001f]/.test(input.reason))) return fail('reason', 400);
     const id = (buy ? 'p:' : 'c:') + input.requestId;
-    const signature = JSON.stringify([user, input.skuId, input.reason]);
+    const signature = JSON.stringify([user, input.skuId, input.reason, input.amount, input.price]);
     const active = this.active.get(id);
     if (active) {
       if (active.user !== user) return fail('conflict');
@@ -220,7 +268,8 @@ export class CountLedger {
       if (task === 'refresh' || active.signature === signature) return active.work;
       if (task === 'redeem' && active.lookup) {
         const prior = this.read(id);
-        if (prior && this.match(prior, user).consume_reason === input.reason) return active.work;
+        const args = prior && this.match(prior, user);
+        if (args && args.consume_reason === input.reason && args.amount === this.uses(input)) return active.work;
       }
       return fail('conflict');
     }
@@ -229,20 +278,26 @@ export class CountLedger {
     try { return await work; } finally { this.active.delete(id); }
   }
 
+  /** What one answer takes. Only points have a cost of their own; a use is one use. */
+  private uses(input: RecordData): number { return this.cfg.unit === 'POINT' ? input.amount as number : 1; }
+
   private async perform(task: Task, id: string, identity: RecordData, input: RecordData): Promise<Reply> {
     const old = this.read(id);
     const orig = old && this.match(old, String(identity.external_buyer_id));
-    if (orig && ((task === 'purchase' && !this.cfg.newYear && orig.sku_id !== input.skuId) ||
-        (task === 'redeem' && orig.consume_reason !== input.reason))) return fail('conflict');
+    if (orig && ((task === 'purchase' && !this.cfg.newYear && this.cfg.unit !== 'POINT' && orig.sku_id !== input.skuId) ||
+        (task === 'redeem' && (orig.consume_reason !== input.reason || orig.amount !== this.uses(input))))) return fail('conflict');
     if (task === 'purchase') {
       if (old?.receipt && JSON.parse(old.receipt).expiresAt <= Date.now()) return fail('expired');
       const catalog = await catalogue(this.call, this.cfg);
       if (!catalog.sale) return fail('unavailable');
       // Each pinned New Year product has exactly one verified option. Select it here,
       // inside the journal, without a second round trip. Never change a retry's SKU.
-      const skuId = this.cfg.newYear ? catalog.options[0]?.skuId : input.skuId;
+      // A top-up names its points and the price the person was shown: the option must have both.
+      const points = this.cfg.unit === 'POINT';
+      const skuId = this.cfg.newYear ? catalog.options[0]?.skuId
+        : points ? catalog.options.find((o) => o.amount === input.amount && samePrice(o.price, String(input.price)))?.skuId : input.skuId;
       if (!skuId || (orig && orig.sku_id !== skuId) || !catalog.options.some((s) => s.skuId === skuId)) return fail('sku_unavailable');
-      const args = orig ?? { ...identity, out_request_no: 'buy_' + crypto.randomUUID(), sku_id: skuId, callback_url: this.cfg.newYear ? 'https://zixi.impf.ai/?view=you&ny_pay=return' : CALLBACK };
+      const args = orig ?? { ...identity, out_request_no: 'buy_' + crypto.randomUUID(), sku_id: skuId, callback_url: this.cfg.newYear ? 'https://zixi.impf.ai/?view=you&ny_pay=return' : points ? TAOCHRONOS : CALLBACK };
       if (!old) this.save(id, args, 0);
       // Keep purchase tokens out of storage. The same key always addresses the same provider intent.
       const result = purchaseLinks(await this.call('purchase.create', args));
@@ -255,9 +310,9 @@ export class CountLedger {
     if (old?.receipt) return ok(JSON.parse(old.receipt));
     if (!old && task === 'refresh') return fail('not_found', 404);
     if (!old) {
-      const q = await balance(this.call, identity);
-      if (q.remaining < 1) return fail('insufficient', 402);
-      this.save(id, { ...identity, out_request_no: 'use_' + crypto.randomUUID(), amount: 1, consume_reason: input.reason },
+      const q = await balance(this.call, identity, unitOf(this.cfg));
+      if (q.remaining < this.uses(input)) return fail('insufficient', 402);
+      this.save(id, { ...identity, out_request_no: 'use_' + crypto.randomUUID(), amount: this.uses(input), consume_reason: input.reason },
         Date.now() + DELAYS[0]);
       // A crash after upstream success must not strand a debit without a scheduled lookup.
       await this.arm();
@@ -270,7 +325,7 @@ export class CountLedger {
     try {
       const data = old ? await this.call('quota.refresh', { ...identity, out_request_no: requestNo })
         : await this.call('quota.verify', args);
-      result = resultOf(data, requestNo, !old);
+      result = resultOf(data, requestNo, !old, unitOf(this.cfg), Number(args.amount));
     } catch { /* unknown is not failed; never generate a second debit */ }
     if (result.state !== 'pending') {
       this.db.exec('UPDATE pack_ops SET receipt=?, due=0 WHERE id=?', JSON.stringify(result), id);
@@ -311,6 +366,9 @@ type AlarmStorage = { sql: Sql; setAlarm(due: number): Promise<void> };
 /** No public route into this object. Its namespace is selected from the verified login. */
 export class ZixiPayments {
   private readonly ledger: CountLedger | null;
+  private readonly points: CountLedger | null;
+  /** The catalogue of points, kept half a minute while it is on sale. A top-up always asks Alipay afresh. */
+  private offer?: { until: number; reply: Reply };
   private readonly env: PackEnv;
   private since = 0;
   private hits = 0;
@@ -320,21 +378,31 @@ export class ZixiPayments {
     const cfg = packConfig(env);
     this.ledger = cfg ? new CountLedger(state.storage.sql, cfg,
       (action, biz) => callAlipay(cfg, action, biz), (due) => state.storage.setAlarm(due)) : null;
+    // One journal settles in an object, never two: points wait until the packs of the old switch are closed.
+    const points = cfg && cfg.mode !== 'inspect' ? null : pointsConfig(env);
+    this.points = points ? new CountLedger(state.storage.sql, points,
+      (action, biz) => reliableCall(callAlipay, points, action, biz), (due) => state.storage.setAlarm(due)) : null;
   }
 
   async fetch(request: Request): Promise<Response> {
-    if (!this.ledger || request.method !== 'POST') return json(disabled());
-    const { task, user, input } = (await request.json()) as { task: Task; user: string; input: RecordData };
-    if (this.env.ZIXI_PAY_MODE === 'inspect' && user !== this.env.ZIXI_PAY_TEST_USER) return json(disabled());
+    if (request.method !== 'POST') return json(disabled());
+    // Only TaoChronos's relay names a unit (its service binding). No HTTP route of this Worker passes one on.
+    const { task, user, input, unit } = (await request.json()) as { task: Task; user: string; input: RecordData; unit?: string };
+    const points = unit === 'POINT';
+    const ledger = points ? this.points : this.ledger;
+    if (!ledger) return json(disabled());
+    if (!points && this.env.ZIXI_PAY_MODE === 'inspect' && user !== this.env.ZIXI_PAY_TEST_USER) return json(disabled());
     if (!['purchase', 'catalog', 'quota', 'redeem', 'refresh'].includes(task)) return json(disabled());
     if (Date.now() - this.since >= 60_000) { this.since = Date.now(); this.hits = 0; }
     if (++this.hits > 36) return json(fail('rate_limited', 429));
     try {
-      const reply = await this.ledger.run(task, user, input);
-      if (task === 'catalog' && reply.body.inspect === true && inspectionIds(this.env)) reply.body.inspectOthers = true;
+      if (points && task === 'catalog' && this.offer && Date.now() < this.offer.until) return json(this.offer.reply);
+      const reply = await ledger.run(task, user, input);
+      if (points && task === 'catalog') this.offer = reply.body.sale === true ? { until: Date.now() + 30_000, reply } : undefined;
+      if (!points && task === 'catalog' && reply.body.inspect === true && inspectionIds(this.env)) reply.body.inspectOthers = true;
       return json(reply);
     } catch (e) {
-      if (this.env.ZIXI_PAY_MODE === 'inspect' && user === this.env.ZIXI_PAY_TEST_USER &&
+      if (!points && this.env.ZIXI_PAY_MODE === 'inspect' && user === this.env.ZIXI_PAY_TEST_USER &&
           (task === 'catalog' || task === 'quota')) {
         const stage = e instanceof GatewayError ? e.stage : 'ledger';
         return json({ status: 503, body: { error: 'pay_unconfirmed', inspection: stage } });
@@ -345,7 +413,8 @@ export class ZixiPayments {
   }
 
   async alarm(): Promise<void> {
-    if (this.env.ZIXI_PAY_MODE !== 'inspect') await this.ledger?.reconcile();
+    if (this.points) await this.points.reconcile();
+    else if (this.env.ZIXI_PAY_MODE !== 'inspect') await this.ledger?.reconcile();
   }
 }
 
