@@ -741,6 +741,8 @@ input[type='checkbox']:focus-visible { outline: 2px solid var(--accent-soft); ou
   font-family: var(--font-body); letter-spacing: 0.02em; white-space: nowrap;
   transition: color var(--dur-fast), border-color var(--dur-fast), background var(--dur-fast);
 }
+/* a label longer than a phone is wide goes onto a second line */
+.chip-btn.long { white-space: normal; max-width: 100%; min-width: 0; }
 .chip-btn:hover:not(:disabled) { color: var(--text); border-color: rgb(var(--tint-rgb) / 0.24); background: var(--surface-2); }
 .chip-btn:disabled { opacity: 0.4; cursor: default; }
 .chip-btn.active { color: #fff; border-color: rgb(var(--accent-rgb) / 0.55); background: rgb(var(--accent-rgb) / 0.18); }

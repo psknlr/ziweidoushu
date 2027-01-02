@@ -11,7 +11,7 @@ import { areaName, calledIn, type AreaId, type Beside, type BirthInput, type Lov
 import { localStore } from './local-store.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
 import { getNewYear, noteNewYear } from './newyear-status.js';
-import { classicsText, zodiacText } from './newyear-classics.js';
+import { classicsText, pageText, zodiacText } from './newyear-classics.js';
 
 export interface SavedReading { id: string; at: number; lang: ReportLang; ask: ReadingAsk; reading: NewYearReading }
 /** The chart a report is of: what a reading must be asked with again, unchanged. */
@@ -267,7 +267,7 @@ export function newCredits(user: string, earned: number): number {
 }
 
 /** What every text says of itself, once, before its first word: on the page, in the saved file and in the text file. */
-export const FRAMING: Record<ReportLang, string> = { en: 'Before you read: three traditions are used here as a mirror for thinking. Nothing below says what will happen, a shared view is no proof, and the parts on rest say nothing about your body.', zh: '读之前：这里把三种传统当作一面用来想事情的镜子。下面的话不预告会发生什么，几家说法一致也不算证明，谈作息的部分不说明身体状况。' };
+export const FRAMING: Record<ReportLang, string> = { en: 'Before you read: the traditions here are used as a mirror for thinking. Nothing below says what will happen, a shared view is no proof, and the parts on rest say nothing about your body.', zh: '读之前：这里把各家传统当作一面用来想事情的镜子。下面的话不预告会发生什么，几家说法一致也不算证明，谈作息的部分不说明身体状况。' };
 /** Said with every text on health, by the page and never by the model. */
 export const NOT_MEDICAL: Record<ReportLang, string> = {
   en: 'This is not medical advice, and no chart can show the state of anyone’s body. Please take symptoms, or anything that worries you, to a doctor.',
@@ -294,7 +294,7 @@ export function reportText(r: SavedReport): string {
   return [
     `# ${report.title}`,
     zh ? `紫析 2027 年度报告 · 内容由 AI 生成，仅供文化探索与自我思考 · ${new Date(r.at).toISOString().slice(0, 10)}` : `ZiXi 2027 annual report · AI-generated, for cultural exploration and personal reflection · ${new Date(r.at).toISOString().slice(0, 10)}`,
-    FRAMING[r.lang], ...zodiacText(r.facts.zodiac, r.lang),
+    FRAMING[r.lang], ...zodiacText(r.facts.zodiac, r.lang), ...pageText(r.facts, r.lang),
     zh ? `${r.name ? `${r.name}，` : ''}新年好。` : `Happy New Year${r.name ? `, ${r.name}` : ''}.`,
     ...report.letter, report.overlooked,
     ...(together ? [`## ${zh ? '三盘合参' : 'Three charts, read together'}`, together.opening, ...together.threads.flatMap((t) => [`### ${area(t.id)}`, t.text, t.ask, rests(threads.get(t.id) ?? [])]), together.dates] : []),

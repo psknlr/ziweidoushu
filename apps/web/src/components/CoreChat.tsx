@@ -50,7 +50,8 @@ export interface CoreChatProps {
   active: boolean;
   channel: Channel;
   /** a question handed over from another tab; sent once per nonce */
-  ask: { text: string; nonce: number } | null;
+  /** a question from another page; `draft`: it waits in the box for its writer to send */
+  ask: { text: string; nonce: number; draft?: boolean } | null;
   /** open this stored conversation (from a "finished in the background" notice) */
   openRequest: { id: string; nonce: number } | null;
   chartLoaded: boolean;
@@ -421,7 +422,7 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
       turns: [...base.turns, userTurn, ...who.ok.map((a, i): ChatTurn => ({ role: 'assistant', content: '', at: now, label: a.label, ask: asks[i] }))],
       updatedAt: laterIso(base.updatedAt, Date.parse(now)),
     };
-    const targets: RunTarget[] = who.ok.map((a, i) => ({ turnIndex: startIndex + i, run: runnerFor(a, prompt, historyFor(base, historyLabel(a)), text, asks[i]!) }));
+    const targets: RunTarget[] = who.ok.map((a, i) => ({ turnIndex: startIndex + i, run: runnerFor(a, prompt, historyFor(base, historyLabel(a)), text, asks[i]!), guard: r.domain !== 'nourish' }));
     if (!chatRuntime.start(next, targets)) return;
     stickRef.current = true;
     setShowJump(false);
@@ -435,6 +436,12 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
     if (!ask || ask.nonce === handledAsk.current || !active) return;
     handledAsk.current = ask.nonce;
     if (busy) {
+      setQuestion(ask.text);
+      return;
+    }
+    // one that only waits to be read over and sent: a new conversation, with the question in the box
+    if (ask.draft) {
+      setConv(null);
       setQuestion(ask.text);
       return;
     }
@@ -469,14 +476,14 @@ export function CoreChat({ active, channel, ask, openRequest, chartLoaded, onNav
       toast(lang === 'zh' ? `找不到「${turn.label ?? '原模型'}」的可用配置,请检查设置后重新提问` : `"${turn.label ?? 'That model'}" is not available any more. Check Settings and ask again.`, { tone: 'error' });
       return;
     }
-    const { prompt } = asked;
+    const { prompt, route: r } = asked;
     stickRef.current = true;
     setShowJump(false);
     // Continue and Retry ask the same question again: under its id, so that it is not counted again today
     const ask = turn.ask ?? newTurnId();
     // an answer first given by a model that is no longer the one here is retried by the one that is, under its own name
     const base = { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, label: answerer.label, ask } : x)) };
-    chatRuntime.start(base, [{ turnIndex: index, run: runnerFor(answerer, prompt, historyFor({ ...cur, turns: cur.turns.slice(0, u) }, resolved === 'tao' ? null : (turn.label ?? '')), userTurn.content, ask) }]);
+    chatRuntime.start(base, [{ turnIndex: index, run: runnerFor(answerer, prompt, historyFor({ ...cur, turns: cur.turns.slice(0, u) }, resolved === 'tao' ? null : (turn.label ?? '')), userTurn.content, ask), guard: r.domain !== 'nourish' }]);
   };
 
   const stop = () => {

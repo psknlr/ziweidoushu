@@ -1,5 +1,5 @@
 /** The old books in a text file, and a quotation as it is printed: the words untouched, with a mark where the book goes on. */
-import { BOOKS, CONDITION, TAI_SUI, TIER_NAME, ZODIAC_NAME, almanacOf, passageOf, type OldBook, type Passage, type ReportLang, type ZodiacView } from '@ziwei/core';
+import { BOOKS, CONDITION, TAI_SUI, TIER_NAME, YEAR_SYSTEM, ZODIAC_NAME, almanacOf, glanceOf, passageOf, type NewYearFacts, type OldBook, type Passage, type ReportLang, type ZodiacView } from '@ziwei/core';
 
 /** The title of the part, on every page and in the text file. */
 export const CLASSICS_TITLE = { en: 'A Classic-Inspired New Year’s Interpretation', zh: '循典问新年' };
@@ -36,4 +36,12 @@ export function zodiacText(view: ZodiacView | undefined, lang: ReportLang, who?:
     `${who ? '###' : '##'} ${who ? `${who} · ` : ''}${name}${who ? '' : ` · ${TIER_NAME.folk_almanac[lang]}`}`, view.notice?.[lang] ?? '',
     ...(view.also ? [] : [`${tie.folk[lang]}${zh ? '：' : ': '}${tie.means[lang]}${zh ? '。' : '.'}`, who ? '' : text.overview, view.meets?.said[lang] ?? '']),
   ];
+}
+
+/** The year on one page, as text: a line for each tradition. */
+export function pageText(facts: NewYearFacts, lang: ReportLang, who?: string): string[] {
+  const rows = glanceOf(facts, lang).filter((r) => !who || r.system !== 'zodiac');
+  if (rows.length < (who ? 1 : 2)) return [];
+  const zh = lang === 'zh';
+  return [`${who ? `### ${who} · ` : '## '}${zh ? '一页看全年' : 'The year on one page'}`, rows.map((r) => `- **${YEAR_SYSTEM[r.system][lang]}**${zh ? '：' : ': '}${r.says}${who ? '' : zh ? `（${r.span}）` : ` (${r.span})`}`).join('\n')];
 }

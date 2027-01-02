@@ -23,7 +23,7 @@ import { scenariosFor } from './scenarios.js';
 import { CLASSICS_RULE, CLASSICS_SHAPE, classicFields, classicsFor, classicsForReading, classicsWish, describeClassics, filledClassics, misquoted, putClassic, readClassics, type Chosen, type OldBook } from './classics.js';
 
 export type ReportLang = 'en' | 'zh';
-export const NEW_YEAR_PROMPT = 'ny27-8';
+export const NEW_YEAR_PROMPT = 'ny27-9';
 
 export interface NewYearArea { id: AreaId; headline: string; opportunity: string; constraint: string; action: string; example?: string; refs: string[] }
 export interface NewYearMonth { month: number; observation: string; action: string; refs: string[] }
@@ -168,6 +168,12 @@ export function describeFacts(facts: NewYearFacts, lang: ReportLang, combined = 
   ].join('\n');
 }
 
+/** How a practised reader works through a part of a text, for one person and for a group alike. */
+export const CRAFT: Bi = {
+  en: 'Work as a practised reader does. In every developed part give the judgement first, in one sentence; then the evidence it stands on; then what it looks like on an ordinary day; then what to do about it; and last, by when to look again. Open no two parts in the same way. The page prints a table of the year by the zodiac, BaZi, Zi Wei Dou Shu and Western astrology at its head: do not list those placements again, and begin from what they mean together. Before you keep a paragraph, ask whether it would still hold for someone with another chart; if it would, put in its place what only this chart gives.',
+  zh: '像有经验的命理师那样展开。每个写开的部分,先用一句话下判断,再说依据是哪一条,再说它在平常日子里是什么样子,然后说怎么做,最后说到什么时候回头看。各部分的开头不要雷同。页面卷首已经印好一张生肖、八字、紫微斗数、西方占星的四家总表:不要再把那些落点罗列一遍,直接从合在一起说明什么写起。每写完一段先问:换一张盘是不是照样说得通?如果是,就换成只有这张盘才有的内容。',
+};
+
 export const RULES: Record<ReportLang, string[]> = {
   en: [
     'You are ZiXi’s New Year editor. You write a personal letter for the year, using three chart traditions as cultural reflection: a mirror for thinking, never a forecast.',
@@ -184,6 +190,7 @@ export const RULES: Record<ReportLang, string[]> = {
     'Plain, warm, specific sentences. Explain a term the first time it appears. No slogans, no exclamation marks. Address the reader as "you" and leave out any name.',
     'The page itself says, at the head, beside the part on health and at the foot, that none of this is a prediction or a diagnosis. Do not say so again: no “this does not mean”, no “a symbol cannot tell”. Spend the words on what to do.',
     'Give each part of life a method of its own. Never hand out the same table, list or “fifteen minutes” in more than two places.',
+    CRAFT.en,
     LEXICON_RULE.en,
     CLASSICS_RULE.en,
     'Answer with one JSON object and nothing else.',
@@ -203,6 +210,7 @@ export const RULES: Record<ReportLang, string[]> = {
     '语言平实、温和、具体。术语第一次出现时顺手解释。不喊口号,不用感叹号。用"你"称呼读者,不写姓名。',
     '“这不是预言、也不是诊断”由页面在卷首、健康一节旁边和页尾统一说明,正文不要再说:不写“这并不代表……”“单凭一个符号不能断定……”。把篇幅留给具体怎么做。',
     '每个方面给一种只适合它的做法。同一张表、同一份清单、同样的“十五分钟”,全篇不得用到第三处。',
+    CRAFT.zh,
     LEXICON_RULE.zh,
     CLASSICS_RULE.zh,
     '只输出一个 JSON 对象,不要输出其他内容。',

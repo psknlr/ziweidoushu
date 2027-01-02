@@ -335,7 +335,7 @@ export function SettingsView({ preset, onPresetChange, channel, onChannelChange,
               {i === 0 && (
                 <button
                   type="button"
-                  className="chip-btn"
+                  className="chip-btn long"
                   onClick={() => updateProvider(0, { ...DEFAULT_PROVIDERS[0], apiKey: providers[0].apiKey })}
                 >
                   {t(T.restoreDefault)}

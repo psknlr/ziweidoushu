@@ -169,7 +169,7 @@ export function App() {
     if (view === 'nourish') setNourishSeen(true);
   }, [view]);
   /** 从别的页面交给紫析的一问(今日页的回想、滋养页的「问问紫析」) */
-  const [coreAsk, setCoreAsk] = useState<{ text: string; nonce: number } | null>(null);
+  const [coreAsk, setCoreAsk] = useState<{ text: string; nonce: number; draft?: boolean } | null>(null);
   const [coreRequest, setCoreRequest] = useState<{ id: string; nonce: number } | null>(null);
 
   // TaoChronos 账户:本站有账户服务时(zixi.impf.ai)看一眼是否已登录,并取登录页需要的配置
@@ -339,6 +339,16 @@ export function App() {
     (text: string) => {
       setChatDomain('core');
       setCoreAsk({ text, nonce: Date.now() });
+      setView('chat');
+    },
+    [setView],
+  );
+
+  /** 把问题放进对话框,由用户自己发送(年报的"接着问":不替人花掉当天的提问次数) */
+  const draftCore = useCallback(
+    (text: string) => {
+      setChatDomain('core');
+      setCoreAsk({ text, nonce: Date.now(), draft: true });
       setView('chat');
     },
     [setView],
@@ -712,7 +722,7 @@ export function App() {
                 />
               </div>
             ) : discoverSection === 'newyear' ? (
-              <NewYearView profiles={profiles} lastInput={lastInput} preset={preset} contact={CONTACT_EMAIL} onNavigate={navigate} />
+              <NewYearView profiles={profiles} lastInput={lastInput} preset={preset} contact={CONTACT_EMAIL} onNavigate={navigate} onAsk={draftCore} />
             ) : discoverSection === 'tarot' ? (
               <TarotView active={view === 'discover'} onAsk={askCore} />
             ) : (

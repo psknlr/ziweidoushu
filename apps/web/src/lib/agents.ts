@@ -8,7 +8,7 @@
  * The one rule every path keeps: cultural interpretation (birth chart, BaZi, zodiac, solar terms, constitution,
  * Tarot) never decides anything about health, physiology, calories or therapeutic diets.
  */
-import { tarotRules } from '@ziwei/core';
+import { carried, tarotRules } from '@ziwei/core';
 import type { Text } from './i18n.js';
 
 export type AgentId = 'core' | 'ziwei' | 'bazi' | 'astro' | 'tarot' | 'life' | 'memory' | 'nutrition' | 'meal' | 'food' | 'tcm' | 'fit' | 'safety' | 'evidence' | 'local';
@@ -55,6 +55,8 @@ export interface Route {
   movement: boolean;
   /** the message carries a spread drawn by the app's Tarot engine */
   spread: boolean;
+  /** the message carries lines of a New Year page, which the answer keeps to */
+  page?: boolean;
 }
 
 const has = (text: string, words: readonly string[]) => words.some((w) => (/^[\x00-\x7f]+$/.test(w) ? new RegExp(`(^|[^a-z])${w}`).test(text) : text.includes(w)));
@@ -86,15 +88,17 @@ const MOVEMENT = ['exercise', 'workout', 'training', 'gym', 'running', 'steps', 
  * Decide which domain a question belongs to. Nutrition wins over chart and over a bare mention of Tarot when
  * both appear, so a health question is never answered from a chart or a card. A message that carries a spread
  * drawn by the app is a Tarot reading; its card lines are the engine's text, not the person's words, so they are
- * left out when the question is checked for food, medical or movement words.
+ * left out when the question is checked for food, medical or movement words. So are the lines a question carries over
+ * from a New Year page (@ziwei/core: carried).
  */
 export function route(question: string): Route {
-  const lines = question.split('\n');
+  const page = carried(question);
+  const lines = (page?.asked ?? question).split('\n');
   const spread = lines.some((l) => SPREAD_LINE.test(l.trim()));
-  const text = (spread ? lines.filter((l) => !SPREAD_LINE.test(l.trim())).join('\n') : question).toLowerCase();
+  const text = (spread ? lines.filter((l) => !SPREAD_LINE.test(l.trim())).join('\n') : lines.join('\n')).toLowerCase();
   const exercise = has(text, EXERCISE);
   const nourish = has(text, NOURISH);
-  const chart = has(text, CHART);
+  const chart = !!page || has(text, CHART);
   const tarot = spread || has(text, TAROT);
   const medical = has(text, MEDICAL);
   const movement = exercise || has(text, MOVEMENT);
@@ -108,7 +112,7 @@ export function route(question: string): Route {
   if (movement && !agents.includes('fit')) agents.push('fit');
   if (!agents.includes('safety')) agents.push('safety');
   agents.push('memory');
-  return { domain, agents, mixesChartAndHealth: (chart || tarot) && (nourish || medical), medical, crisis, movement, spread };
+  return { domain, agents, mixesChartAndHealth: (chart || tarot) && (nourish || medical), medical, crisis, movement, spread, page: !!page };
 }
 
 export interface CorePromptInput {
@@ -199,6 +203,12 @@ export function buildCorePrompt(input: CorePromptInput): string {
           : '## Note\nThe person’s question touches health, food or a medical matter. Say plainly that tarot cannot answer that kind of question, and draw no health conclusion from a card; for a medical question suggest a doctor or another professional, and for a food question say they can ask ZiXi’s Nourish side separately, which answers from nutrition science only. The cards may still be used to reflect on how the person is approaching the matter.',
       );
     }
+  } else if (r.domain === 'chart' && r.page) {
+    parts.push(
+      zh
+        ? '## 二〇二七年\n对方从紫析的年度读法带来一个问题,消息末尾列出了依据。只用这些依据,不要添加任何星曜、宫位、四柱、行星位置、日期或古书引文;依据里没有的,直说没有。顺序:先用一两句回答问题,再说明依据的是哪一条,然后给两三个具体可行的步骤,各配一个时间;最后说明什么情况下值得回头再看。不预言事情,不谈疾病与身体部位,不给投资或法律结论;涉及健康时请对方去看医生。'
+        : '## The year 2027\nThe person brings a question from ZiXi’s reading of the year, and the lines it rests on stand at the end of the message. Use only those lines. Add no star, palace, pillar, planetary position, date or quotation from an old book; where the lines do not say, say so. In this order: answer in one or two sentences, name the line the answer rests on, give two or three concrete steps with a time for each, and say when it is worth looking again. Predict no event, say nothing of illness or parts of the body, and give no investment or legal verdict; for anything about health, suggest a doctor.',
+    );
   } else if (r.domain === 'chart') {
     parts.push(
       zh
