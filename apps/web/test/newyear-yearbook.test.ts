@@ -12,6 +12,7 @@ import { answeredByPhone } from '../src/lib/direct-model.js';
 import { ChatRuntime } from '../src/lib/chat-runtime.js';
 import { ChatStore, createMemoryStorage, newConversation } from '../src/lib/chat-store.js';
 import { pageText } from '../src/lib/newyear-classics.js';
+import { groupText } from '../src/lib/newyear-group.js';
 
 const LANGS: ReportLang[] = ['en', 'zh'];
 const plain = (html: string): string => html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, '’').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
@@ -90,6 +91,17 @@ describe('the year on one page', () => {
       const own = new Map(glanceOf(sampleFacts(), lang).map((r) => [r.system, r.span]));
       for (const g of yearBook({ sign: 'ziEarthly' }, lang).glance) if (g.system !== 'western') expect(own.get(g.system), g.system).toBe(g.span);
       expect(own.get('ziwei')).toContain('2028');
+    }
+  });
+  test('names nobody’s birthday in a group while the chart details are off, on the page or in the text file', () => {
+    for (const lang of LANGS) {
+      const facts = sampleGroupFacts();
+      const group = { lang, names: SAMPLE_NAMES[lang], facts, report: SAMPLE_GROUP_REPORT[lang], at: 0 };
+      const page = (basis: boolean) => plain(draw(h(GroupScroll, { lang, look: 'parchment', report: group.report, facts, names: group.names, basis }))).split(lang === 'zh' ? '新年好' : 'Happy New Year')[0]!;
+      const dated = facts.members.flatMap((m) => glanceOf(m.facts, lang)).filter((r) => r.system === 'western' && /\d+ 日起|from [A-Z]\w+ \d/.test(r.says));
+      expect(dated.length).toBeGreaterThan(0);
+      for (const r of dated) { expect(page(true)).toContain(r.says); expect(page(false)).not.toContain(r.says); expect(groupText(group, true)).toContain(r.says); expect(groupText(group, false)).not.toContain(r.says); }
+      for (const m of facts.members) for (const r of glanceOf(m.facts, lang, { dates: false })) expect(r.says).not.toMatch(/\d 日|(January|February|March|April|May|June|July|August|September|October|November|December) \d/);
     }
   });
   test('is in the sheet, in its list of contents and in the text file, for one and for several', () => {

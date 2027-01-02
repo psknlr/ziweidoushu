@@ -18,7 +18,7 @@ import { ALMANAC_YEAR, BOOKS, DAY_2027, ROMANCE, TAI_SUI, TEN_GOD_NAME, TIER_NAM
 import type { PictureWords } from './share-picture.js';
 import { CLASSICS_TITLE, shownQuote } from './newyear-classics.js';
 
-export type LineKind = 'title' | 'old' | 'try' | 'sign';
+export type LineKind = 'title' | 'old' | 'try' | 'sign' | 'day';
 export interface ShareLine {
   id: string;
   kind: LineKind;
@@ -122,7 +122,7 @@ export function yearLines(day: StemKey | undefined, lang: ReportLang): ShareLine
   const text = day && DAY_2027[day][lang];
   if (!day || !text || !aSaying(text.line)) return [];
   const god = TEN_GOD_NAME[tenGodOf(day, 'dingHeavenly')][lang];
-  return [{ id: 'title', kind: 'sign', words: {
+  return [{ id: 'title', kind: 'day', words: {
     kicker: lang === 'zh' ? `二〇二七 · 丁未年 · ${dayName(day).zh}日主` : `2027 · Year of Ding-Wei · ${dayName(day).en} day master`,
     line: text.line, phrased: true, beside: lang === 'zh' ? `流年天干丁，对${dayName(day).zh}是${god}` : `The year’s stem, Ding, is the ${god} to ${dayName(day).en}`, besideIs: 'rendering', source: YEAR_SYSTEM.bazi[lang],
   } }];
@@ -168,7 +168,7 @@ export function pictureWords(line: ShareLine, lang: ReportLang, { who = '', code
     ...line.words,
     ...(who ? { who } : {}),
     ...(code ? { invite: zh ? '扫码，读读你的 2027' : 'Read your own 2027', host } : {}),
-    fine: sample ? (zh ? '示例，人物为虚构 · 仅供文化探索与自我思考' : 'A sample, written for an invented person') : line.kind === 'sign' && line.id === 'title' ? (zh ? '八字通行读法，文字为紫析所写 · 仅供文化探索' : 'A general BaZi reading in ZiXi’s words · for reflection') : line.kind === 'sign' ? (zh ? '民间历书说法，文字为紫析所写 · 仅供文化探索' : 'A folk almanac convention in ZiXi’s words · for reflection') : line.kind === 'old' ? (zh ? '紫析译述 · 仅供文化探索与自我思考' : 'ZiXi’s own rendering · for reflection, not prediction') : (zh ? '内容由 AI 生成 · 仅供文化探索与自我思考' : 'AI-generated · for reflection, not prediction'),
+    fine: sample ? (zh ? '示例，人物为虚构 · 仅供文化探索与自我思考' : 'A sample, written for an invented person') : line.kind === 'day' ? (zh ? '八字通行读法，文字为紫析所写 · 仅供文化探索' : 'A general BaZi reading in ZiXi’s words · for reflection') : line.kind === 'sign' ? (zh ? '民间历书说法，文字为紫析所写 · 仅供文化探索' : 'A folk almanac convention in ZiXi’s words · for reflection') : line.kind === 'old' ? (zh ? '紫析译述 · 仅供文化探索与自我思考' : 'ZiXi’s own rendering · for reflection, not prediction') : (zh ? '内容由 AI 生成 · 仅供文化探索与自我思考' : 'AI-generated · for reflection, not prediction'),
   };
 }
 

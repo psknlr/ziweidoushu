@@ -25,7 +25,7 @@ const upper = (t: string): string => t.replace(/^[a-z]/, (c) => c.toUpperCase())
 const byId = (facts: NewYearFacts): Map<string, NewYearFact> => new Map(facts.facts.map((f) => [f.id.replace(/^[A-F]:/, ''), f]));
 
 /** The year by four traditions, a row each: what it says of this chart, what that rests on, and for how long. */
-export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
+export function glanceOf(facts: NewYearFacts, lang: ReportLang, { dates = true }: { /** false: without the days that come from a birth date, which can give a birthday away */ dates?: boolean } = {}): YearRow[] {
   const zh = lang === 'zh';
   const all = byId(facts);
   const day = (d: string): string => { const [y, m, n] = d.split('-').map(Number) as [number, number, number]; const other = y === facts.year ? '' : zh ? `${y} 年 ` : `, ${y}`; return zh ? `${other}${m} 月 ${n} 日` : `${EN[m - 1]} ${n}${other}`; };
@@ -58,7 +58,7 @@ export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
         zh ? `${name}日主，流年天干是${god}。` : `A ${name} day master, to whom the year’s stem is the ${god} star.`,
         year.detail ? (zh ? `${year.detail.zh}。` : `${upper(year.detail.en)}.`) : '',
         pillars.length ? (zh ? `流年与${list(pillars)}有牵动。` : `The year stirs your ${list(pillars)} ${pillars.length > 1 ? 'pillars' : 'pillar'}.`) : '',
-        next?.from ? (zh ? `${day(next.from)}换大运，天干转为${TEN_GOD_NAME[next.fields.tenGod as TenGodKey]?.zh ?? ''}。` : `A new ten-year period begins on ${day(next.from)}, led by the ${TEN_GOD_NAME[next.fields.tenGod as TenGodKey]?.en ?? ''} star.`) : '',
+        next?.from ? (zh ? `${dates ? day(next.from) : '年内'}换大运，天干转为${TEN_GOD_NAME[next.fields.tenGod as TenGodKey]?.zh ?? ''}。` : `A new ten-year period begins ${dates ? `on ${day(next.from)}` : 'this year'}, led by the ${TEN_GOD_NAME[next.fields.tenGod as TenGodKey]?.en ?? ''} star.`) : '',
       ].filter(Boolean).join(zh ? '' : ' '),
       rests: zh ? '完整四柱与流年、大运' : 'your four pillars, the year and the ten-year period', span: solar(year),
     });
@@ -88,7 +88,7 @@ export function glanceOf(facts: NewYearFacts, lang: ReportLang): YearRow[] {
     rows.push({
       system: 'western',
       says: a && b
-        ? (zh ? `生日之前小限在${said(a)}，${day(b.from!)}起到${said(b)}。` : `Until your birthday the year is read from ${said(a)}, and from ${day(b.from!)} on from ${said(b)}.`)
+        ? (zh ? `生日之前小限在${said(a)}，${dates ? `${day(b.from!)}起` : '生日之后'}到${said(b)}。` : `Until your birthday the year is read from ${said(a)}, and ${dates ? `from ${day(b.from!)} on` : 'after it'} from ${said(b)}.`)
         : (zh ? `小限在${said(houses[0]!)}。` : `The year is read from ${said(houses[0]!)}.`),
       rests: zh ? '上升星座起算的整宫制，一岁一宫' : 'whole-sign houses from your ascendant, one for each year of age', span: zh ? `公历 ${facts.year} 年` : `the calendar year ${facts.year}`,
     });

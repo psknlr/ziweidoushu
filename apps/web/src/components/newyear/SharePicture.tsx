@@ -15,7 +15,7 @@ import { S } from './share-words.js';
 import { T } from './words.js';
 import './share.css';
 
-const kindOf = (k: LineKind, ours: boolean) => (k === 'old' ? S.kindOld : k === 'sign' ? S.kindSign : k === 'title' ? (ours ? S.kindOurs : S.kindTitle) : ours ? S.kindAgree : S.kindTry);
+const kindOf = (k: LineKind, ours: boolean) => (k === 'old' ? S.kindOld : k === 'sign' ? S.kindSign : k === 'day' ? S.kindDay : k === 'title' ? (ours ? S.kindOurs : S.kindTitle) : ours ? S.kindAgree : S.kindTry);
 const SIZE = { portrait: [S.portrait, S.portraitFor], story: [S.story, S.storyFor], square: [S.square, S.squareFor] } as const;
 
 interface Made { url: string; file: File; canvas: HTMLCanvasElement }
@@ -174,7 +174,7 @@ export default function SharePicture({ source, start, look: first, onClose }: { 
           <div className={`sh-frame ${size}${state === 'making' ? ' busy' : ''}${cleared ? '' : ' held'}`} style={{ aspectRatio: `${PICTURE_W} / ${PICTURE_H[size]}` }}>
             {made && <img src={made.url} alt={[line.words.line, line.words.source?.replace('\n', lang === 'zh' ? '，' : ', '), who].filter(Boolean).join(' · ')} />}
           </div>
-          <p className="ny-fine" role="status">{state === 'making' ? S.making[lang] : state === 'failed' ? S.failed[lang] : S.exact[lang]}{state === 'failed' && <button type="button" className="ny-text" onClick={() => setAgain((n) => n + 1)}>{S.retry[lang]}</button>}</p>
+          <p className="ny-fine" role="status">{state === 'making' ? S.making[lang] : state === 'failed' ? S.failed[lang] : (line.kind === 'day' ? S.exactDay : S.exact)[lang]}{state === 'failed' && <button type="button" className="ny-text" onClick={() => setAgain((n) => n + 1)}>{S.retry[lang]}</button>}</p>
         </div>
         <ShareForm
           source={source} lines={lines} line={line} onLine={setId} look={look} onLook={setLook} size={size} onSize={setSize} name={name} onName={setName} agreed={agreed} onAgreed={setAgreed}
@@ -198,7 +198,7 @@ export function SharePeek({ source, look, onOpen }: { source: ShareSource; look:
   const { lang } = source;
   const some = useMemo(() => {
     const all = source.lines([]);
-    return (['title', 'sign', 'old', 'try'] as const).flatMap((k) => all.find((l) => l.kind === k) ?? []).slice(0, 3);
+    return (['title', 'day', 'sign', 'old', 'try'] as const).flatMap((k) => all.find((l) => l.kind === k) ?? []).slice(0, 3);
   }, [source]);
   return <div className="sh-peek">{some.map((l) => <Peek key={`${l.id}:${look}`} line={l} lang={lang} look={look} ours={!!source.members} sample={!!source.sample} onOpen={() => onOpen(l.id)} />)}</div>;
 }

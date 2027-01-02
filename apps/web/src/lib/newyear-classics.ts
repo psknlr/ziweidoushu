@@ -39,8 +39,8 @@ export function zodiacText(view: ZodiacView | undefined, lang: ReportLang, who?:
 }
 
 /** The year on one page, as text: a line for each tradition. */
-export function pageText(facts: NewYearFacts, lang: ReportLang, who?: string): string[] {
-  const rows = glanceOf(facts, lang).filter((r) => !who || r.system !== 'zodiac');
+export function pageText(facts: NewYearFacts, lang: ReportLang, who?: string, dates = true): string[] {
+  const rows = glanceOf(facts, lang, { dates }).filter((r) => !who || r.system !== 'zodiac');
   if (rows.length < (who ? 1 : 2)) return [];
   const zh = lang === 'zh';
   return [`${who ? `### ${who} · ` : '## '}${zh ? '一页看全年' : 'The year on one page'}`, rows.map((r) => `- **${YEAR_SYSTEM[r.system][lang]}**${zh ? '：' : ': '}${r.says}${who ? '' : zh ? `（${r.span}）` : ` (${r.span})`}`).join('\n')];
