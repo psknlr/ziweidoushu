@@ -301,6 +301,8 @@ export async function newYearJob(method: string, id: string, forGood: boolean, d
     if (!res.ok && res.status !== 404) throw new Error(`jobs ${res.status}`);
     const view = res.ok ? ((await res.json()) as JobView) : null;
     const base = { id, kind: job.kind, basis: job.basis, at: job.at };
+    // shown though nothing was used for it: a stub, or a text that came after its time
+    if (job.state === 'released' && view?.state === 'completed' && view.result) return json({ ...base, state: 'completed', uncounted: true, result: view.result, until: view.until });
     if (job.state === 'released') return json({ ...base, state: 'released', reason: view?.reason ?? 'timeout', ...(view?.pickOne ? { pickOne: view.pickOne } : {}) });
     // The ledger may have committed before its acknowledgement reached the job.
     if (job.basis === 'paid' && view?.state === 'pending' && !view.needsPass) return json({ ...base, state: 'pending' });

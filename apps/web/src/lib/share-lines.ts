@@ -103,8 +103,10 @@ const own = (line: string, told: string | undefined): Pick<ShareLine, 'look'> =>
 /** The lines of one person's report, the one to open with first. `told`: what they wrote about their life; undefined: not known here. */
 export function linesOf(report: NewYearReport, facts: NewYearFacts, lang: ReportLang, told: string | undefined): ShareLine[] {
   if (facts.minor) return [];
-  const title: ShareLine[] = plainLine(report.title, lang) ? [{ id: 'title', kind: 'title', words: { kicker: KICKER.title[lang], line: report.title }, ...own(report.title, told) }] : [];
-  const tries = report.actions.flatMap((a, i): ShareLine[] => (plainLine(a.title, lang) ? [{ id: `try:${i}`, kind: 'try', words: { kicker: KICKER.try[lang], line: a.title }, ...own(a.title, told) }] : []));
+  // a line that the chart does not confirm stays with its reader
+  const unsure = new Set((report.unsure ?? []).map((u) => u.path));
+  const title: ShareLine[] = plainLine(report.title, lang) && !unsure.has('title') ? [{ id: 'title', kind: 'title', words: { kicker: KICKER.title[lang], line: report.title }, ...own(report.title, told) }] : [];
+  const tries = report.actions.flatMap((a, i): ShareLine[] => (plainLine(a.title, lang) && !unsure.has(`actions.${i}.title`) ? [{ id: `try:${i}`, kind: 'try', words: { kicker: KICKER.try[lang], line: a.title }, ...own(a.title, told) }] : []));
   return ordered([...title, ...oldLines(report.classics, lang), ...tries]);
 }
 

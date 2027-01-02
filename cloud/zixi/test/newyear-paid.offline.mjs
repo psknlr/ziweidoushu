@@ -10,15 +10,20 @@ const src = new URL('../src/', import.meta.url);
 const hooks = registerHooks({
   resolve(spec, ctx, next) {
     if (spec === '@ziwei/core') return { url: 'mock:core', shortCircuit: true };
+    if (spec === '@ziwei/knowledge') return { url: 'mock:knowledge', shortCircuit: true };
     if (spec === './newyear-ledger.js') return { url: new URL('newyear-ledger.ts', src).href, shortCircuit: true };
     return next(spec, ctx);
   },
   load(url, ctx, next) {
+    if (url === 'mock:knowledge') return { format: 'module', shortCircuit: true, source: `export const newYearLookup=()=>'';` };
     if (url === 'mock:core') return { format: 'module', shortCircuit: true, source: `
-      export const AREAS=['career'], PRESETS={sample:{}}, outOfScope=()=>false;
-      export class ZiweiEngine { fromBirth(){ return {} } }
-      export const newYearFacts=()=>({}), jsonOf=JSON.parse, readingMessages=()=>[], reportMessages=()=>[], repairNote=()=>'retry';
-      export const checkReading=(v)=>v.valid?{ok:v}:{problems:['invalid']}, checkReport=checkReading;
+      export const AREAS=['career'], PRESETS={sample:{}}, outOfScope=()=>false, GROUP_KINDS=[], GROUP_SIZE={least:2,most:6}, LOVE_SITUATIONS=[], MEMBERS=[], ageAt=()=>30, groupRefused=()=>null;
+      export class ZiweiEngine { fromBirth(){ return {} } features(){ return {} } bazi(){ return {} } astro(){ return {} } }
+      const none=()=>[], same=(v)=>v;
+      export const yearFacts=()=>({facts:[]}), chartLines=none, classicsFor=none, classicsForReading=none, classicsForGroup=none, groupFacts=()=>({}), groupMessages=none;
+      export const jsonOf=JSON.parse, readLoose=JSON.parse, paragraphsOf=none, readingMessages=none, reportMessages=none, repairNote=()=>'retry', fixNote=()=>'fix';
+      export const GROUP_KEYS=[], READING_KEYS=[], REPORT_KEYS=[], fixGroup=same, fixReading=same, fixReport=same, mendGroup=same, mendReading=same, mendReport=same;
+      export const checkReading=(v)=>v.valid?{ok:v}:{problems:['invalid']}, checkReport=checkReading, checkGroup=checkReading;
     ` };
     if (!url.startsWith(src.href) || !url.endsWith('.ts')) return next(url, ctx);
     const source = stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' });
@@ -141,8 +146,11 @@ test('a timeout before lock or deleted report prevents debit', async t => {
     else f.ledger.remove(user, report);
     await f.jobs.run();
     assert.deepEqual(f.calls, []);
-    assert.equal((await f.view()).state, 'released');
-    assert.equal(f.row().result, null);
+    // no time to write a word: nothing to show. Written, and given back meanwhile: it can be read, and nothing is debited
+    const shown = await f.view();
+    assert.equal(shown.state, expired ? 'released' : 'completed');
+    assert.equal(shown.uncounted, expired ? undefined : true);
+    assert.deepEqual(f.ledger.status(user, false, f.now).pending, []);
   }
 });
 

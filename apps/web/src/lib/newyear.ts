@@ -7,7 +7,7 @@
  * belongs to: another account on the same browser does not see it. It is in the backup file with everything else
  * (keys that begin with `ziwei.`); deleting it is for good, and does not bring the free report back.
  */
-import { areaName, calledIn, type AreaId, type BirthInput, type LoveSituation, type NewYearFacts, type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty } from '@ziwei/core';
+import { areaName, calledIn, type AreaId, type Beside, type BirthInput, type LoveSituation, type NewYearFacts, type NewYearReading, type NewYearReport, type ReadingAsk, type ReportLang, type TimeCertainty } from '@ziwei/core';
 import { localStore } from './local-store.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
 import { getNewYear, noteNewYear } from './newyear-status.js';
@@ -35,6 +35,8 @@ export interface SavedReport {
   chart: ReportChart | null;
   /** A server-matched copy can be used without transferring birth details. */
   restorable?: boolean;
+  /** Nothing was used for it: it came out as a stub, or after its time. No reading can be asked of it, and another can be made. */
+  uncounted?: true;
   facts: NewYearFacts;
   report: NewYearReport;
   readings: SavedReading[];
@@ -158,7 +160,7 @@ export async function askReading(of: SavedReport, reading: ReadingAsk, lang: Rep
 
 export const keepDraft = (draft: Draft | null): void => shelf.set((s) => ({ ...s, draft }));
 
-interface JobAnswer { restorable?: boolean; state?: string; reason?: EndReason; pickOne?: string[]; gone?: boolean; result?: { kind: string; facts: NewYearFacts; report?: NewYearReport; reading?: NewYearReading; ask?: ReadingAsk; lang: ReportLang; focus?: AreaId; model: string; at: number } }
+interface JobAnswer { restorable?: boolean; uncounted?: boolean; state?: string; reason?: EndReason; pickOne?: string[]; gone?: boolean; result?: { kind: string; facts: NewYearFacts; report?: NewYearReport; reading?: NewYearReading; ask?: ReadingAsk; lang: ReportLang; focus?: AreaId; model: string; at: number } }
 
 /** Look once at a job: its result is put on the shelf. Whether it is still under way. */
 async function look(w: Waiting): Promise<boolean> {
@@ -178,7 +180,7 @@ async function look(w: Waiting): Promise<boolean> {
     shelf.set((s) => {
       const waiting = s.waiting.filter((x) => x.id !== w.id);
       if (result.report && w.chart) {
-        const saved: SavedReport = { id: w.id, user: w.user, name: w.name, at: result.at, lang: result.lang, focus: result.focus ?? w.chart.focus, model: result.model, chart: w.chart, restorable: j.restorable, facts: result.facts, report: result.report, readings: [] };
+        const saved: SavedReport = { id: w.id, user: w.user, name: w.name, at: result.at, lang: result.lang, focus: result.focus ?? w.chart.focus, model: result.model, chart: w.chart, restorable: j.restorable, ...(j.uncounted ? { uncounted: true as const } : {}), facts: result.facts, report: result.report, readings: [] };
         return { ...s, waiting, reports: [saved, ...s.reports.filter((x) => x.id !== w.id)] };
       }
       if (!result.reading || !w.ask) return { ...s, waiting };
@@ -269,6 +271,14 @@ export const NOT_MEDICAL: Record<ReportLang, string> = {
   en: 'This is not medical advice, and no chart can show the state of anyone’s body. Please take symptoms, or anything that worries you, to a doctor.',
   zh: '这不是医疗建议，任何命盘都看不出身体状况。有不舒服，或者有担心的事，请去看医生。',
 };
+/** What is said about a text itself, for the file it is saved as. */
+export function aboutText(of: Beside, lang: ReportLang): string[] {
+  const zh = lang === 'zh';
+  return [
+    ...(of.left ? [zh ? `（有 ${of.left} 句话已略去：不预言疾病、生死、婚恋分合或钱财，不引用未经核对的古籍原文。）` : `(Left out: ${of.left} ${of.left === 1 ? 'sentence' : 'sentences'} that predicted illness, death, meeting, marrying, parting or money, or quoted an old book in unchecked words.)`] : []),
+    ...(of.unsure?.length ? [zh ? '以下几句在命盘或你填写的内容里找不到依据，请留意着读：' : 'Not confirmed by the chart details or by what you told us; read with care:', of.unsure.map((u) => `- ${u.sentence}（${u.why}）`).join('\n')] : []),
+  ];
+}
 /** A report and its readings as a text file: labelled as written by a model, with what each part rests on. */
 export function reportText(r: SavedReport): string {
   const zh = r.lang === 'zh';
@@ -290,9 +300,10 @@ export function reportText(r: SavedReport): string {
     ...(health ? [`## ${zh ? '健康' : 'Health'}`, NOT_MEDICAL[r.lang], ...health.text, health.rest, health.energy, health.tryThis, health.dates, health.ask, rests(health.refs)] : []),
     ...report.systems.flatMap((s) => [s.text, rests(s.refs)]),
     ...report.areas.flatMap((a) => [`## ${area(a.id)}: ${a.headline}`, a.opportunity, a.constraint, a.action, a.example ?? '', rests(a.refs)]),
-    ...report.seasons.flatMap((s, q) => [`## ${zh ? `第 ${q + 1} 季度` : `Q${q + 1}`}: ${s}`, ...report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => `- ${zh ? `${m.month} 月` : `Month ${m.month}`}: ${m.observation} ${m.action}\n${rests(m.refs).replace(/^/gm, '  ')}`)]),
+    ...[0, 1, 2, 3].flatMap((q) => [`## ${zh ? `第 ${q + 1} 季度` : `Q${q + 1}`}${report.seasons[q] ? `: ${report.seasons[q]}` : ''}`, ...report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => `- ${zh ? `${m.month} 月` : `Month ${m.month}`}: ${m.observation} ${m.action}\n${rests(m.refs).replace(/^/gm, '  ')}`)]),
     `## ${zh ? '可以做的事' : 'Actions'}`, ...report.actions.map((a) => `- ${a.title}: ${a.detail}`),
     ...r.readings.flatMap((x) => [`## ${x.ask.question}`, ...x.reading.answer, x.reading.basis.text, rests(x.reading.basis.refs), ...classicsText(x.reading.classics, r.lang, rests), ...x.reading.situations.map((s) => `- ${s.when}: ${s.then}`), `> ${x.reading.words}`, x.reading.check]),
+    ...aboutText(report, r.lang),
     `---\n${r.facts.school.said[r.lang]}`,
   ].filter(Boolean).join('\n\n') + '\n';
 }

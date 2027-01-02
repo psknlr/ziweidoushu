@@ -122,10 +122,11 @@ function YearContent({ profiles, lastInput, preset, contact, onNavigate }: NewYe
     return <Writing lang={lang} kind="report" ended={writing.ended ? endedWords(writing.ended.reason, lang) : null} onAgain={() => void again()} onClose={() => dismiss(writing.id)} />;
   }
 
-  const report = balance?.report && !balance.unlimited ? reports.find(r => r.id === balance.report) : reports[0];
+  // one that nothing was used for is shown while it is the newest: the site counts another, or none
+  const report = balance?.report && !balance.unlimited && !reports[0]?.uncounted ? reports.find(r => r.id === balance.report) : reports[0];
   const plan = balance && generationOn ? planOf(balance) : null;
   if (report && !creating) {
-    return <MyReport key={report.id} report={report} upgrade={plan?.combined && !report.report.together ? plan.cost : null} waiting={waiting.filter((w) => w.kind === 'reading' && w.report === report.id)} draft={draft?.report === report.id ? draft.ask : null} choices={choices} contact={contact} onNavigate={onNavigate} onAnother={() => setCreating(true)} />;
+    return <MyReport key={report.id} report={report} upgrade={plan && (report.uncounted || (plan.combined && !report.report.together)) ? plan.cost : null} waiting={waiting.filter((w) => w.kind === 'reading' && w.report === report.id)} draft={draft?.report === report.id ? draft.ask : null} choices={choices} contact={contact} onNavigate={onNavigate} onAnother={() => setCreating(true)} />;
   }
 
   // the site knows a report this device does not have
@@ -250,7 +251,7 @@ function MyReport({ report, upgrade, waiting, draft, choices, contact, onNavigat
     <div className="ny-wrap">
       {upgrade !== null && (
         <div className="ny-box ny-upgrade">
-          <div><b>{T.upgrade[lang]}</b><p>{T.upgradeSub[lang]}</p></div>
+          <div>{report.uncounted ? <p>{T.uncounted[lang]}</p> : <><b>{T.upgrade[lang]}</b><p>{T.upgradeSub[lang]}</p></>}</div>
           <button type="button" className="ny-gold" onClick={onAnother}>{upgrade ? costWords(upgrade, lang) : T.upgradeFree[lang]}</button>
         </div>
       )}

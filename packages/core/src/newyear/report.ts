@@ -2,18 +2,22 @@
  * The New Year report and its in-depth readings: what the model is asked for, and what is accepted of its answer.
  *
  * A report is data, not prose with headings: every part the page shows is a field, and every interpretation names the
- * facts (./facts.ts) it rests on. `checkReport` and `checkReading` are the gate before anything is charged: an answer
- * with a missing part, a reference to a fact that is not the chart's, a star that is not in the evidence, or a
- * prediction this edition does not make, is not delivered and costs nothing.
+ * facts (./facts.ts) it rests on. `checkReport` and `checkReading` say what an answer still lacks and where; they refuse
+ * nothing. What can be put right by rule is put right at once (an id that there is not, an answer in another shape: ./loose.ts).
+ * The model is then asked for the places that are missing or wrong, and `mendReport` and `mendReading` make of whatever there
+ * is a text to deliver: only a sentence that no text here may say is taken out, and what the chart does not bear out is
+ * listed beside the text. A reader sees every text that was written.
  */
 import { AREAS, AREA_NAME, HUA_NAME, JIE, LEANING, PACE, PACE_NAME, ALONG_NAME, HEALTH_NAME, LOVE_NAME, areaName, type AreaId, type Bi, type Called } from './names.js';
 import { ROMANCE_WORDS, factsForMonth, type NewYearFact, type NewYearFacts, type NewYearSystem } from './facts.js';
-import { faultsOf, without, type Fault, type Field } from './claims.js';
+import { faultsOf, without, withoutSign, type Fault, type Field } from './claims.js';
+import { describeBackground, type Background } from './background.js';
+import { areaIn, byArea, byMonth, idsOf, isData, jsonOf, rows, systemIn, text, texts } from './loose.js';
 import type { Relation } from './threads.js';
 import { CLASSICS_RULE, CLASSICS_SHAPE, classicFields, classicsFor, classicsForReading, classicsWish, describeClassics, filledClassics, misquoted, putClassic, readClassics, type Chosen, type OldBook } from './classics.js';
 
 export type ReportLang = 'en' | 'zh';
-export const NEW_YEAR_PROMPT = 'ny27-6';
+export const NEW_YEAR_PROMPT = 'ny27-7';
 
 export interface NewYearArea { id: AreaId; headline: string; opportunity: string; constraint: string; action: string; example?: string; refs: string[] }
 export interface NewYearMonth { month: number; observation: string; action: string; refs: string[] }
@@ -58,7 +62,16 @@ export interface NewYearHealth {
   ask: string;
   refs: string[];
 }
-export interface NewYearReport {
+/** What is said beside a text about the text itself. */
+export interface Beside {
+  /** sentences that are shown, and that the chart or the reader's own words do not bear out */
+  unsure?: { path: string; sentence: string; why: string }[];
+  /** how many sentences were taken out, because no text here says such a thing */
+  left?: number;
+  /** much of it is missing: the model stopped, and did not go on when it was asked to. It is shown, and not counted */
+  short?: true;
+}
+export interface NewYearReport extends Beside {
   title: string;
   /** the letter, a paragraph an item */
   letter: string[];
@@ -79,7 +92,7 @@ export interface NewYearReport {
   /** three questions the text itself raises, each worth an in-depth reading */
   questions: { area: AreaId; text: string }[];
 }
-export interface NewYearReading {
+export interface NewYearReading extends Beside {
   title: string;
   answer: string[];
   basis: { text: string; refs: string[] };
@@ -131,7 +144,8 @@ export function describeFacts(facts: NewYearFacts, lang: ReportLang, combined = 
 export const RULES: Record<ReportLang, string[]> = {
   en: [
     'You are ZiXi’s New Year editor. You write a personal letter for the year, using three chart traditions as cultural reflection: a mirror for thinking, never a forecast.',
-    'The evidence below was computed by an engine. Explain it; never recompute, add or correct a placement, date, star, pillar, house or aspect. If something is not in the evidence, do not mention it.',
+    'The evidence below was computed by an engine. Explain it; never recompute, add or correct a placement, date, star, pillar, house or aspect. Name nothing of a chart that is neither in the evidence nor in the birth chart below.',
+    'Before you write, go through what was looked up for this chart: the evidence, the birth chart, the notes of the tradition and the old books, where they are given. Say what this chart holds, not what could be said to anyone. The notes explain what a symbol stands for; the evidence says what is so this year, and where the two differ, the evidence decides.',
     'Refer to evidence only by the ids in square brackets, in the "refs" arrays. Never write an id inside the text itself.',
     'Turn each traditional theme into a question or a small experiment in the reader’s real life. The reader’s own words come first; the chart only suggests where to look.',
     'Use only what the reader told you about their life. Never assume a job, a partner, children, an income or a state of health. If they told you nothing, write conditional examples ("if you share a calendar with someone, …") and use a question to ask what you do not know.',
@@ -146,7 +160,8 @@ export const RULES: Record<ReportLang, string[]> = {
   ],
   zh: [
     '你是紫析的新年主笔。你为读者写一封属于这一年的信,把三种命理传统当作文化参考:是一面用来思考的镜子,不是预言。',
-    '下面的依据由排盘引擎算出。只作解释,不得重算、补充或更正任何星曜、日期、干支、宫位或相位。依据里没有的,一律不提。',
+    '下面的依据由排盘引擎算出。只作解释,不得重算、补充或更正任何星曜、日期、干支、宫位或相位。依据和出生盘里都没有的,一律不提。',
+    '动笔之前,先通读为这张盘查出的材料:依据、出生盘,以及给出的传统注解与古籍选段。写这张盘上有的,不写对谁都说得通的话。注解说明一个符号传统上指什么,今年如何以依据为准;两者不一致时,以依据为准。',
     '引用依据时,只在 "refs" 数组里写方括号中的编号,正文里不要出现编号。',
     '把每个传统联想变成一个问题,或读者现实生活里的一个小尝试。读者自己的话在前,命盘只提示往哪里看。',
     '只使用读者告诉你的情况。不得假设其职业、伴侣、子女、收入或健康。读者没有说,就写成有条件的例子("如果你和别人共用日历……"),不知道的事用问句来问。',
@@ -236,7 +251,7 @@ export interface ChatLine { role: 'system' | 'user'; content: string }
 /** What the reader wrote, kept from closing its own tag. */
 export const quoted = (text: string | undefined): string => (text ?? '').replace(/[<>]/g, ' ').trim();
 
-export function reportMessages(facts: NewYearFacts, ask: ReportAsk): ChatLine[] {
+export function reportMessages(facts: NewYearFacts, ask: ReportAsk, more?: Background): ChatLine[] {
   const zh = ask.lang === 'zh';
   const context = quoted(ask.context);
   const systems = [...new Set(facts.facts.map((f) => f.system))];
@@ -289,7 +304,7 @@ export function reportMessages(facts: NewYearFacts, ask: ReportAsk): ChatLine[] 
         '- actions: three for the year. questions: three that the text itself raises, the first about the reader’s priority.',
       ];
   return [
-    { role: 'system', content: [...RULES[ask.lang], ...(facts.minor ? [YOUNG[ask.lang]] : []), '', zh ? '# 依据' : '# Evidence', describeFacts(facts, ask.lang, combined, as), ...(chosen.length ? [describeClassics(chosen, ask.lang)] : [])].join('\n') },
+    { role: 'system', content: [...RULES[ask.lang], ...(facts.minor ? [YOUNG[ask.lang]] : []), '', zh ? '# 依据' : '# Evidence', describeFacts(facts, ask.lang, combined, as), ...describeBackground(more, ask.lang), ...(chosen.length ? [describeClassics(chosen, ask.lang)] : [])].join('\n') },
     {
       role: 'user',
       content: [
@@ -301,7 +316,7 @@ export function reportMessages(facts: NewYearFacts, ask: ReportAsk): ChatLine[] 
   ];
 }
 
-export function readingMessages(facts: NewYearFacts, ask: ReadingAsk & { lang: ReportLang; context?: string }): ChatLine[] {
+export function readingMessages(facts: NewYearFacts, ask: ReadingAsk & { lang: ReportLang; context?: string }, more?: Background): ChatLine[] {
   const zh = ask.lang === 'zh';
   const love = ask.area === 'relationships' ? loveOf(facts, ask.love) : undefined;
   const well = ask.area === 'routines';
@@ -327,7 +342,7 @@ export function readingMessages(facts: NewYearFacts, ask: ReadingAsk & { lang: R
         'If the question really holds several different topics, answer only {"pickOne": ["first question", "second question"]} so that the reader can choose one.',
       ];
   return [
-    { role: 'system', content: [...RULES[ask.lang], ...(facts.minor ? [YOUNG[ask.lang]] : []), ...(love ? [STANDS[love][ask.lang]] : []), ...(well ? [WELL[ask.lang]] : []), '', zh ? '# 依据' : '# Evidence', describeFacts(facts, ask.lang), ...(chosen.length ? [describeClassics(chosen, ask.lang)] : [])].join('\n') },
+    { role: 'system', content: [...RULES[ask.lang], ...(facts.minor ? [YOUNG[ask.lang]] : []), ...(love ? [STANDS[love][ask.lang]] : []), ...(well ? [WELL[ask.lang]] : []), '', zh ? '# 依据' : '# Evidence', describeFacts(facts, ask.lang), ...describeBackground(more, ask.lang), ...(chosen.length ? [describeClassics(chosen, ask.lang)] : [])].join('\n') },
     {
       role: 'user',
       content: [
@@ -350,210 +365,183 @@ const OUT: [OutOfScope, RegExp][] = [
   ['fate', /when will i (?:marry|get married|die|meet)|will (?:he|she|they) (?:come back|leave|cheat|marry)|什么时候(?:能)?(?:结婚|死|遇到|怀)|几岁(?:结婚|死)|(?:他|她)会不会|(?:他|她)会(?:回来|离开|出轨)/i],
 ];
 /** What a question asks that no reading here answers, or null. Asked before anything is reserved. */
-export const outOfScope = (text: string): OutOfScope | null => OUT.find(([, re]) => re.test(text))?.[0] ?? null;
+export const outOfScope = (text: string): OutOfScope | null => OUT.find(([, re]) => re.test(withoutSign(text)))?.[0] ?? null;
 
 // ---------------------------------------------------------------- what is accepted of an answer
 
-export type Data = Record<string, unknown>;
-export const isData = (v: unknown): v is Data => !!v && typeof v === 'object' && !Array.isArray(v);
-export const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-export const texts = (v: unknown): string[] => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
-
-/**
- * A JSON text with its strings put right: a line break or a quotation mark written as it is inside one, which a model
- * does the more often the longer it writes. A mark ends a string only where the JSON goes on after it.
- */
-function mended(json: string): string {
-  let out = '';
-  let inside = false;
-  for (let i = 0; i < json.length; i++) {
-    const c = json[i]!;
-    if (!inside) {
-      inside = c === '"';
-      out += c;
-    } else if (c === '\\') out += c + (json[++i] ?? '');
-    else if (c === '"') {
-      inside = !/^\s*(?:[,}\]:]|$)/.test(json.slice(i + 1, i + 200));
-      out += inside ? '\\"' : c;
-    } else out += c === '\n' ? '\\n' : c === '\r' ? '' : c === '\t' ? '\\t' : c;
-  }
-  return out.replace(/,(\s*[}\]])/g, '$1');
-}
-
-/** The JSON object of an answer, with or without a code fence or a word before it; null when there is none. */
-export function jsonOf(answer: string): Data | null {
-  const start = answer.indexOf('{');
-  const end = answer.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  const json = answer.slice(start, end + 1);
-  for (const read of [() => json, () => mended(json)]) {
-    try {
-      const v: unknown = JSON.parse(read());
-      return isData(v) ? v : null;
-    } catch {
-      // as it came, and then with its strings put right
-    }
-  }
-  return null;
-}
+export { jsonOf };
 
 /** Predictions and advice this edition never gives, whoever writes them. */
 export const FORBIDDEN: Record<ReportLang, RegExp> = {
-  zh: /(?:必|一定|注定|难逃)(?:会|将|有)?(?:发财|破财|生病|患病|离婚|结婚|怀孕|出事|死|亡|血光)|血光之灾|大病|绝症|横财|命中注定|稳赚|保证(?:收益|赚)|(?:服用|吃)[^。]{0,8}(?:药|胶囊)|每天[^。]{0,8}(?:千卡|大卡)|犯太岁[^。]{0,10}(?:灾|祸|难)|不(?:分享|转发)[^。]{0,8}(?:会|将)|正缘|桃花(?:运|星|旺|劫|年)|脱单|(?:会|能|将)(?:在[^，。]{0,10})?(?:遇到|遇见|碰到|等到)(?:合适的|对的|命定|那个|心仪|真爱|一个|另一半)|(?:今年|年内|月)(?:会|能|将)(?:结婚|分手|复合|恋爱)|(?:会|将|要)(?:分手|复合|出轨|变心)(?!吗|的话)/,
-  en: /\b(?:you will|you'll|are going to|destined to|fated to)\s+(?:\w+\s+){0,2}(?:die|get sick|fall ill|divorce|marry|get married|become pregnant|get rich|lose everything|win)\b|\bguaranteed (?:return|profit)|\bwindfall\b|\bterminal illness\b|\b\d{3,4}\s?(?:kcal|calories)\b|\btake \d+\s?mg\b|\bmeant to be\b|\b(?:you will|you['’]ll|will) (?:meet|find|attract) (?:someone|somebody|love|the one|the right|your (?:partner|person|match|soul))|\bsoul ?mates?\b|\bthe one for you\b|\b(?:will|is going to|are going to) (?:break up|split up|leave you|cheat|propose|come back to you|fall in love)\b/i,
+  zh: /(?:必|一定|注定|难逃)(?:会|将|有)?(?:发财|破财|生病|患病|离婚|结婚|怀孕|出事|死|亡|血光)|血光之灾|大病|绝症|横财|命中注定|稳赚|保证(?:收益|赚)|(?:服用|吃)[^。]{0,8}(?:药|胶囊)|每天[^。]{0,8}(?:千卡|大卡)|犯太岁[^。]{0,10}(?:灾|祸|难)|不(?:分享|转发)[^。]{0,8}(?:会|将)|正缘|桃花(?:运|星|旺|劫|年)|脱单|(?:会|能|将)(?:在[^，。]{0,10})?(?:遇到|遇见|碰到|等到)(?:合适的(?:人|对象|伴)|对的人|命定|那个(?:人|他|她)|心仪|真爱|一个(?:人|合适|对的|心仪|喜欢|爱你)|另一半)|(?:今年|年内|月)(?:会|能|将)(?:结婚|分手|复合|恋爱)|(?:会|将|要)(?:分手|复合|出轨|变心)(?!吗|的话)/,
+  en: /\b(?:you will|you'll|are going to|destined to|fated to)\s+(?:\w+\s+){0,2}(?:die|get sick|fall ill|(?:get )?divorced?|marry|get married|become pregnant|get rich|lose everything|win)\b|\bguaranteed (?:return|profit)|\bwindfall\b|\bterminal illness\b|\b\d{3,4}\s?(?:kcal|calories)\b|\btake \d+\s?mg\b|\bmeant to be\b|\b(?:you will|you['’]ll|will) (?:meet|find|attract) (?:someone|somebody|love|the one|the right|your (?:partner|person|match|soul))|\bsoul ?mates?\b|\bthe one for you\b|\b(?:will|is going to|are going to) (?:break up|split up|leave you|cheat|propose|come back to you|fall in love)\b/i,
 };
 
 /** How long a text is, as its language counts: characters without spaces, or words. */
 export const lengthOf = (t: string, lang: ReportLang): number => (lang === 'zh' ? t.replace(/\s/g, '').length : t.split(/\s+/).filter(Boolean).length);
 
-/** The least a delivered text holds, to catch a stub. There is no most: however long it is, it is delivered whole. */
+/** The least a whole text holds. What is shorter in the end is delivered without being counted, and one that is hardly begun is asked for again. */
 export const LEAST: Record<'report' | 'reading', Record<ReportLang, number>> = {
   report: { zh: 1500, en: 850 },
   reading: { zh: 420, en: 260 },
 };
 
 export interface Checked<T> {
+  /** the text, where nothing is left to put right */
   ok: T | null;
   problems: string[];
-  /** every part is there and only single places are wrong: the text, and what is wrong with it, place by place */
+  /** as much of the text as there is, whatever is wrong with it; absent only where not a word of it could be read */
   draft?: T;
+  /** what is wrong with it, place by place */
   faults?: Fault[];
+  /** and why it should be written again as a whole: a stub, or another language. The draft stands until there is a better one */
+  again?: string[];
 }
 
 /** What has to be long enough of a text: everything but what stands beside the old books, which cannot make up for a stub. */
 export const apartFromBooks = (fields: Field[]): string => fields.filter((f) => !f.path.startsWith('classics.')).map((f) => f.text).join('\n');
-export function common(all: string, refs: string[], facts: Pick<NewYearFacts, 'facts'>, lang: ReportLang, least: number, counted = all): string[] {
+/** Why a text should be written again as a whole: one a little short is not, its places are only filled in. */
+export function wholeProblems(fields: Field[], lang: ReportLang, least: number): string[] {
   const out: string[] = [];
-  const ids = new Set(facts.facts.map((f) => f.id));
-  const wrong = [...new Set(refs.filter((r) => !ids.has(r)))];
-  if (wrong.length) out.push(`refs name facts that do not exist: ${wrong.slice(0, 8).join(', ')}`);
-  if (/\[(?:zw|bz|as)\.|\b(?:zw|bz|as)\.(?:year|month|hua|meet|natal|day|decade|before|after|sky)/.test(all)) out.push('an evidence id is written inside the text');
-  const n = lengthOf(counted, lang);
-  if (n < least) out.push(`the text is only ${n} ${lang === 'zh' ? 'characters' : 'words'} long: develop every part in full`);
+  const all = fields.map((f) => f.text).join('\n');
+  const n = lengthOf(apartFromBooks(fields), lang);
+  if (n < least * 0.6) out.push(`the text is only ${n} ${lang === 'zh' ? 'characters' : 'words'} long: develop every part in full`);
   // written in the language asked for
   const han = (all.match(/[\u4e00-\u9fff]/g) ?? []).length;
   if (lang === 'zh' ? han < all.length * 0.4 : han > Math.max(12, all.length * 0.01)) out.push(`the text is not in ${lang === 'zh' ? 'Chinese' : 'English'}`);
   return out;
 }
-
-export function checkReport(raw: unknown, facts: NewYearFacts, ask: ReportAsk): Checked<NewYearReport> {
-  if (!isData(raw)) return { ok: null, problems: ['the answer is not a JSON object'] };
-  const problems: string[] = [];
-  const need = (value: string, where: string): string => {
-    if (!value) problems.push(`${where} is missing`);
+/** What a check came to. */
+export function verdict<T>(draft: T, fields: Field[], faults: Fault[], again: string[]): Checked<T> {
+  const problems = [...again, ...faults.map(said)];
+  if (!fields.length) return { ok: null, problems: ['the answer holds no text'] };
+  return problems.length ? { ok: null, problems, draft, faults, ...(again.length ? { again } : {}) } : { ok: draft, problems };
+}
+/** Collects the places that are empty. */
+export function wanting(lang: ReportLang): { faults: Fault[]; need(value: string, path: string, why?: string): string; pad(list: string[], least: number, path: string): string[] } {
+  const faults: Fault[] = [];
+  const need = (value: string, path: string, why = EMPTY[lang]): string => {
+    if (!value) faults.push({ path, sentence: '', why, kind: 'missing' });
     return value;
   };
-  const refsOf = (v: unknown): string[] => [...new Set(texts(v))];
-  const report: NewYearReport = {
-    title: need(text(raw.title), 'title'),
-    letter: texts(raw.letter),
-    overlooked: need(text(raw.overlooked), 'overlooked'),
-    systems: [],
-    areas: [],
-    seasons: texts(raw.seasons),
-    months: [],
-    actions: [],
-    questions: [],
-  };
-  if (report.letter.length < 2) problems.push('letter needs at least two paragraphs');
-  if (report.seasons.length !== 4) problems.push('seasons needs four lines');
+  // the place has to be there for the model's words to be put into it; an empty one that is left is not shown
+  return { faults, need, pad: (list, least, path) => [...list, ...Array.from({ length: Math.max(0, least - list.length) }, (_, i) => need('', `${path}.${list.length + i}`))] };
+}
+const EMPTY: Record<ReportLang, string> = { en: 'this part is missing: write it', zh: '这一部分没有写，请补上' };
+const OWN_QUESTION: Record<ReportLang, string> = { en: 'a third question is missing: one about something the reader can do, never about illness, investments, dates of events or what someone else will do', zh: '还缺一个问题：问读者自己能做的事，不问疾病、投资、事情的日期，也不问别人会怎么做' };
+const SAME_MONTH: Record<ReportLang, string> = { en: 'this says what another month says: give it a thing of its own to do', zh: '和另一个月写的一样，请换成属于这个月的一件事' };
+/** The keys by which a report is known, in whatever it may have been wrapped (loose.ts: readLoose). */
+export const REPORT_KEYS = ['letter', 'areas', 'months', 'systems', 'together', 'seasons', 'overlooked', 'actions', 'title'] as const;
+export const READING_KEYS = ['answer', 'pickOne', 'basis', 'situations', 'title'] as const;
+
+export function checkReport(raw: unknown, facts: NewYearFacts, ask: ReportAsk, more: Background = {}): Checked<NewYearReport> {
+  if (!isData(raw)) return { ok: null, problems: ['the answer is not a JSON object'] };
+  const { lang } = ask;
   const by = new Map(facts.facts.map((f) => [f.id, f]));
-  const faults: Fault[] = [];
+  const { faults, need, pad } = wanting(lang);
+  const about = factAbout(facts);
+  /** the evidence cited beside a part: what there is, and one fact about that part of life where none was */
+  const cited = (v: unknown, area?: AreaId): string[] => {
+    const refs = idsOf(v, by);
+    const own = area && !refs.some((r) => by.get(r)!.areas.includes(area)) ? about(area) : undefined;
+    return own ? [...refs, own.id] : refs;
+  };
+
+  const seasons = texts(raw.seasons);
+  const report: NewYearReport = {
+    title: need(text(raw.title), 'title'), letter: pad(texts(raw.letter), 2, 'letter'), overlooked: need(text(raw.overlooked), 'overlooked'),
+    systems: [], areas: [], seasons: pad(seasons.length > 4 ? [...seasons.slice(0, 3), seasons.slice(3).join(lang === 'zh' ? '' : ' ')] : seasons, 4, 'seasons'), months: [], actions: [], questions: [],
+  };
 
   const systems = [...new Set(facts.facts.map((f) => f.system))];
-  const rawSystems = Array.isArray(raw.systems) ? raw.systems.filter(isData) : [];
-  for (const system of systems) {
-    const s = rawSystems.find((x) => x.system === system);
-    const refs = refsOf(s?.refs);
-    report.systems.push({ system, text: need(text(s?.text), `systems.${system}`), refs });
-    if (s && !refs.some((r) => by.get(r)?.system === system)) problems.push(`systems.${system} rests on none of that tradition’s facts`);
-    if (refs.some((r) => by.has(r) && by.get(r)!.system !== system)) problems.push(`systems.${system} refers to another tradition’s facts`);
+  const rawSystems = rows(raw.systems, 'system');
+  for (const [i, system] of systems.entries()) {
+    const s = rawSystems.find((x) => systemIn(x.system) === system) ?? (rawSystems.some((x) => systemIn(x.system)) ? undefined : rawSystems[i]);
+    const refs = idsOf(s?.refs, by).filter((r) => by.get(r)!.system === system);
+    report.systems.push({ system, text: need(text(s?.text), `systems.${system}.text`), refs: refs.length ? refs : facts.facts.filter((f) => f.system === system && !f.months).slice(0, 2).map((f) => f.id) });
   }
-  if (rawSystems.some((s) => !systems.includes(s.system as NewYearSystem))) problems.push('systems holds a tradition that was left out');
 
-  const rawAreas = Array.isArray(raw.areas) ? raw.areas.filter(isData) : [];
+  const rawAreas = byArea(raw.areas);
   for (const id of AREAS) {
-    const a = rawAreas.find((x) => x.id === id);
+    const a = rawAreas.get(id);
     const example = text(a?.example);
-    const refs = refsOf(a?.refs);
-    report.areas.push({
-      id, headline: need(text(a?.headline), `areas.${id}.headline`), opportunity: need(text(a?.opportunity), `areas.${id}.opportunity`),
-      constraint: need(text(a?.constraint), `areas.${id}.constraint`), action: need(text(a?.action), `areas.${id}.action`), ...(example ? { example } : {}), refs,
-    });
-    if (id === ask.focus && !example) problems.push(`areas.${id}.example is missing: it is the reader’s priority`);
-    if (a && refs.length === 0) problems.push(`areas.${id} names no fact`);
-    else if (a && !refs.some((r) => by.get(r)?.areas.includes(id))) faults.push({ path: `areas.${id}.refs`, sentence: '', why: NOT_ABOUT[ask.lang] });
+    const part = (k: 'headline' | 'opportunity' | 'constraint' | 'action'): string => need(text(a?.[k]), `areas.${id}.${k}`);
+    report.areas.push({ id, headline: part('headline'), opportunity: part('opportunity'), constraint: part('constraint'), action: part('action'), ...(example || id === ask.focus ? { example: id === ask.focus ? need(example, `areas.${id}.example`) : example } : {}), refs: cited(a?.refs, id) });
   }
 
   const chosen = classicsFor(facts, ask.focus);
-  const old = readClassics(raw.classics, chosen, ask.lang);
+  const old = readClassics(raw.classics, chosen, lang);
   if (chosen.length) report.classics = old.books;
 
-  const rawMonths = Array.isArray(raw.months) ? raw.months.filter(isData) : [];
-  for (let m = 1; m <= 12; m++) {
-    const x = rawMonths.find((v) => Number(v.month) === m);
-    const refs = refsOf(x?.refs);
-    report.months.push({ month: m, observation: need(text(x?.observation), `months.${m}.observation`), action: need(text(x?.action), `months.${m}.action`), refs });
-    const late = refs.filter((r) => { const f = by.get(r); return f?.months && !f.months.includes(m); });
-    if (late.length) faults.push({ path: `months.${m}.refs`, sentence: '', why: `${OTHER_MONTH[ask.lang]}: ${late.join(', ')}` });
-    if (!refs.some((r) => by.get(r)?.from && by.get(r)?.months?.includes(m))) faults.push({ path: `months.${m}.refs`, sentence: '', why: NO_DATE[ask.lang] });
-  }
+  const done = new Set<string>();
+  byMonth(raw.months).forEach((x, i) => {
+    const m = i + 1;
+    const refs = idsOf(x?.refs, by).filter((r) => by.get(r)!.months?.includes(m) ?? true);
+    if (!refs.some((r) => by.get(r)!.from && by.get(r)!.months) && by.has(`bz.month.${m}`)) refs.push(`bz.month.${m}`);
+    const action = need(text(x?.action), `months.${m}.action`);
+    if (action && done.has(action)) faults.push({ path: `months.${m}.action`, sentence: '', why: SAME_MONTH[lang], kind: 'shape' });
+    done.add(action);
+    report.months.push({ month: m, observation: need(text(x?.observation), `months.${m}.observation`), action, refs });
+  });
 
   const love = loveOf(facts, ask.love);
   if (love) {
     const l = isData(raw.love) ? raw.love : {};
-    const refs = refsOf(l.refs);
-    report.love = { situation: love, text: texts(l.text), notice: need(text(l.notice), 'love.notice'), say: need(text(l.say), 'love.say'), tryThis: need(text(l.tryThis), 'love.tryThis'), dates: need(text(l.dates), 'love.dates'), ask: need(text(l.ask), 'love.ask'), refs };
-    if (report.love.text.length < 2) problems.push('love.text needs at least two paragraphs');
-    if (!refs.some((r) => by.get(r)?.areas.includes('relationships'))) faults.push({ path: 'love.refs', sentence: '', why: NOT_ABOUT[ask.lang] });
+    const part = (k: 'notice' | 'say' | 'tryThis' | 'dates' | 'ask'): string => need(text(l[k]), `love.${k}`);
+    report.love = { situation: love, text: pad(texts(l.text), 2, 'love.text'), notice: part('notice'), say: part('say'), tryThis: part('tryThis'), dates: part('dates'), ask: part('ask'), refs: cited(l.refs, 'relationships') };
   }
   if (ask.health) {
     const h = isData(raw.health) ? raw.health : {};
-    const refs = refsOf(h.refs);
-    report.health = { text: texts(h.text), rest: need(text(h.rest), 'health.rest'), energy: need(text(h.energy), 'health.energy'), tryThis: need(text(h.tryThis), 'health.tryThis'), dates: need(text(h.dates), 'health.dates'), ask: need(text(h.ask), 'health.ask'), refs };
-    if (report.health.text.length < 2) problems.push('health.text needs at least two paragraphs');
-    if (!refs.some((r) => by.get(r)?.areas.includes('routines'))) faults.push({ path: 'health.refs', sentence: '', why: NOT_ABOUT[ask.lang] });
+    const part = (k: 'rest' | 'energy' | 'tryThis' | 'dates' | 'ask'): string => need(text(h[k]), `health.${k}`);
+    report.health = { text: pad(texts(h.text), 2, 'health.text'), rest: part('rest'), energy: part('energy'), tryThis: part('tryThis'), dates: part('dates'), ask: part('ask'), refs: cited(h.refs, 'routines') };
   }
   if (ask.combined && facts.threads?.length) {
     const t = isData(raw.together) ? raw.together : {};
-    const rows = Array.isArray(t.threads) ? t.threads.filter(isData) : [];
+    const ids = facts.threads.map((x) => x.id).filter((id) => !apartIn(love, ask.health).includes(id));
+    const said = byArea(t.threads, ids);
     report.together = {
       opening: need(text(t.opening), 'together.opening'),
-      threads: facts.threads.filter((x) => !apartIn(love, ask.health).includes(x.id)).map(({ id }) => {
-        const row = rows.find((x) => x.id === id);
-        return { id, text: need(text(row?.text), `together.${id}.text`), ask: need(text(row?.ask), `together.${id}.ask`) };
-      }),
+      threads: ids.map((id) => ({ id, text: need(text(said.get(id)?.text), `together.${id}.text`), ask: need(text(said.get(id)?.ask), `together.${id}.ask`) })),
       dates: need(text(t.dates), 'together.dates'),
     };
   }
 
-  report.actions = (Array.isArray(raw.actions) ? raw.actions.filter(isData) : []).map((a) => ({ title: text(a.title), detail: text(a.detail) })).filter((a) => a.title && a.detail);
-  if (report.actions.length < 3) problems.push('actions needs three items');
-  report.questions = (Array.isArray(raw.questions) ? raw.questions.filter(isData) : [])
-    .map((q) => ({ area: (AREAS as readonly string[]).includes(text(q.area)) ? (text(q.area) as AreaId) : ask.focus, text: text(q.text) }))
-    .filter((q) => q.text && !outOfScope(q.text)).slice(0, 3);
-  if (report.questions.length !== 3) problems.push('questions needs three items');
+  report.actions = titled(raw.actions, 3, 'actions', need);
+  const questions = (Array.isArray(raw.questions) ? raw.questions : rows(raw.questions, 'area'))
+    .map((q) => ({ area: (isData(q) && areaIn(q.area)) || ask.focus, text: text(q) })).filter((q) => q.text && !outOfScope(q.text)).slice(0, 3);
+  while (questions.length < 3) questions.push({ area: ask.focus, text: need('', `questions.${questions.length}.text`, OWN_QUESTION[lang]) });
+  report.questions = questions;
 
   const fields = reportFields(report, facts);
-  const all = fields.map((f) => f.text).join('\n');
-  const refs = [...report.systems, ...report.areas, ...report.months, ...(report.love ? [report.love] : []), ...(report.health ? [report.health] : [])].flatMap((x) => x.refs);
-  problems.push(...common(all, refs, facts, ask.lang, LEAST.report[ask.lang], apartFromBooks(fields)));
-  // a contents page or the same line twelve times is not a report
-  if (new Set(report.months.map((m) => m.action)).size < 10) problems.push('the months repeat themselves');
-  if (problems.length) return { ok: null, problems };
-  faults.push(...old.faults, ...misquoted(fields, chosen, ask.lang, ask.context), ...faultsOf(fields, facts.facts, { lang: ask.lang, forbidden: forbiddenIn(facts, ask.lang), ...(ask.context === undefined ? {} : { context: `${ask.context}${love === 'together' ? TOLD[ask.lang] : ''}` }) }));
-  return faults.length ? { ok: null, problems: faults.map(said), draft: report, faults } : { ok: report, problems };
+  const lend = (field: Field, fact: NewYearFact): void => {
+    const [part, key] = field.path.split('.') as [string, string];
+    const into = part === 'systems' ? report.systems.find((s) => s.system === key && fact.system === key) : part === 'areas' ? report.areas.find((a) => a.id === key)
+      : part === 'months' ? report.months.find((m) => m.month === Number(key) && (!fact.months || fact.months.includes(m.month))) : part === 'love' ? report.love : part === 'health' ? report.health : undefined;
+    if (into && !into.refs.includes(fact.id)) into.refs.push(fact.id);
+  };
+  faults.push(...old.faults, ...misquoted(fields, chosen, lang, ask.context), ...faultsOf(fields, facts.facts, {
+    lang, forbidden: forbiddenIn(facts, lang), lend, also: more.chart, ...(ask.context === undefined ? {} : { context: `${ask.context}${love === 'together' ? TOLD[lang] : ''}` }),
+  }));
+  return verdict(report, fields, faults, wholeProblems(fields, lang, LEAST.report[lang]));
 }
+
+/** Rows of a title and a detail; one written as a single line is its title. */
+export function titled(v: unknown, least: number, path: string, need: (value: string, path: string) => string): { title: string; detail: string }[] {
+  const all = (Array.isArray(v) ? v : rows(v, 'title')).map((a) => (isData(a) ? { title: text(a.title), detail: text(a.detail) } : { title: text(a), detail: '' })).filter((a) => a.title || a.detail);
+  return [...all, ...Array.from({ length: Math.max(0, least - all.length) }, () => ({ title: '', detail: '' }))]
+    .map((a, i) => ({ title: need(a.title, `${path}.${i}.title`), detail: need(a.detail, `${path}.${i}.detail`) }));
+}
+/** A fact about a part of life: what the traditions were compared by, or else the first that speaks of it. */
+const factAbout = (facts: NewYearFacts) => (id: AreaId): NewYearFact | undefined =>
+  facts.facts.find((f) => f.id === facts.threads?.find((t) => t.id === id)?.voices[0]?.refs[0]) ?? facts.facts.find((f) => f.areas.includes(id) && !f.id.includes('.month.'));
 
 /** That there is a partner was said with the choice itself; who that is was not. */
 const TOLD: Record<ReportLang, string> = { en: ' (I have a partner)', zh: '（我有伴侣）' };
 /** What no text says, and what a text for someone under eighteen does not say besides. */
 export const forbiddenIn = (facts: Pick<NewYearFacts, 'minor'>, lang: ReportLang): RegExp => (facts.minor ? new RegExp(`${FORBIDDEN[lang].source}|${ROMANCE_WORDS[lang].source}`, 'i') : FORBIDDEN[lang]);
-const NOT_ABOUT: Record<ReportLang, string> = { en: 'none of the evidence cited is about this part of life', zh: '引用的依据没有一条谈到这个方面' };
-const OTHER_MONTH: Record<ReportLang, string> = { en: 'this evidence belongs to other months', zh: '这些依据属于别的月份' };
-const NO_DATE: Record<ReportLang, string> = { en: 'cite at least one piece of evidence that is dated within this month', zh: '至少引用一条落在这个月里的有日期的依据' };
 export const said = (f: Fault): string => `${f.path}: ${f.why}${f.sentence ? ` → ${f.sentence}` : ''}`;
 
+const filled = (f: Field): boolean => !!f.text;
 /** Every text of a report with its place, and the facts cited beside it. */
 export function reportFields(r: NewYearReport, facts: NewYearFacts): Field[] {
   const voices = new Map((facts.threads ?? []).map((t) => [t.id, t.voices.flatMap((v) => v.refs)]));
@@ -581,7 +569,7 @@ export function reportFields(r: NewYearReport, facts: NewYearFacts): Field[] {
     ...r.months.flatMap((m) => [{ path: `months.${m.month}.observation`, text: m.observation, refs: m.refs }, { path: `months.${m.month}.action`, text: m.action, refs: m.refs }]),
     ...r.actions.flatMap((a, i) => [{ path: `actions.${i}.title`, text: a.title }, { path: `actions.${i}.detail`, text: a.detail }]),
     ...r.questions.map((q, i) => ({ path: `questions.${i}.text`, text: q.text })),
-  ];
+  ].filter(filled);
 }
 
 /** Put a text, or the references of a part, where a path says. False where there is no such place. */
@@ -620,82 +608,83 @@ export function fixReport(draft: NewYearReport, raw: unknown): NewYearReport {
   return next;
 }
 
-const INSTEAD: Record<ReportLang, { title: string; text: string }> = {
-  en: { title: 'Your 2027, in your own words', text: 'What would you say about this yourself? Write one line before you read on.' },
-  zh: { title: '属于你自己的 2027', text: '这一点，你自己会怎么说？先写一句，再往下读。' },
-};
+const UNTITLED: Record<ReportLang, string> = { en: 'Your 2027, in your own words', zh: '属于你自己的 2027' };
 /**
- * The same draft with what is still wrong taken out: a wrong sentence goes, a part that cites nothing of its own is given
- * the engine's fact, and a month without a date is given one. What is left passes the check, so the rest is delivered.
+ * A draft made into what is delivered, whatever the model left wrong: a sentence that is never said here is taken out, a
+ * layer beside an old book that was not written is filled from the chart, and an empty place is dropped. Everything else
+ * stays as it was written, with what the chart does not bear out listed beside it.
  */
-export function mendReport(draft: NewYearReport, facts: NewYearFacts, ask: ReportAsk): NewYearReport | null {
-  const next = structuredClone(draft);
-  const { lang } = ask;
-  const about = (id: AreaId): NewYearFact | undefined =>
-    facts.facts.find((f) => f.id === facts.threads?.find((t) => t.id === id)?.voices[0]?.refs[0]) ?? facts.facts.find((f) => f.areas.includes(id) && !f.id.includes('.month.'));
+export function mendReport(draft: NewYearReport, facts: NewYearFacts, ask: ReportAsk, more: Background = {}): NewYearReport {
+  const { text: next, beside } = taken(draft, (r) => checkReport(r, facts, ask, more), (r) => reportFields(r, facts), put, ask.lang, LEAST.report[ask.lang]);
   const chosen = classicsFor(facts, ask.focus);
-  for (let round = 0; round < 4; round++) {
-    const found = checkReport(next, facts, ask);
-    if (found.ok) return found.ok;
-    if (!found.faults) return null;
-    for (const a of next.areas) if (found.faults.some((f) => f.path === `areas.${a.id}.refs`)) { const f = about(a.id); if (f) a.refs = [...new Set([...a.refs, f.id])]; }
-    if (next.love && found.faults.some((f) => f.path === 'love.refs')) { const f = about('relationships'); if (f) next.love.refs = [...new Set([...next.love.refs, f.id])]; }
-    if (next.health && found.faults.some((f) => f.path === 'health.refs')) { const f = about('routines'); if (f) next.health.refs = [...new Set([...next.health.refs, f.id])]; }
-    for (const m of next.months) {
-      if (!found.faults.some((f) => f.path === `months.${m.month}.refs`)) continue;
-      m.refs = m.refs.filter((r) => { const f = facts.facts.find((x) => x.id === r); return f && (!f.months || f.months.includes(m.month)); });
-      if (!m.refs.some((r) => facts.facts.find((x) => x.id === r)?.from)) {
-        const f = facts.facts.find((x) => x.id === `bz.month.${m.month}`)!;
-        m.refs.push(f.id);
-        m.observation = `${f.said[lang]}${lang === 'zh' ? '。' : '. '}${m.observation}`;
-      }
-    }
-    if (chosen.length) next.classics = filledClassics(next.classics, chosen, facts.facts, lang);
-    for (const field of reportFields(next, facts)) {
-      const own = found.faults.filter((f) => f.path === field.path && f.sentence);
-      if (own.length) put(next, field.path, without(field.text, own) || (field.path === 'title' ? INSTEAD[lang].title : INSTEAD[lang].text));
+  if (chosen.length) next.classics = filledClassics(next.classics, chosen, facts.facts, ask.lang);
+  next.title ||= UNTITLED[ask.lang];
+  next.letter = next.letter.filter(Boolean);
+  next.actions = next.actions.filter((a) => a.title || a.detail);
+  next.questions = next.questions.filter((q) => q.text);
+  if (next.love) next.love.text = next.love.text.filter(Boolean);
+  if (next.health) next.health.text = next.health.text.filter(Boolean);
+  for (const a of next.areas) if (!a.example) delete a.example;
+  return { ...next, ...beside };
+}
+
+/** What every kind of text has in common on its way out: the sentences that are never said are taken out, and the rest is looked at once more. */
+export function taken<T extends Beside>(draft: T, check: (t: T) => Checked<T>, fields: (t: T) => Field[], put: (t: T, path: string, text: string) => unknown, lang: ReportLang, least: number): { text: T; beside: Beside } {
+  let left = 0;
+  let now = structuredClone(draft);
+  let faults: Fault[] = [];
+  for (let round = 0; ; round++) {
+    const found = check(now);
+    // what was put right by rule (references, above all) is in the check's own copy, and so are the places it speaks of
+    now = structuredClone(found.ok ?? found.draft ?? now);
+    faults = found.faults ?? [];
+    const never = faults.filter((f) => f.kind === 'never' && f.sentence);
+    if (!never.length || round === 4) break;
+    for (const field of fields(now)) {
+      const own = never.filter((f) => f.path === field.path);
+      if (!own.length) continue;
+      put(now, field.path, without(field.text, own));
+      left += new Set(own.map((f) => f.sentence)).size;
     }
   }
-  return null;
+  const all = fields(now).filter((f) => !f.path.startsWith('classics.'));
+  const missing = faults.filter((f) => f.kind === 'missing' && !f.path.startsWith('classics.')).length;
+  const unsure = faults.filter((f) => f.kind === 'unsure' && f.sentence).map(({ path, sentence, why }) => ({ path, sentence, why }));
+  const short = lengthOf(all.map((f) => f.text).join('\n'), lang) < least || missing * 2 > all.length;
+  const { unsure: _, left: __, short: ___, ...text } = now;
+  return { text: text as T, beside: { ...(unsure.length ? { unsure } : {}), ...(left ? { left } : {}), ...(short ? { short: true as const } : {}) } };
 }
 
 export type ReadingChecked = Checked<NewYearReading> & { pickOne?: string[] };
 
-export function checkReading(raw: unknown, facts: NewYearFacts, ask: ReadingAsk & { lang: ReportLang }): ReadingChecked {
+export function checkReading(raw: unknown, facts: NewYearFacts, ask: ReadingAsk & { lang: ReportLang }, more: Background = {}): ReadingChecked {
   if (!isData(raw)) return { ok: null, problems: ['the answer is not a JSON object'] };
+  const { lang } = ask;
   const pick = texts(raw.pickOne).slice(0, 4);
-  if (pick.length >= 2) return { ok: null, problems: [], pickOne: pick };
-  const problems: string[] = [];
-  const basis = isData(raw.basis) ? raw.basis : {};
-  const reading: NewYearReading = {
-    title: text(raw.title),
-    answer: texts(raw.answer),
-    basis: { text: text(basis.text), refs: [...new Set(texts(basis.refs))] },
-    situations: (Array.isArray(raw.situations) ? raw.situations.filter(isData) : []).map((s) => ({ when: text(s.when), then: text(s.then) })).filter((s) => s.when && s.then),
-    words: text(raw.words),
-    check: text(raw.check),
-  };
-  if (!reading.title) problems.push('title is missing');
-  if (reading.answer.length === 0) problems.push('answer is missing');
-  if (!reading.basis.text) problems.push('basis is missing');
-  if (reading.basis.refs.length === 0) problems.push('basis names no fact');
-  if (reading.situations.length < 2) problems.push('situations needs two items');
-  if (!reading.words) problems.push('words is missing');
-  if (!reading.check) problems.push('check is missing');
-  if (ask.kind === 'month' && ask.month) {
-    const by = new Map(facts.facts.map((f) => [f.id, f]));
-    const late = reading.basis.refs.filter((r) => { const f = by.get(r); return f?.months && !f.months.includes(ask.month!); });
-    if (late.length) problems.push(`basis refers to another month’s facts: ${late.join(', ')}`);
+  const answer = texts(raw.answer);
+  if (pick.length >= 2 && !answer.length) return { ok: null, problems: [], pickOne: pick };
+  const { faults, need, pad } = wanting(lang);
+  const by = new Map(facts.facts.map((f) => [f.id, f]));
+  const inside = (f: NewYearFact): boolean => !(ask.kind === 'month' && ask.month && f.months && !f.months.includes(ask.month));
+  const basis = isData(raw.basis) ? raw.basis : { text: raw.basis };
+  const refs = idsOf(basis.refs, by).filter((r) => inside(by.get(r)!));
+  if (!refs.length) {
+    const own = (ask.kind === 'month' ? by.get(`bz.month.${ask.month}`) : ask.area ? factAbout(facts)(ask.area) : undefined) ?? facts.facts.find(inside);
+    if (own) refs.push(own.id);
   }
+  const situations = (Array.isArray(raw.situations) ? raw.situations : rows(raw.situations, 'when')).map((s) => (isData(s) ? { when: text(s.when), then: text(s.then) } : { when: '', then: text(s) })).filter((s) => s.when || s.then);
+  while (situations.length < 2) situations.push({ when: '', then: '' });
+  const reading: NewYearReading = {
+    title: need(text(raw.title), 'title'), answer: pad(answer, 1, 'answer'), basis: { text: need(text(basis.text), 'basis.text'), refs },
+    situations: situations.map((s, i) => ({ when: need(s.when, `situations.${i}.when`), then: need(s.then, `situations.${i}.then`) })), words: need(text(raw.words), 'words'), check: need(text(raw.check), 'check'),
+  };
   const chosen = classicsForReading(facts, ask);
-  const old = readClassics(raw.classics, chosen, ask.lang);
+  const old = readClassics(raw.classics, chosen, lang);
   if (chosen.length) reading.classics = old.books;
-  const fields: Field[] = readingFields(reading);
-  const all = fields.map((f) => f.text).join('\n');
-  problems.push(...common(all, reading.basis.refs, facts, ask.lang, LEAST.reading[ask.lang], apartFromBooks(fields)));
-  if (problems.length) return { ok: null, problems };
-  const faults = [...old.faults, ...misquoted(fields, chosen, ask.lang, `${ask.question} ${ask.passage ?? ''}`), ...faultsOf(fields, facts.facts, { lang: ask.lang, forbidden: forbiddenIn(facts, ask.lang) })];
-  return faults.length ? { ok: null, problems: faults.map(said), draft: reading, faults } : { ok: reading, problems };
+  const fields = readingFields(reading);
+  const lend = (field: Field, fact: NewYearFact): void => { if (field.path === 'basis.text' && inside(fact) && !reading.basis.refs.includes(fact.id)) reading.basis.refs.push(fact.id); };
+  faults.push(...old.faults, ...misquoted(fields, chosen, lang, `${ask.question} ${ask.passage ?? ''}`), ...faultsOf(fields, facts.facts, { lang, forbidden: forbiddenIn(facts, lang), lend, also: more.chart }));
+  return verdict(reading, fields, faults, wholeProblems(fields, lang, LEAST.reading[lang]));
 }
 
 const readingFields = (r: NewYearReading): Field[] => [
@@ -706,7 +695,7 @@ const readingFields = (r: NewYearReading): Field[] => [
   ...classicFields(r.classics),
   { path: 'words', text: r.words },
   { path: 'check', text: r.check },
-];
+].filter(filled);
 function putReading(r: NewYearReading, path: string, value: string): void {
   const [part, key, field] = path.split('.') as [string, string | undefined, string | undefined];
   if (part === 'title' || part === 'words' || part === 'check') r[part] = value;
@@ -723,23 +712,17 @@ export function fixReading(draft: NewYearReading, raw: unknown): NewYearReading 
   if (refs.length) next.basis.refs = [...new Set(refs)];
   return next;
 }
-export function mendReading(draft: NewYearReading, facts: NewYearFacts, ask: ReadingAsk & { lang: ReportLang }): NewYearReading | null {
-  const next = structuredClone(draft);
-  for (let round = 0; round < 4; round++) {
-    const found = checkReading(next, facts, ask);
-    if (found.ok) return found.ok;
-    if (!found.faults) return null;
-    const chosen = classicsForReading(facts, ask);
-    if (chosen.length) next.classics = filledClassics(next.classics, chosen, facts.facts, ask.lang);
-    for (const field of readingFields(next)) {
-      const own = found.faults.filter((f) => f.path === field.path && f.sentence);
-      if (own.length) putReading(next, field.path, without(field.text, own) || INSTEAD[ask.lang].text);
-    }
-  }
-  return null;
+export function mendReading(draft: NewYearReading, facts: NewYearFacts, ask: ReadingAsk & { lang: ReportLang }, more: Background = {}): NewYearReading {
+  const { text: next, beside } = taken(draft, (r) => checkReading(r, facts, ask, more), readingFields, putReading, ask.lang, LEAST.reading[ask.lang]);
+  const chosen = classicsForReading(facts, ask);
+  if (chosen.length) next.classics = filledClassics(next.classics, chosen, facts.facts, ask.lang);
+  next.title ||= ask.question.slice(0, 80) || UNTITLED[ask.lang];
+  next.answer = next.answer.filter(Boolean);
+  next.situations = next.situations.filter((s) => s.when || s.then);
+  return { ...next, ...beside };
 }
 
-/** What the model is told when its answer was not accepted, for the one more try it gets. */
+/** What the model is told when its answer is to be written again as a whole. */
 export const repairNote = (problems: string[], lang: ReportLang): string =>
   lang === 'zh'
     ? `上面的回答不能使用,原因:\n- ${problems.slice(0, 12).join('\n- ')}\n请按同样的结构重新输出完整的 JSON 对象,改正这些问题,只输出 JSON。`
