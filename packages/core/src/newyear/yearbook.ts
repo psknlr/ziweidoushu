@@ -296,8 +296,8 @@ export function yearBook(keys: YearKeys, lang: ReportLang, now?: Date): YearBook
   }
   if (keys.day && keys.sun) {
     asks.push(first
-      ? { text: zh ? `八字和星座都指向${T(first)}，帮我把它拆成三步，一步一个日期。` : `BaZi and my sun sign both point to ${T(first)}. Help me break that into three steps with a date for each.`, facts: [line('bazi'), line('western')] }
-      : { text: zh ? '八字和星座看重的事不一样，我该怎么安排先后？' : 'BaZi and my sun sign put the weight on different things. How do I decide what comes first?', facts: [line('bazi'), line('western')] });
+      ? { text: zh ? `八字和星座都指向${T(first)}，帮我把它拆成三步，一步一个日期。` : `BaZi and my sun sign both point to ${T(first)}. Help me turn that into three tasks with a date for each.`, facts: [line('bazi'), line('western')] }
+      : { text: zh ? '八字和星座看重的事不一样，我该怎么安排先后？' : 'BaZi and my sun sign stress different things. How do I decide what comes first?', facts: [line('bazi'), line('western')] });
   }
   if (keys.sign) {
     const r = relations![0]!;
