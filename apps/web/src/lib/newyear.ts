@@ -11,7 +11,7 @@ import { areaName, calledIn, type AreaId, type Beside, type BirthInput, type Lov
 import { localStore } from './local-store.js';
 import { getTaoAccount, refreshQuota, zixiApi } from './taochronos.js';
 import { getNewYear, noteNewYear } from './newyear-status.js';
-import { classicsText, pageText, zodiacText } from './newyear-classics.js';
+import { classicsText, pageText, chartsText, zodiacText } from './newyear-classics.js';
 
 export interface SavedReading { id: string; at: number; lang: ReportLang; ask: ReadingAsk; reading: NewYearReading }
 /** The chart a report is of: what a reading must be asked with again, unchanged. */
@@ -267,7 +267,7 @@ export function newCredits(user: string, earned: number): number {
 }
 
 /** What every text says of itself, once, before its first word: on the page, in the saved file and in the text file. */
-export const FRAMING: Record<ReportLang, string> = { en: 'Before you read: the traditions here are used as a mirror for thinking. Nothing below says what will happen, a shared view is no proof, and the parts on rest say nothing about your body.', zh: '读之前：这里把各家传统当作一面用来想事情的镜子。下面的话不预告会发生什么，几家说法一致也不算证明，谈作息的部分不说明身体状况。' };
+export const FRAMING: Record<ReportLang, string> = { en: 'Before you read: take this as a mirror for thinking, and not as a forecast. Three traditions reading one birth date are not three witnesses, and the parts on rest say nothing about your body.', zh: '读之前：请当作一面用来想事情的镜子，不是预告。几家读的是同一个生辰，说法一致也不算证明；谈作息的部分不说明身体状况。' };
 /** Said with every text on health, by the page and never by the model. */
 export const NOT_MEDICAL: Record<ReportLang, string> = {
   en: 'This is not medical advice, and no chart can show the state of anyone’s body. Please take symptoms, or anything that worries you, to a doctor.',
@@ -301,11 +301,11 @@ export function reportText(r: SavedReport): string {
     ...classicsText(report.classics, r.lang, rests),
     ...(love ? [`## ${zh ? '感情' : 'Love'}`, ...love.text, love.notice, `> ${love.say}`, love.tryThis, love.dates, love.ask, rests(love.refs)] : []),
     ...(health ? [`## ${zh ? '健康' : 'Health'}`, NOT_MEDICAL[r.lang], ...health.text, health.rest, health.energy, health.tryThis, health.dates, health.ask, rests(health.refs)] : []),
-    ...report.systems.flatMap((s) => [s.text, rests(s.refs)]),
-    ...report.areas.flatMap((a) => [`## ${area(a.id)}: ${a.headline}`, a.opportunity, a.constraint, a.action, a.example ?? '', rests(a.refs)]),
+        ...report.areas.flatMap((a) => [`## ${area(a.id)}: ${a.headline}`, a.opportunity, a.constraint, a.action, a.example ?? '', rests(a.refs)]),
     ...[0, 1, 2, 3].flatMap((q) => [`## ${zh ? `第 ${q + 1} 季度` : `Q${q + 1}`}${report.seasons[q] ? `: ${report.seasons[q]}` : ''}`, ...report.months.filter((m) => Math.ceil(m.month / 3) === q + 1).map((m) => `- ${zh ? `${m.month} 月` : `Month ${m.month}`}: ${m.observation} ${m.action}\n${rests(m.refs).replace(/^/gm, '  ')}`)]),
     `## ${zh ? '可以做的事' : 'Actions'}`, ...report.actions.map((a) => `- ${a.title}: ${a.detail}`),
     ...r.readings.flatMap((x) => [`## ${x.ask.question}`, ...x.reading.answer, x.reading.basis.text, rests(x.reading.basis.refs), ...classicsText(x.reading.classics, r.lang, rests), ...x.reading.situations.map((s) => `- ${s.when}: ${s.then}`), `> ${x.reading.words}`, x.reading.check]),
+    ...chartsText(r.facts, r.lang, (s) => { const own = report.systems.find((x) => x.system === s); return own ? [own.text, rests(own.refs)] : []; }),
     ...aboutText(report, r.lang),
     `---\n${r.facts.school.said[r.lang]}`,
   ].filter(Boolean).join('\n\n') + '\n';

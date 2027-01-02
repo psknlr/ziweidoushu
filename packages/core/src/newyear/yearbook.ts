@@ -16,12 +16,13 @@ import { ELEMENT_ZH, HIDDEN_STEMS, STEM_ELEMENT, tenGodOf, type ElementKey, type
 import { computeCalendar } from '../bazi/calendar.js';
 import { SIGNS, type PlanetKey, type SignKey } from '../astro/tables.js';
 import { planetEcliptic, toSignPosition, wholeSignHouse } from '../astro/compute.js';
-import { ASPECT_EN, HUA_NAME, JIE, TEN_GOD_NAME, ganzhiName, houseTheme, pointName, signName, starName, stemName, type Bi } from './names.js';
-import { MOOD, TAI_SUI, ZODIAC_NAME, relationsOf, signOf, yearTurns, type BirthSign } from './zodiac.js';
+import { ASPECT_EN, HUA_NAME, JIE, TEN_GOD_NAME, ganzhiName, houseSaid, pointName, signName, starName, stemName, type Bi } from './names.js';
+import { MOOD, TAI_SUI, ZODIAC_NAME, relationsOf, signOf, yearTurns, type BirthSign, type ZodiacRelation } from './zodiac.js';
 import { DAY_2027, type DayReading } from './daymaster.js';
 import { STAYS, SUN_2027, type Stay, type SunReading } from './sunsign.js';
 import { LUNAR_NEW_YEAR, MONTHS_2027, SKY_2027, YEAR_ENDS, type SkyTurn } from './year2027.js';
 import { DATE_SAYS, GOD_MONTH, HUA_2027, MONTH_2027, TIE_MONTH, type DateId } from './yearwords.js';
+import { GOD_YEAR, type ShortId } from './short.js';
 import type { ReportLang } from './report.js';
 
 const STEM: StemKey = 'dingHeavenly';
@@ -124,8 +125,6 @@ export function turnSaid(t: SkyTurn, lang: ReportLang): string {
     default: return zh ? `${P(t.body)}与${P(t.with)}${ASPECT_ZH[t.aspect]}` : `${P(t.body)} ${ASPECT_EN[t.aspect]} ${P(t.with)}`;
   }
 }
-/** What a month's list leaves out: the slow planets' gentle aspects to each other, which last for seasons. */
-const ofMonth = (t: SkyTurn): boolean => t.what !== 'aspect' || t.body === 'jupiter';
 
 // ---------------------------------------------------------------- the reading
 
@@ -146,21 +145,19 @@ export interface YearBook {
   line: string;
   /** one row for each tradition: what it says, what that rests on, and for how long */
   glance: { system: YearSystem; says: string; rests: string; span: string }[];
-  /** how the four stand together; empty while there is only a sign */
-  together: string[];
+  /** the same in plain words, for whoever reads the first lines only; without a day master or a sun sign there is less of it */
+  short: { id: ShortId | 'months'; text: string }[];
   /** the part of life to read first, where two of them agree on one */
   first: TopicId | null;
   day?: { stem: StemKey; name: string; image: string; line: string; tie: string } | undefined;
   sun?: { sign: SignKey; name: string; line: string } | undefined;
   topics: { id: TopicId; title: string; of: { system: YearSystem; from: string; text: string }[] }[];
   hua: { name: string; says: string; step: string }[];
-  months: { n: number; span: string; term: string; pillar: string; word: string; theme: string; own?: { god: string; word: string; text: string } | undefined; tie?: string | undefined; sky: string[] }[];
-  dates: { id: DateId; when: string; system: YearSystem; title: string; text: string }[];
+  months: { n: number; span: string; term: string; pillar: string; word: string; theme: string; own?: { god: string; word: string; text: string } | undefined; tie?: string | undefined; /** the dates of the year that begin in it */ dates: YearBook['dates'] }[];
+  dates: { id: DateId; /** the month it begins in, 1 to 12; the day the year is over stands at the end of the last */ n: number; when: string; system: YearSystem; title: string; text: string }[];
   asks: { text: string; facts: string[] }[];
 }
 
-/** The fifth house is making and play here, as the texts of sunsign.ts take it, so that a reader of any age may see it. */
-export const houseSaid = (h: number): Bi => (h === 5 ? { ...houseTheme(5), zh: '创作与玩乐' } : houseTheme(h));
 
 const STAY_SIGN: Record<Stay, { planet: PlanetKey; sign: SignKey }> = {
   jupiter1: { planet: 'jupiter', sign: 'leo' }, jupiter2: { planet: 'jupiter', sign: 'virgo' }, saturn: { planet: 'saturn', sign: 'aries' }, uranus: { planet: 'uranus', sign: 'gemini' },
@@ -186,7 +183,7 @@ export function yearBook(keys: YearKeys, lang: ReportLang, now?: Date): YearBook
   const stemGod = keys.day && tenGodOf(keys.day, STEM);
   const branchGod = keys.day && tenGodOf(keys.day, HIDDEN_STEMS[BRANCH][0]!);
   const topicOf = (stay: Stay): TopicId => HOUSE_TOPIC[houseOf(stay, keys.sun!)]!;
-  const T = (t: TopicId): string => (zh ? `“${TOPIC_NAME[t].zh}”` : TOPIC_NAME[t].en.toLowerCase());
+  const T = (t: TopicId): string => (zh ? TOPIC_NAME[t].zh : TOPIC_NAME[t].en.toLowerCase());
   const spans = yearSpans(lang);
   const whole = spans.solar;
 
@@ -217,33 +214,25 @@ export function yearBook(keys: YearKeys, lang: ReportLang, now?: Date): YearBook
     },
   ];
 
-  // ---- how they stand together
-  const together: string[] = [];
+  // ---- what it comes to, in plain words
+  const short: YearBook['short'] = [];
   let first: TopicId | null = null;
-  if (keys.day && keys.sun) {
+  const turnDay = sayDay(moves, lang);
+  if (keys.day) {
     const focus = GOD_TOPIC[stemGod!];
-    const [a, b, s] = [topicOf('jupiter1'), topicOf('jupiter2'), topicOf('saturn')];
-    const when = focus === a && focus === b ? 'both' : focus === a ? 'a' : focus === b ? 'b' : null;
-    const d = sayDay(moves, lang);
-    if (when) {
-      first = focus;
-      together.push(zh
-        ? `日主和太阳星座都指向${T(focus)}${when === 'both' ? '，而且整年如此' : when === 'a' ? `，${d}以前尤其一致` : `，${d}以后尤其一致`}。这一段先读。`
-        : `Your day master and your sun sign both lead to ${T(focus)}${when === 'both' ? ', the whole year through' : when === 'a' ? `, most of all until ${d}` : `, most of all from ${d}`}. Read that part first.`);
-    } else {
-      together.push(zh
-        ? `日主看重的是${T(focus)}，太阳星座${a === b ? `整年把余地放在${T(a)}` : `先把余地给${T(a)}，${d}起转到${T(b)}`}。两种算法看的不是同一件事，不必硬凑成一个结论。`
-        : `Your day master puts the weight on ${T(focus)}. Your sun sign ${a === b ? `gives room to ${T(a)} all year` : `first gives room to ${T(a)} and, from ${d}, to ${T(b)}`}. The two look at different things, and there is no need to force them into one answer.`);
-    }
-    together.push(s === focus
-      ? (zh ? '土星也落在同一处：事情值得做，要做得慢一些、写得细一些。' : 'Saturn stands in the same place: the thing is worth doing, more slowly and with more of it in writing.')
-      : (zh ? `需要耐心的是${T(s)}，土星整年都在那里。` : `What asks for patience is ${T(s)}, where Saturn stays all year.`));
+    const [a, b] = keys.sun ? [topicOf('jupiter1'), topicOf('jupiter2')] : [null, null];
+    if (focus === a || focus === b) first = focus;
+    const same = !first ? '' : zh
+      ? `星座也指向同一处，就是${T(first)}${a === b ? '，整年如此' : focus === a ? `，${turnDay}以前最明显` : `，${turnDay}以后最明显`}。`
+      : `Your sun sign leads to the same place, ${T(first)}${a === b ? ', the whole year through' : focus === a ? `, most of all until ${turnDay}` : `, most of all from ${turnDay}`}.`;
+    short.push({ id: 'kind', text: [GOD_YEAR[stemGod!][lang], same].filter(Boolean).join(zh ? '' : ' ') });
   }
-  if (together.length && relations) {
-    const mood = MOOD[relations[0]!];
-    together.push(mood === 'moving' ? (zh ? '属相提醒的是变动与磕碰。落到做法上，就是给每个计划留一点空档。' : 'The zodiac adds a word about change and friction. In practice that means a little slack in every plan.')
-      : mood === 'joined' ? (zh ? '属相说的是有人同路，上面这些事，适合找人一起做。' : 'The zodiac adds that others are going your way: these are things to do with someone.')
-      : (zh ? '属相今年没有另外的提醒。' : 'The zodiac adds nothing of its own this year.'));
+  if (keys.sun) {
+    const [a, b, s] = (['jupiter1', 'jupiter2', 'saturn'] as const).map((stay) => houseSaid(houseOf(stay, keys.sun!))[lang]);
+    short.push(
+      { id: 'room', text: zh ? `${turnDay}以前：${a}。以后：${b}。` : `Until ${turnDay}: ${a}. After that: ${b}.` },
+      { id: 'slow', text: zh ? `${s}，整年都是。时间多留一些，要紧的话写下来。` : `${upper(s!)}, all year. Allow more time than you think you need, and put what matters in writing.` },
+    );
   }
 
   // ---- topic by topic: the day master leads, and the sky joins where it touches
@@ -264,23 +253,8 @@ export function yearBook(keys: YearKeys, lang: ReportLang, now?: Date): YearBook
     }
   }
 
-  // ---- month by month
+  // ---- the year's own turns
   const starts = [...MONTHS_2027.map((m) => m.from), YEAR_ENDS];
-  const months: YearBook['months'] = MONTHS_2027.map((m, i) => {
-    const [from, to] = [instant(starts[i]!), instant(starts[i + 1]!)];
-    const god = keys.day && tenGodOf(keys.day, m.stem);
-    const ties = keys.sign ? relationsOf(keys.sign, m.branch) : [];
-    const tie = ties.map((r) => TIE_MONTH[r]).find(Boolean);
-    return {
-      n: i + 1, span: zh ? `${shortDay(starts[i]!, lang)} 至 ${shortDay(dayBefore(starts[i + 1]!), lang)}` : `${shortDay(starts[i]!, lang)} to ${shortDay(dayBefore(starts[i + 1]!), lang)}`,
-      term: JIE[m.jie]![lang], pillar: ganzhiName(m.stem, m.branch)[lang], word: MONTH_2027[i]!.word[lang], theme: MONTH_2027[i]!.theme[lang],
-      own: god ? { god: TEN_GOD_NAME[god][lang], word: GOD_MONTH[god].word[lang], text: GOD_MONTH[god].of[i < 10 ? 0 : 1][lang] } : undefined,
-      tie: tie?.[lang],
-      sky: SKY_2027.filter((t) => ofMonth(t) && utc(t.at) >= from && utc(t.at) < to).map((t) => { const d = new Date(utc(t.at) + (zh ? BEIJING : 0)).toISOString(); return `${shortDay(d, lang)} ${turnSaid(t, lang)}`; }),
-    };
-  });
-
-  // ---- the dates of the year
   const at = (t: SkyTurn): number => utc(t.at);
   const span = (a: SkyTurn, b: SkyTurn): string => (zh ? `${sayDay(at(a), lang)} 至 ${sayDay(at(b), lang)}` : `${sayDay(at(a), lang)} to ${sayDay(at(b), lang)}`);
   const mercury = (n: number): [SkyTurn, SkyTurn] => [turn('retrograde', body('mercury'), n), turn('direct', body('mercury'), n)];
@@ -292,7 +266,33 @@ export function yearBook(keys: YearKeys, lang: ReportLang, now?: Date): YearBook
     ['saturn', 'western', at(turn('retrograde', body('saturn'))), span(turn('retrograde', body('saturn')), turn('direct', body('saturn')))],
     ['ends', 'bazi', instant(YEAR_ENDS), zh ? `${sayChinese(YEAR_ENDS, lang)} ${YEAR_ENDS.slice(11)}` : `${sayChinese(YEAR_ENDS, lang)}, ${YEAR_ENDS.slice(11)} Beijing time`],
   ];
-  const dates: YearBook['dates'] = found.sort((a, b) => a[2] - b[2]).map(([id, system, , when]) => ({ id, when, system, title: DATE_SAYS[id].title[lang], text: DATE_SAYS[id].text[lang] }));
+  const dates: YearBook['dates'] = found.sort((a, b) => a[2] - b[2]).map(([id, system, ms, when]) => ({ id, n: starts.findIndex((_, i) => i < 12 && ms < instant(starts[i + 1]!)) + 1 || 12, when, system, title: DATE_SAYS[id].title[lang], text: DATE_SAYS[id].text[lang] }));
+
+  // ---- month by month
+  const months: YearBook['months'] = MONTHS_2027.map((m, i) => {
+    const [from, to] = [instant(starts[i]!), instant(starts[i + 1]!)];
+    const god = keys.day && tenGodOf(keys.day, m.stem);
+    const ties = keys.sign ? relationsOf(keys.sign, m.branch) : [];
+    const tie = ties.map((r) => TIE_MONTH[r]).find(Boolean);
+    return {
+      n: i + 1, span: zh ? `${shortDay(starts[i]!, lang)} 至 ${shortDay(dayBefore(starts[i + 1]!), lang)}` : `${shortDay(starts[i]!, lang)} to ${shortDay(dayBefore(starts[i + 1]!), lang)}`,
+      term: JIE[m.jie]![lang], pillar: ganzhiName(m.stem, m.branch)[lang], word: MONTH_2027[i]!.word[lang], theme: MONTH_2027[i]!.theme[lang],
+      own: god ? { god: TEN_GOD_NAME[god][lang], word: GOD_MONTH[god].word[lang], text: GOD_MONTH[god].of[i < 10 ? 0 : 1][lang] } : undefined,
+      tie: tie?.[lang],
+      dates: dates.filter((d) => d.n === i + 1),
+    };
+  });
+
+  // ---- the months to mark: where the sign meets a month's branch, and where a month's stem asks for one kind of work
+  const tied = (...of: ZodiacRelation[]) => (i: number): boolean => !!keys.sign && relationsOf(keys.sign, MONTHS_2027[i]!.branch).some((r) => of.includes(r));
+  const ruled = (god: TenGodKey) => (i: number): boolean => !!keys.day && tenGodOf(keys.day, MONTHS_2027[i]!.stem) === god;
+  const tight = tied('chong', 'hai');
+  // in the order of the calendar; a month to keep loose is not also the one to put something into
+  const marks = months.flatMap((m, i) => {
+    const on = tight(i) ? [] : [tied('liuHe')(i) && (zh ? '约人商量' : 'talks and meetings'), ruled('zhengCai')(i) && (zh ? '对账收款' : 'settling accounts'), ruled('qiSha')(i) && (zh ? '最难的那件事' : 'the hardest task')].filter((t): t is string => !!t);
+    return tight(i) ? [`${m.span}${zh ? '：多留空档。' : ': leave slack.'}`] : on.length ? [`${m.span}${zh ? '：' : ': '}${on.join(zh ? '、' : ', ')}${zh ? '。' : '.'}`] : [];
+  });
+  if (marks.length) short.push({ id: 'months', text: marks.join(zh ? '' : ' ') });
 
   // ---- questions to go on with, each with the lines of this page it rests on
   const fact = { zodiac: glance[0]!, bazi: glance[1]!, ziwei: glance[2]!, western: glance[3]! };
@@ -324,7 +324,7 @@ export function yearBook(keys: YearKeys, lang: ReportLang, now?: Date): YearBook
   asks.push({ text: zh ? '今年的四化会落在我命盘的哪几宫？要看出来需要哪些资料？' : 'Which palaces of my own chart do this year’s four transformations fall in, and what is needed to find out?', facts: [line('ziwei')] });
 
   return {
-    line: day?.line ?? sun?.line ?? '', glance, together, first,
+    line: day?.line ?? sun?.line ?? '', glance, short, first,
     day: day && { stem: keys.day!, name: dayName(keys.day!)[lang], image: day.image, line: day.line, tie: day.tie },
     sun: sun && { sign: keys.sun!, name: signName(keys.sun!)[lang], line: sun.line },
     topics, hua: HUA_2027.map((h) => ({ name: zh ? `${starName(h.star).zh}${HUA_NAME[h.hua].zh}` : `${starName(h.star).en} ${HUA_NAME[h.hua].en}`, says: h.says[lang], step: h.step[lang] })),

@@ -93,7 +93,7 @@ describe('the year by four traditions', () => {
     for (const lang of LANGS) {
       const b = book(lang);
       const html = plain(draw(h(YearBookScroll, { sign: k.sign.sign, book: b, lang, look: 'parchment' })));
-      for (const t of [b.line, b.day!.tie, ...b.glance.flatMap((g) => [g.says, g.rests, g.span]), ...b.together, ...b.topics.flatMap((x) => x.of.flatMap((v) => [v.text, ...(v.system === 'western' ? [v.from] : [])])), ...b.hua.flatMap((x) => [x.name, x.says, x.step]), ...b.months.flatMap((m) => [m.word, m.theme, m.span, m.own!.text, ...m.sky]), ...b.dates.flatMap((d) => [d.when, d.title, d.text])]) expect(html, lang).toContain(t);
+      for (const t of [b.line, b.day!.tie, ...b.glance.flatMap((g) => [g.says, g.rests, g.span]), ...b.short.map((x) => x.text), ...b.topics.flatMap((x) => x.of.flatMap((v) => [v.text, ...(v.system === 'western' ? [v.from] : [])])), ...b.hua.flatMap((x) => [x.name, x.says, x.step]), ...b.months.flatMap((m) => [m.word, m.theme, m.span, m.own!.text, ...m.dates.map((d) => d.title)]), ...b.dates.flatMap((d) => [d.when, d.title, d.text])]) expect(html, lang).toContain(t);
       expect(html).not.toMatch(/undefined|NaN|\[object/);
       // every link of the list of contents leads to a part that is there
       const raw = draw(h(YearBookScroll, { sign: k.sign.sign, book: b, lang, look: 'parchment' }));

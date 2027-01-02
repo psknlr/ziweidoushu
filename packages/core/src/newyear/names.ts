@@ -145,6 +145,8 @@ const HOUSE_EN: Record<number, string> = {
 /** The page's own words for a house: the sixth is daily work here, never health. */
 const HOUSE_OVERRIDE: Record<number, string> = { 1: '自我与开始', 6: '日常工作与作息', 12: '休息与退一步' };
 export const houseTheme = (h: number): Bi => ({ zh: HOUSE_OVERRIDE[h] ?? HOUSE_ZH[h] ?? '', en: HOUSE_EN[h] ?? '' });
+/** The fifth house is making and play wherever a reader of any age may see it. */
+export const houseSaid = (h: number): Bi => (h === 5 ? { ...houseTheme(5), zh: '创作与玩乐' } : houseTheme(h));
 export const HOUSE_AREAS: Record<number, AreaId[]> = {
   1: ['routines', 'learning'], 2: ['finances'], 3: ['learning', 'family'], 4: ['family'], 5: ['learning', 'relationships'], 6: ['routines', 'career'],
   7: ['relationships'], 8: ['finances'], 9: ['learning'], 10: ['career'], 11: ['family'], 12: ['routines'],

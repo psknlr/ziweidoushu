@@ -26,7 +26,7 @@ import { ROMANCE, ROMANCE_WORDS, ageAt, withoutLove, yearFacts, type NewYearFact
 import { faultsOf, sentencesOf, without, type Field } from './claims.js';
 import { describeBackground, type Background } from './background.js';
 import { byArea, idsOf, isData, rows, text, texts } from './loose.js';
-import { FORBIDDEN, RULES, factLine, WELL, SYSTEM_NAME, lengthOf, quoted, taken, titled, verdict, wanting, wholeProblems, type Beside, type ChatLine, type Checked, type ReportLang } from './report.js';
+import { printedShort, FORBIDDEN, RULES, factLine, WELL, SYSTEM_NAME, lengthOf, quoted, taken, titled, verdict, wanting, wholeProblems, type Beside, type ChatLine, type Checked, type ReportLang } from './report.js';
 import type { Relation, Voice } from './threads.js';
 import { LAYER, type Lead } from './ledger.js';
 import { monthsOver } from './timeline.js';
@@ -287,7 +287,7 @@ export function describeGroup(g: GroupFacts, lang: ReportLang): string {
     `${zh ? '流派' : 'School'}: ${g.school[lang]}`,
     ...g.members.flatMap((m) => [
       `## {${m.key}} · ${TIME[m.time][lang]}${m.minor ? (zh ? ' · 未成年:只写相处、学习的乐趣与作息' : ' · under eighteen: write only of time together, the pleasure of learning and daily rhythm') : ''}`,
-      ...m.facts.facts.map(factLine(lang, m.facts)), ...m.facts.omitted.map((o) => (zh ? `略去:${o.said.zh}` : `Left out: ${o.said.en}`)),
+      ...m.facts.facts.map(factLine(lang, m.facts)), ...m.facts.omitted.map((o) => (zh ? `略去:${o.said.zh}` : `Left out: ${o.said.en}`)), ...printedShort(m.facts, lang, `{${m.key}}`),
     ]),
     zh ? '## 两两之间' : '## Between two people',
     ...g.pairs.flatMap((p) => [`${p.id} · ${p.relation === 'agree' ? (zh ? '几家步调一致' : 'the traditions keep the same pace') : p.relation === 'differ' ? (zh ? '几家步调不同' : 'the traditions differ in pace') : zh ? '只有一家谈到' : 'one tradition speaks'}: ${p.voices.map((v) => `${SYSTEM_NAME[v.system][lang]} → ${LEANING[v.lean][lang]}`).join('; ')}`, ...p.facts.map(line)]),
@@ -316,8 +316,8 @@ export function groupMessages(g: GroupFacts, ask: GroupAsk, more?: Background): 
     ? [
         `为这几个人写一份 ${g.year} 年的合读。篇幅没有上限:每一部分都写到把话说完整为止,不要为了简短而省略、概括或中途收尾。JSON 结构:`, GROUP_SHAPE(!!g.love, chosen.length > 0),
         '- title:一句话的共同主题。letter:至少三段,写给所有人:这一年你们一起面对什么,哪里容易各走各的,先一起试哪一件可以反悔的小事。',
-        `- people:依次写 ${keys},每人一段:今年三家各提醒这个人什么,给这群人带来什么,需要别人留意什么;ask 是其他人可以问这个人的一个问题。refs 只引用这个人自己的依据。health:${keyed(g) ? `只为 ${keyed(g)} 写一段休息与节奏(本人同意给大家看);` : ''}其他人一律留空字符串,也不得在别处谈谁的健康。`,
-        `- pairs:依次写 ${pairs},一对也不少:三家各怎么看这两个人之间,一致在哪里、不同在哪里;tryThis 是两个人本月就能试的一件小事。`,
+        `- people:依次写 ${keys},每人一段:先说今年对这个人来说是怎样的一年、别人会看到什么变化,再说这个人给大家带来什么、需要别人留意什么;一段里最多提两个落点,放在句尾当理由;ask 是其他人可以问这个人的一个问题。refs 只引用这个人自己的依据。health:${keyed(g) ? `只为 ${keyed(g)} 写一段休息与节奏(本人同意给大家看);` : ''}其他人一律留空字符串,也不得在别处谈谁的健康。`,
+        `- pairs:依次写 ${pairs},一对也不少:先说这两个人在一起时什么容易、什么费劲,像在说认识的人;再说各家凭什么这样看,一致在哪里、不同在哪里;tryThis 是两个人本月就能试的一件小事。`,
         `- together:opening 说明三家怎样合在一起看一群人。threads 依次写 ${areas}:谁往前走,谁稳一稳,怎样搭配;plan 是一个具体分工。dates:把各人的换年、换运、生日排在一起,说明哪几天值得一起坐下来谈。`,
         ...(g.love ? ['- love:写给两个人的感情一章,写足、写细。text:至少三段,三家各问这段感情里的什么(各人看伴侣的位置、金星、第 7 宫,以及线索 relationships),一致或不同在哪里。closer:什么让两个人容易靠近。careful:什么要轻一点、慢一点说。say:一段谁先开口都合适的话。evening:一个花不了多少钱、可以一起过的晚上。不写谁付出得多,不预言结婚、分手或变心。'] : []),
         ...wish('zh'),
@@ -326,8 +326,8 @@ export function groupMessages(g: GroupFacts, ask: GroupAsk, more?: Background): 
     : [
         `Write one reading of ${g.year} for these people together. There is no upper limit on its length: develop every part until what it has to say is said in full, and never shorten, summarise or break off to save space. The JSON shape:`, GROUP_SHAPE(!!g.love, chosen.length > 0),
         '- title: the theme they share, in one line. letter: at least three paragraphs to all of them: what you face together this year, where you may each go your own way, and one small step to try first that can be undone.',
-        `- people: ${keys}, in that order, a part for each: what the three traditions point out to this person this year, what they bring to the others, and what they need the others to notice; ask is one question the others could put to them. refs: this person’s own evidence only. health: ${keyed(g) ? `a paragraph on rest and pace for ${keyed(g)} only, who agreed that the others may read it; ` : ''}an empty string for everyone else, and say nothing anywhere of how anyone’s health is.`,
-        `- pairs: ${pairs}, every one of them: how each tradition sees what lies between the two, where the three agree and where they don’t; tryThis is one small thing the two could try this month.`,
+        `- people: ${keys}, in that order, a part for each: what kind of year it is for this person and what the others will notice of it, what they bring to the others, and what they need the others to notice, with at most two placements named, each after the thing it explains; ask is one question the others could put to them. refs: this person’s own evidence only. health: ${keyed(g) ? `a paragraph on rest and pace for ${keyed(g)} only, who agreed that the others may read it; ` : ''}an empty string for everyone else, and say nothing anywhere of how anyone’s health is.`,
+        `- pairs: ${pairs}, every one of them: first what comes easily to these two and what takes effort, as one would say it of people one knows; then what each tradition bases that on, where they agree and where they don’t; tryThis is one small thing the two could try this month.`,
         `- together: opening says how three traditions are read for a group. threads: ${areas}, in that order: who moves ahead, who holds steady, and how the two can work together; plan is one concrete division of it. dates: put everyone’s turning days and birthdays side by side, and say on which of them it is worth sitting down together.`,
         ...(g.love ? ['- love: the couple’s chapter on love, written fully and with care. text: at least three paragraphs on what each tradition asks about love here (each one’s place for a partner, Venus, house 7, and the relationships thread), and where they agree or differ. closer: what makes it easy for the two to come near. careful: what should be said more softly or more slowly. say: words that suit whichever of them speaks first. evening: an evening together that costs little. Never weigh who gives more, and never predict a marriage, a parting or a change of heart.'] : []),
         ...wish('en'),

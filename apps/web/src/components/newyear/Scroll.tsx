@@ -7,11 +7,11 @@
  * pictures gone, what is left is headings, paragraphs and lists in reading order.
  */
 import type { MouseEvent, ReactNode } from 'react';
-import { LEANING, glanceOf, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type Beside, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, withoutBirthdays, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
+import { LEANING, glanceOf, shortOf, PACE, PACE_NAME, areaName, calledIn, groupArea, groupEvidence, namesPut, type AreaId, type Beside, type GroupFacts, type GroupReport, type GroupThread, type MemberKey, type NewYearFact, type NewYearFacts, withoutBirthdays, type NewYearReport, type NewYearThread, type ReportLang } from '@ziwei/core';
 import type { SavedReading } from '../../lib/newyear.js';
 import type { Look } from '../../lib/keepsake.js';
 import { OldPassages } from './Classics.js';
-import { FourRows } from './FourRows.js';
+import { FourRows, InShort } from './FourRows.js';
 import { goTo } from './Guide.js';
 import { ShareSpot } from './Share.js';
 import { FolkNote, Script, ZodiacCard } from './Zodiac.js';
@@ -130,18 +130,18 @@ export function Sheet({ lang, look, title, over, under, children, foot }: { lang
 // ---------------------------------------------------------------- what several texts share
 
 /** What the engine found a part of life to rest on, one line a tradition: who speaks, which way, and how they stand together. */
-export function Voices({ thread, lang }: { thread: Pick<NewYearThread, 'relation' | 'voices' | 'lead'>; lang: ReportLang }) {
+export function Voices({ thread, lang, told }: { thread: Pick<NewYearThread, 'relation' | 'voices' | 'lead'>; lang: ReportLang; /** why one leads was said above already */ told?: boolean }) {
   return (
     <div className="sc-voices">
       <p className={`sc-relation ${thread.relation}`}>{T[thread.relation === 'differ' ? 'differs' : thread.relation][lang]}</p>
       <ul>
         {thread.voices.map((v) => (
           <li key={v.system}>
-            <b>{SYSTEM[v.system][lang]}</b> <span>{LEANING[v.lean][lang]}</span> <small>{PACE_NAME[PACE[v.lean]][lang]}</small>
+            <b>{SYSTEM[v.system][lang]}</b> <span>{PACE_NAME[PACE[v.lean]][lang]}</span> <small>{LEANING[v.lean][lang]}</small>
           </li>
         ))}
       </ul>
-      {thread.lead && <p className="sc-first">{lang === 'zh' ? `先听${SYSTEM[thread.lead.system].zh}：${thread.lead.why.zh}。` : `Follow ${SYSTEM[thread.lead.system].en} first: ${thread.lead.why.en}.`}</p>}
+      {thread.lead && <p className="sc-first">{lang === 'zh' ? `先听${SYSTEM[thread.lead.system].zh}${told ? '' : `：${thread.lead.why.zh}`}。` : `Follow ${SYSTEM[thread.lead.system].en} first${told ? '' : `: ${thread.lead.why.en}`}.`}</p>}
     </div>
   );
 }
@@ -210,6 +210,9 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
   const systems = report.systems.filter((s) => s.text);
   const threads = new Map((facts.threads ?? []).map((t) => [t.id, t]));
   const rows = glanceOf(facts, lang);
+  const short = shortOf(facts, lang);
+  const wrote = new Map(systems.map((s) => [s.system === 'astro' ? 'western' : s.system, s] as const));
+  const leads = (report.together?.threads ?? []).map((t) => threads.get(t.id)?.lead?.why.en);
   const silent = report.together ? areas.filter((a) => !threads.has(a.id)) : [];
   return (
     <Sheet
@@ -225,17 +228,21 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
     >
       <p className="sc-fine sc-framing">{T.framing[lang]}</p>
       {facts.zodiac && <ZodiacCard view={facts.zodiac} lang={lang} />}
-      <Glance lang={lang} quarters={report.seasons} now={now} />
       <Contents
         lang={lang}
         of={[
-          !!facts.zodiac && ['sc-zodiac', T.zodiacTitle[lang]], rows.length > 1 && ['sc-page', T.ybPage[lang]], ['sc-letter', S.letter[lang]], !!report.together && ['sc-together', T.togetherTitle[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]], !!report.love && ['sc-love', T.loveTitle[lang]],
+          !!facts.zodiac && ['sc-zodiac', T.zodiacTitle[lang]], (short.length > 0 || rows.length > 1) && ['sc-page', T.ybPage[lang]], ['sc-letter', S.letter[lang]], !!report.together && ['sc-together', T.togetherTitle[lang]], !!report.classics?.length && ['sc-classics', T.classicsTitle[lang]], !!report.love && ['sc-love', T.loveTitle[lang]],
           !!report.health && ['sc-health', T.healthTitle[lang]], areas.length > 0 && ['sc-areas', (own.size ? T.otherAreas : T.tabAreas)[lang]], (months.length > 0 || report.seasons.some(Boolean)) && ['sc-months', T.tabMonths[lang]],
-          (systems.length > 0 || facts.omitted.length > 0) && ['sc-charts', T.tabCharts[lang]], report.actions.length > 0 && ['sc-actions', T.yourActions[lang]],
+          (rows.length > 1 || systems.length > 0 || facts.omitted.length > 0) && ['sc-charts', T.tabCharts[lang]], report.actions.length > 0 && ['sc-actions', T.yourActions[lang]],
           ...readings.map((r) => [`sc-r-${r.id}`, r.ask.question] as const),
         ]}
       />
-      {rows.length > 1 && <Part title={T.ybPage[lang]} kicker={(rows.length === 4 ? T.ybPageSub : T.ybPageSubSome)[lang]} id="sc-page"><FourRows rows={rows} lang={lang} /></Part>}
+      {(short.length > 0 || rows.length > 1) && (
+        <Part title={T.ybPage[lang]} kicker={T.ybPageSub[lang]} id="sc-page">
+          <InShort of={short} lang={lang} rests={rests} />
+          <Glance lang={lang} quarters={report.seasons} now={now} />
+        </Part>
+      )}
       <section className="sc-letter sc-stop" id="sc-letter" data-title={S.letter[lang]}>
         <p className="sc-hello">{zh ? `${name ? `${name}，` : ''}新年好。` : `Happy New Year${name ? `, ${name}` : ''}.`}</p>
         <Lines of={report.letter} />
@@ -246,10 +253,10 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
       {report.together && (
         <Part title={T.togetherTitle[lang]} kicker={T.togetherSub[lang]} id="sc-together">
           <Line of={report.together.opening} />
-          {report.together.threads.filter((t) => t.text || t.ask || threads.has(t.id)).map((t) => (
+          {report.together.threads.filter((t) => t.text || t.ask || threads.has(t.id)).map((t, i) => (
             <section key={t.id} className="sc-thread">
               <h3>{areaName(t.id, called)[lang]}</h3>
-              {threads.has(t.id) && <Voices thread={threads.get(t.id)!} lang={lang} />}
+              {threads.has(t.id) && <Voices thread={threads.get(t.id)!} lang={lang} told={leads.indexOf(leads[i]) < i} />}
               <Line of={t.text} />
               <Line of={t.ask} as="sc-ask" />
               {threads.has(t.id) && rests(threads.get(t.id)!.voices.flatMap((v) => v.refs))}
@@ -301,8 +308,9 @@ export function YearScroll({ lang, look, name, report, facts, focus, readings = 
         ))}
       </Part>}
 
-      {(systems.length > 0 || facts.omitted.length > 0) && <Part title={T.tabCharts[lang]} id="sc-charts">
-        {systems.map((s) => <section key={s.system} className="sc-area"><h3>{SYSTEM[s.system][lang]}</h3><p>{s.text}</p>{rests(s.refs)}</section>)}
+      {(rows.length > 1 || systems.length > 0 || facts.omitted.length > 0) && <Part title={T.tabCharts[lang]} kicker={T.chartsSub[lang]} id="sc-charts">
+        {rows.length > 1 && <FourRows rows={rows} lang={lang} more={(of) => { const s = of !== 'zodiac' && wrote.get(of); return s ? <><p>{s.text}</p>{rests(s.refs)}</> : null; }} />}
+        {systems.filter((s) => rows.length < 2 || !rows.some((r) => wrote.get(r.system as never) === s)).map((s) => <section key={s.system} className="sc-area"><h3>{SYSTEM[s.system][lang]}</h3><p>{s.text}</p>{rests(s.refs)}</section>)}
         {facts.omitted.length > 0 && <section className="sc-area"><h3>{T.omitted[lang]}</h3>{facts.omitted.map((o) => <p key={o.said.en}>{o.said[lang]}</p>)}</section>}
       </Part>}
 
@@ -375,7 +383,7 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
   const rests = (refs: string[]) => basis && <Basis lang={lang} facts={refs.flatMap((id) => by.get(id) ?? []).map((f) => ({ ...f, said: { zh: say(f.said.zh), en: say(f.said.en) } }))} />;
   const member = new Map(facts.members.map((m) => [m.key, m]));
   const signed = facts.members.filter((m) => m.facts.zodiac);
-  const tables = facts.members.map((m) => ({ key: m.key, rows: glanceOf(m.facts, lang, { dates: basis }).filter((r) => r.system !== 'zodiac') })).filter((t) => t.rows.length > 0);
+  const tables = facts.members.map((m) => ({ key: m.key, short: shortOf(m.facts, lang, { dates: basis }), rows: glanceOf(m.facts, lang, { dates: basis }).filter((r) => r.system !== 'zodiac') })).filter((t) => t.short.length + t.rows.length > 0);
   const pairs = new Map(facts.pairs.map((p) => [p.id, p]));
   const threads = new Map(facts.threads.map((t) => [t.id, t]));
   const sides = (t: GroupThread) => (
@@ -406,7 +414,6 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
     >
       <p className="sc-fine sc-framing">{T.framing[lang]}</p>
       {signed.length > 0 && <section className="zo-group sc-stop" id="sc-zodiac" data-title={T.zodiacGroup[lang]}><h2>{T.zodiacGroup[lang]}</h2>{signed.map((m) => <ZodiacCard key={m.key} view={m.facts.zodiac!} lang={lang} who={say(`{${m.key}}`)} />)}<FolkNote lang={lang} /></section>}
-      <Glance lang={lang} quarters={report.quarters.map((q) => say(q.theme))} now={now} />
       <Contents
         lang={lang}
         of={[
@@ -416,7 +423,8 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
       />
       {tables.length > 0 && (
         <Part title={T.ybPage[lang]} kicker={T.ybPageSubAll[lang]} id="sc-page">
-          {tables.map(({ key, rows }) => <section key={key} className="sc-area"><h3>{say(`{${key}}`)}</h3><FourRows rows={rows} lang={lang} brief /></section>)}
+          {tables.map(({ key, short, rows }) => <section key={key} className="sc-area"><h3>{say(`{${key}}`)}</h3><InShort of={short} lang={lang} />{(basis || !short.length) && <FourRows rows={rows} lang={lang} brief />}</section>)}
+          <Glance lang={lang} quarters={report.quarters.map((q) => say(q.theme))} now={now} />
         </Part>
       )}
       <section className="sc-letter sc-stop" id="sc-letter" data-title={S.letter[lang]}>

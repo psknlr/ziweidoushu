@@ -38,8 +38,18 @@ function OldPassage({ book, lang, head, say, rests }: { book: OldBook; lang: Rep
   );
 }
 
+/** How many stand open. The rest are one press away on the page, and open in whatever is saved or printed (lib/keepsake.ts). */
+const SHOWN = 3;
+
 export function OldPassages({ books, lang, head, say = (t) => t, rests = () => null }: { books: OldBook[]; lang: ReportLang; head?: (b: OldBook) => string; say?: (t: string) => string; rests?: (refs: string[], facts?: NewYearFact[]) => ReactNode }) {
-  return <>{books.map((b) => <OldPassage key={b.key} book={b} lang={lang} head={head?.(b)} say={say} rests={rests} />)}</>;
+  const one = (b: OldBook) => <OldPassage key={b.key} book={b} lang={lang} head={head?.(b)} say={say} rests={rests} />;
+  const more = books.length > SHOWN + 1 ? books.slice(SHOWN) : [];
+  return (
+    <>
+      {books.slice(0, books.length - more.length).map(one)}
+      {more.length > 0 && <details className="sc-more"><summary>{lang === 'zh' ? `再看 ${more.length} 段` : `Read ${more.length} more passages`}</summary>{more.map(one)}</details>}
+    </>
+  );
 }
 
 /** The books themselves: which are quoted, which are only listed and why, and where each can be read. */

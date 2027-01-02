@@ -7,10 +7,10 @@
  */
 import type { MutagenKey, PalaceKey, StarKey } from '../keys.js';
 import { stemFromZh, type PillarPos, type TenGodKey } from '../bazi/tables.js';
-import { HUA_NAME, LEANING, TEN_GOD_NAME, areaName, palaceName, starName, type AreaId, type Bi } from './names.js';
+import { HUA_NAME, LEANING, TEN_GOD_NAME, areaName, houseSaid, palaceName, starName, type AreaId, type Bi } from './names.js';
 import { TAI_SUI, ZODIAC_NAME } from './zodiac.js';
 import { LUNAR_NEW_YEAR, MONTHS_2027 } from './year2027.js';
-import { YEAR_SYSTEM, dayName, houseSaid, yearSpans, type YearBook, type YearSystem } from './yearbook.js';
+import { YEAR_SYSTEM, dayName, yearSpans, type YearBook, type YearSystem } from './yearbook.js';
 import type { NewYearFact, NewYearFacts, NewYearSystem } from './facts.js';
 import type { ReportLang } from './report.js';
 

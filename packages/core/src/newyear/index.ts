@@ -15,7 +15,7 @@ export { checkTimeline, depthOf, monthsOver, onDay, overBy, weightOf, weightsOf 
 export { entityOf, homesOf, leadOf, LAYER, type Lead } from './ledger.js';
 export { ALMANAC, CANON, TIER_NAME, canonOf, type Provenance } from './provenance.js';
 export { SCENARIOS, scenariosFor } from './scenarios.js';
-export { caveatsIn, polished, repeats, settled } from './lint.js';
+export { caveatsIn, polished, repeats, settled, staleIn } from './lint.js';
 export { MONTHS_2027, SKY_2027, YEAR_ENDS, LUNAR_NEW_YEAR, type SkyTurn, type SolarMonth } from './year2027.js';
 export { DAY_2027, type DayReading } from './daymaster.js';
 export { SUN_2027, STAYS, type Stay, type SunReading } from './sunsign.js';
@@ -23,5 +23,6 @@ export { DATE_SAYS, GOD_MONTH, HUA_2027, MONTH_2027, TIE_MONTH, type DateId } fr
 export { FROM_PAGE, FROM_REPORT, askWith, carried } from './carry.js';
 export { SUN_SIGNS, TOPICS, TOPIC_NAME, YEAR_STAYS, YEAR_SYSTEM, birthKeys, dayName, turnSaid, yearBook, yearSpans, type BirthKeys, type TopicId, type YearBook, type YearKeys, type YearSystem } from './yearbook.js';
 export { BodyGuard, bodyLink, cutNote } from './guard.js';
+export { SHORT, SHORT_NAME, GOD_YEAR, ROOM, SLOW, shortOf, type ShortId, type ShortLine } from './short.js';
 export { asksOf, glanceOf, type YearRow } from './overview.js';
 export { withoutBirthdays } from './birthdays.js';

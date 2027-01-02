@@ -2,7 +2,7 @@
 import { createElement as h } from 'react';
 import { renderToStaticMarkup as draw } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { FROM_REPORT, TOPICS, ZiweiEngine, askWith, asksOf, glanceOf, withoutBirthdays, newYearFacts, yearBook, yearFacts, type BirthInput, type NewYearFacts, type ReportLang } from '@ziwei/core';
+import { FROM_REPORT, TOPICS, ZiweiEngine, askWith, asksOf, glanceOf, shortOf, withoutBirthdays, newYearFacts, yearBook, yearFacts, type BirthInput, type NewYearFacts, type ReportLang } from '@ziwei/core';
 import { ROMANCE_WORDS } from '../../../packages/core/src/newyear/facts.js';
 import { GroupScroll, YearScroll } from '../src/components/newyear/Scroll.js';
 import { SAMPLE_REPORT, sampleFacts } from '../src/components/newyear/sample.js';
@@ -126,7 +126,13 @@ describe('the year on one page', () => {
       const all = draw(h(GroupScroll, { lang, look: 'parchment', report: SAMPLE_GROUP_REPORT[lang], facts: sampleGroupFacts(), names: SAMPLE_NAMES[lang], basis: true }));
       for (const m of sampleGroupFacts().members) for (const r of glanceOf(m.facts, lang).slice(1)) expect(plain(all)).toContain(r.says);
       for (const html of [one, all]) { expect(html).toContain('href="#sc-page"'); expect(html).toContain('id="sc-page"'); }
-      expect(pageText(sampleFacts(), lang).join('\n')).toContain(glanceOf(sampleFacts(), lang)[1]!.says);
+      expect(pageText(sampleFacts(), lang).join('\n')).toContain(shortOf(sampleFacts(), lang)[0]!.text);
+      // the plain lines come before the letter, the terms after the four quarters
+      const text = plain(one);
+      const [line, letter, term] = [shortOf(sampleFacts(), lang)[0]!.text, SAMPLE_REPORT[lang].letter[0]!, glanceOf(sampleFacts(), lang).find((r) => r.system === 'bazi')!.says].map((x) => text.indexOf(x)) as [number, number, number];
+      expect(line).toBeGreaterThan(0);
+      expect(line).toBeLessThan(letter);
+      expect(letter).toBeLessThan(term);
     }
   });
   test('a report kept from before any of this opens, with the rows its facts can fill', () => {
