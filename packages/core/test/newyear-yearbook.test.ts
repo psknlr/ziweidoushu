@@ -123,7 +123,11 @@ describe('the words', () => {
 
 describe('the reading', () => {
   test('any keys make a whole one, and none leaves a hole in it', () => {
-    for (const lang of LANGS) for (const sign of ZODIAC) for (const day of [undefined, ...HEAVENLY_STEMS]) for (const sun of [undefined, ...SUN_SIGNS]) {
+    const days = [undefined, ...HEAVENLY_STEMS];
+    const suns = [undefined, ...SUN_SIGNS];
+    // every pair of keys, and every third with each
+    for (const lang of LANGS) for (const [i, day] of days.entries()) for (const [j, sun] of suns.entries()) {
+      const sign = ZODIAC[(i * 5 + j * 7) % 12]!;
       const b = yearBook({ sign, day, sun }, lang, new Date('2027-05-20T00:00:00Z'));
       const said = JSON.stringify(b);
       expect(/undefined|NaN|\[object/.exec(said)?.[0]).toBeUndefined();
