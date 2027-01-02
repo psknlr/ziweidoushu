@@ -6,7 +6,7 @@
 import { ALMANAC_YEAR, MOOD, SIGN_PARTS, SIGN_PART_NAME, YEAR_READING, YEAR_SYSTEM, almanacOf, askWith, relationsOf, type Bi, type ReportLang, type YearBook, type YearSystem } from '@ziwei/core';
 import type { Look } from '../../lib/keepsake.js';
 import { Contents, Part, Sheet } from './Scroll.js';
-import { FourRows } from './FourRows.js';
+import { FourRows, InShort } from './FourRows.js';
 import { ShareSpot } from './Share.js';
 import { FolkNote, SignMark, Ties, signSaid, type Sign } from './Zodiac.js';
 import { T, YEAR_BASIS } from './words.js';
@@ -22,7 +22,8 @@ function Months({ book, lang }: { book: YearBook; lang: ReportLang }) {
           <header><h3>{m.word}</h3><p><b>{m.span}</b><small>{lang === 'zh' ? `${m.term} · ${m.pillar}月` : `${m.term}, month ${m.pillar}`}</small></p></header>
           <p>{m.theme}</p>
           {m.own && <p className="yb-own"><b>{m.own.god} · {m.own.word}</b> {m.own.text}</p>}
-          <p className="sc-fine yb-sky">{m.tie && <span className="yb-tie">{lang === 'zh' ? m.tie : m.tie.replace(/^./, (c) => c.toUpperCase())}</span>}{m.sky.map((s) => <span key={s}>{s}</span>)}</p>
+          {m.tie && <p className="yb-tie">{lang === 'zh' ? `${m.tie}。` : `${m.tie.replace(/^./, (c) => c.toUpperCase())}.`}</p>}
+          {m.dates.length > 0 && <ul className="yb-turns">{m.dates.map((d) => <li key={d.id}><b>{d.when}</b>{d.title}<small>{d.text}</small></li>)}</ul>}
         </li>
       ))}
     </ol>
@@ -47,16 +48,15 @@ export function YearBookScroll({ sign, book, lang, look }: { sign: Sign; book: Y
       )}
       foot={<><p>{T.ybFoot[lang]}</p><p>{T.culture[lang]}</p></>}
     >
-      <Contents lang={lang} of={[['yb-page', T.ybPage[lang]], keyed && ['yb-topics', T.ybTopics[lang]], ['sc-sign', T.ybSign[lang]], ['yb-hua', T.ybHua[lang]], ['yb-months', T.ybMonths[lang]], ['yb-dates', T.ybDates[lang]], ['yb-basis', T.ybBasis[lang]]]} />
+      <Contents lang={lang} of={[['yb-page', T.ybPage[lang]], keyed && ['yb-topics', T.ybTopics[lang]], ['sc-sign', T.ybSign[lang]], ['yb-hua', T.ybHua[lang]], ['yb-months', T.ybMonths[lang]], ['yb-basis', T.ybBasis[lang]]]} />
       <Part title={T.ybPage[lang]} id="yb-page">
-        {year.text.map((t) => <p key={t}>{t}</p>)}
-        <FourRows rows={book.glance} lang={lang} />
-        {book.together.length > 0 && <aside><b>{T.ybTogether[lang]}</b><p>{book.together.join(lang === 'zh' ? '' : ' ')}</p></aside>}
+        {!keyed && year.text.map((t) => <p key={t}>{t}</p>)}
+        <InShort of={book.short} lang={lang} />
+        {keyed && <p>{year.text.join(lang === 'zh' ? '' : ' ')}</p>}
       </Part>
       {keyed && (
         <Part title={T.ybTopics[lang]} id="yb-topics">
-          {book.day && <p>{book.day.tie}</p>}
-          <p className="sc-fine">{(book.day && book.sun ? T.ybVoices : book.day ? T.ybVoiceDay : T.ybVoiceSun)[lang]}</p>
+          {!(book.day && book.sun) && <p className="sc-fine">{(book.day ? T.ybVoiceDay : T.ybVoiceSun)[lang]}</p>}
           {book.topics.map((t) => (
             <section key={t.id} className="sc-area">
               <h3>{t.title}{book.first === t.id && <small className="yb-first">{T.ybFirst[lang]}</small>}</h3>
@@ -81,14 +81,11 @@ export function YearBookScroll({ sign, book, lang, look }: { sign: Sign; book: Y
         <dl className="yb-hua">{book.hua.map((h) => <div key={h.name}><dt>{h.name}</dt><dd>{h.says}<small>{T.ybTry[lang]}{h.step}</small></dd></div>)}</dl>
       </Part>
       <Part title={T.ybMonths[lang]} id="yb-months">
-        <p className="sc-fine">{T.ybMonthsSub[lang]}</p>
         <Months book={book} lang={lang} />
-      </Part>
-      <Part title={T.ybDates[lang]} id="yb-dates">
-        <p className="sc-fine">{T.ybZone[lang]}</p>
-        <ul className="sc-turns yb-dates">{book.dates.map((d) => <li key={d.id}><p><b>{d.when}</b>{d.title} <Tag of={d.system} lang={lang} /></p><small>{d.text}</small></li>)}</ul>
+        <p className="sc-fine">{T.ybMonthsSub[lang]}{lang === 'zh' ? '' : ' '}{T.ybZone[lang]}</p>
       </Part>
       <Part title={T.ybBasis[lang]} id="yb-basis">
+        <FourRows rows={book.glance} lang={lang} more={(s) => s === 'bazi' && book.day && <p>{book.day.tie}</p>} />
         <ul className="sc-basis yb-basis">{YEAR_BASIS[lang].map((t) => <li key={t}>{t}</li>)}</ul>
       </Part>
     </Sheet>

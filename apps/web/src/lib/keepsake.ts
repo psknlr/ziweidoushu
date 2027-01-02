@@ -53,6 +53,8 @@ export function sheetAlone(sheet: HTMLElement): HTMLElement {
   const copy = sheet.cloneNode(true) as HTMLElement;
   copy.querySelectorAll('[data-page-only]').forEach((el) => el.remove());
   copy.querySelectorAll('.now').forEach((el) => el.classList.remove('now'));
+  // what is folded on the page is open in what is kept
+  copy.querySelectorAll('details.sc-more').forEach((el) => el.setAttribute('open', ''));
   return copy;
 }
 

@@ -20,10 +20,11 @@ import { LAYER, describeHomes, homesOf, shareOfFact } from './ledger.js';
 import { SHARE_SAID, monthsOver } from './timeline.js';
 import { ZODIAC_NAME } from './zodiac.js';
 import { scenariosFor } from './scenarios.js';
+import { SHORT_NAME, shortOf } from './short.js';
 import { CLASSICS_RULE, CLASSICS_SHAPE, classicFields, classicsFor, classicsForReading, classicsWish, describeClassics, filledClassics, misquoted, putClassic, readClassics, type Chosen, type OldBook } from './classics.js';
 
 export type ReportLang = 'en' | 'zh';
-export const NEW_YEAR_PROMPT = 'ny27-9';
+export const NEW_YEAR_PROMPT = 'ny27-10';
 
 export interface NewYearArea { id: AreaId; headline: string; opportunity: string; constraint: string; action: string; example?: string; refs: string[] }
 export interface NewYearMonth { month: number; observation: string; action: string; refs: string[] }
@@ -129,6 +130,13 @@ export const factLine = (lang: ReportLang, facts: NewYearFacts) => (f: NewYearFa
   const share = f.over ? (zh ? '已经过去,只作回看' : 'over: look back only') : SHARE_SAID[shareOfFact(f, facts)][lang];
   return `[${f.id}] (${share}) ${f.said[lang]}${f.detail ? (zh ? `。盘上:${f.detail.zh}` : `. In the chart: ${f.detail.en}`) : ''}${f.theme ? (zh ? `。传统联想:${f.theme.zh}` : `. Traditional theme: ${f.theme.en}`) : ''}`;
 };
+/** The plain lines the page opens with, so that the text goes on from them and never against them. */
+export function printedShort(facts: NewYearFacts, lang: ReportLang, who = ''): string[] {
+  const lines = shortOf(facts, lang, { dates: !who });
+  if (!lines.length) return [];
+  const all = lines.map((l) => `- ${SHORT_NAME[l.id][lang]}${lang === 'zh' ? ':' : ': '}${l.text} [${l.refs.join('] [')}]`);
+  return [who ? (lang === 'zh' ? `页面卷首已经为 ${who} 印好的要点:` : `Already printed at the head of the page for ${who}:`) : lang === 'zh' ? '## 页面卷首已经印好的要点(不要重复,从这里往下写)' : '## Already printed at the head of the page (do not repeat it; go on from there)', ...all];
+}
 /** What the engine has settled before a word is written: the day, what each tradition is asked for, where each thing is told, and the situations this chart calls for. */
 export function describePlan(facts: NewYearFacts, lang: ReportLang, combined: boolean, as?: Called): string[] {
   const zh = lang === 'zh';
@@ -137,6 +145,7 @@ export function describePlan(facts: NewYearFacts, lang: ReportLang, combined: bo
   const z = facts.zodiac;
   return [
     ...(facts.asOf ? [zh ? '## 写作日期' : '## The day of writing', zh ? `北京时间 ${facts.asOf}。在这一天之前(含当天)结束的,依据里已经删去或标为“已经过去”;不得写成还没发生。${over.length ? `${over.join('、')} 月已经过去:observation 写成回看,action 写现在还能补做的一件事。` : ''}` : `${facts.asOf}, Beijing time. What ended on or before this day has been left out of the evidence or marked as over; never write of it as still to come.${over.length ? ` Month${over.length > 1 ? 's' : ''} ${over.join(', ')} ${over.length > 1 ? 'are' : 'is'} over: write the observation as a look back, and as action one thing that can still be done now.` : ''}`] : []),
+    ...printedShort(facts, lang),
     zh ? '## 三家各管哪一层' : '## What each tradition is asked for',
     zh ? `八字${LAYER.bazi.zh};紫微斗数${LAYER.ziwei.zh};西方占星${LAYER.astro.zh}。步调不同时按上面写明的先后:先听的那一家定主张,另一家写成“什么时候、什么情况下换过来”,不折中,也不把两边写成互相矛盾。` : `BaZi ${LAYER.bazi.en}; Zi Wei Dou Shu ${LAYER.ziwei.en}; Western astrology ${LAYER.astro.en}. Where their paces differ, keep to the order given: the one to follow first sets the advice, and the other becomes “when, and in what case, to change over”. Do not blend them, and do not leave the two standing as a contradiction.`,
     ...(z ? [zh ? '## 生肖' : '## The zodiac', `${zh ? `页面最前面已经印好一张生肖卡(属${ZODIAC_NAME[z.sign].zh}),内容由紫析写好。它只是八字年支的另一种说法${facts.facts.some((f) => f.id === 'bz.zodiac') ? '(依据 [bz.zodiac])' : ''},与年柱那条依据是同一件事,只算一次。letter 里最多用一句话承接它,随即转到整张盘;其他地方不再谈属相和太岁。` : `The page already prints a zodiac card at the top (${ZODIAC_NAME[z.sign].en}), written by ZiXi. It is only another way of saying what the BaZi year branch says${facts.facts.some((f) => f.id === 'bz.zodiac') ? ' (evidence [bz.zodiac])' : ''}, the same thing as the fact on the year pillar, and it counts once. The letter may pick it up in one sentence at most and then turns to the whole chart; nowhere else speak of the sign or of Tai Sui.`}`] : []),
@@ -170,8 +179,14 @@ export function describeFacts(facts: NewYearFacts, lang: ReportLang, combined = 
 
 /** How a practised reader works through a part of a text, for one person and for a group alike. */
 export const CRAFT: Bi = {
-  en: 'Work as a practised reader does. In every developed part give the judgement first, in one sentence; then the evidence it stands on; then what it looks like on an ordinary day; then what to do about it; and last, by when to look again. Open no two parts in the same way. The page prints a table of the year by the zodiac, BaZi, Zi Wei Dou Shu and Western astrology at its head: do not list those placements again, and begin from what they mean together. Before you keep a paragraph, ask whether it would still hold for someone with another chart; if it would, put in its place what only this chart gives.',
-  zh: '像有经验的命理师那样展开。每个写开的部分,先用一句话下判断,再说依据是哪一条,再说它在平常日子里是什么样子,然后说怎么做,最后说到什么时候回头看。各部分的开头不要雷同。页面卷首已经印好一张生肖、八字、紫微斗数、西方占星的四家总表:不要再把那些落点罗列一遍,直接从合在一起说明什么写起。每写完一段先问:换一张盘是不是照样说得通?如果是,就换成只有这张盘才有的内容。',
+  en: 'Work as a practised reader does. In every developed part give the judgement first, in one sentence; then the evidence it stands on; then what it looks like on an ordinary day; then what to do about it; and last, by when to look again. Open no two parts in the same way. The page prints the year in short at its head, in plain words, and a table of the placements at its foot: list neither again, agree with both, and begin from what they mean together. Before you keep a paragraph, ask whether it would still hold for someone with another chart; if it would, put in its place what only this chart gives.',
+  zh: '像有经验的命理师那样展开。每个写开的部分,先用一句话下判断,再说依据是哪一条,再说它在平常日子里是什么样子,然后说怎么做,最后说到什么时候回头看。各部分的开头不要雷同。页面卷首已经用白话印好这一年的要点,页尾印有各家落点的总表:两处都不要再罗列一遍,也不要与它们矛盾,直接从合在一起说明什么写起。每写完一段先问:换一张盘是不是照样说得通?如果是,就换成只有这张盘才有的内容。',
+};
+
+/** How it sounds: the life first and the symbol after it, as the reason. What a reader puts a text down for is mostly the other order. */
+export const VOICE: Bi = {
+  en: 'Write for someone who has never had a chart read. Say what a thing comes to in their life first, in words used at a kitchen table, and name the placement after it, once, as the reason. Not: “Ju Men takes Hua Ji in your Career Palace, which tradition links with careful wording.” But: “Be exact about what you promise at work. A quick ‘I’ll take care of it’ is the sentence that costs you your evenings this year (Ju Men with Hua Ji in the Career Palace).” Never open a paragraph with a placement, and name at most two in one paragraph. Most sentences are about people, hours, money and rooms, and few about symbols. Do not lean on “asks”, “points to” or “tradition links”: three of each in the whole text are plenty. Explain a placement once; give a date where it is used, and not again elsewhere. Say what it costs as well as what it gives. End a paragraph on something to do or to notice, never on a saying, and do not pile up “not this but that”.',
+  zh: '写给从没看过命盘的人。先用家常话说这件事对读者意味着什么,再把星、宫、十神或宫位放在后面,只提一次,当作理由。不要写:“巨门在官禄宫化忌,传统上联系到措辞。”要写:“工作上答应什么,先把话说准。今年最容易搭进晚上的,就是随口一句‘我来’(巨门化忌落在官禄宫)。”段落不以落点开头,一段最多提两个落点。多写人、时间、钱和屋子里的事,少写符号。“说的是”“问的是”“传统上联系到”全篇各不超过三次。一条依据只解释一遍,日子写在用得上的地方,别处不再重复。好处和代价都说。段落以一件可做或可留意的事收尾,不用警句收尾,不连用“不是……而是……”。中文要像母语者说出来的话,不写翻译腔。',
 };
 
 export const RULES: Record<ReportLang, string[]> = {
@@ -191,6 +206,7 @@ export const RULES: Record<ReportLang, string[]> = {
     'The page itself says, at the head, beside the part on health and at the foot, that none of this is a prediction or a diagnosis. Do not say so again: no “this does not mean”, no “a symbol cannot tell”. Spend the words on what to do.',
     'Give each part of life a method of its own. Never hand out the same table, list or “fifteen minutes” in more than two places.',
     CRAFT.en,
+    VOICE.en,
     LEXICON_RULE.en,
     CLASSICS_RULE.en,
     'Answer with one JSON object and nothing else.',
@@ -211,6 +227,7 @@ export const RULES: Record<ReportLang, string[]> = {
     '“这不是预言、也不是诊断”由页面在卷首、健康一节旁边和页尾统一说明,正文不要再说:不写“这并不代表……”“单凭一个符号不能断定……”。把篇幅留给具体怎么做。',
     '每个方面给一种只适合它的做法。同一张表、同一份清单、同样的“十五分钟”,全篇不得用到第三处。',
     CRAFT.zh,
+    VOICE.zh,
     LEXICON_RULE.zh,
     CLASSICS_RULE.zh,
     '只输出一个 JSON 对象,不要输出其他内容。',
@@ -305,15 +322,15 @@ export function reportMessages(facts: NewYearFacts, ask: ReportAsk, more?: Backg
     ? [
         `写一份 ${facts.year} 年度报告。篇幅没有上限:每一部分都写到把话说完整、说清楚为止,不要为了简短而省略、概括或中途收尾。JSON 结构:`, shapeOf(combined, !!love, !!ask.health, chosen.length > 0),
         '- title:一句话的年度主题,不超过 20 字,单独读也成立。',
-        '- letter:至少三段。先用读者自己的话说出正在面对的选择;再给出卡住的两种可能原因,以及怎样分辨是哪一种;最后提一个可以反悔的小尝试、回看的时间和要观察的一件事。',
+        '- letter:至少三段。先用读者自己的话说出正在面对的选择;再用白话说这张盘今年给这个选择带来什么:哪里顺手,哪里要慢,什么时候会变(全信最多提两个落点);然后给出卡住的两种可能原因,以及怎样分辨;最后提一个可以反悔的小尝试、回看的时间和要观察的一件事。',
         '- overlooked:一个会改变这个打算的条件,以及可以向谁核实。',
-        `- systems:依次写 ${systems.join('、')},各自充分展开:先说依据,再说传统联想,再提一个现实里的问题。`,
+        `- systems:依次写 ${systems.join('、')},印在页尾的落点总表旁边,给想知道来历的读者看:用白话讲这一家是怎样从这张盘看出这些的,术语在这里解释清楚;不重复前面的建议。`,
         '- areas:六个方面各一条,顺序照上;opportunity 是可以把握的,constraint 是受限或要留意的,action 是一件具体的小事。读者最在意的那一条另写 example,其他各条 example 留空字符串。',
         ...(combined ? [
-          `- together:三家合参,这是全篇的核心。引擎已经比对好每一条线,你只解释,不得改判步调是否一致,也不得增减。opening:说明三种传统各问什么、为什么要放在一起看(三家出自同一个出生时刻,一致只说明问到了一处)。threads:依次写 ${ids},每条写清各家依据什么、各自偏向什么;步调一致时说明理由有何不同,步调不同时两边都讲,再照引擎写明的先后,说清先听哪一边、为什么、什么时候换过来;ask 是由此而来的一个现实问题。dates:说明各家在哪一天换年或换运,为什么不同,怎样用这几个日子回头看看。`,
+          `- together:三家合参,这是全篇的核心。引擎已经比对好每一条线,你只解释,不得改判步调是否一致,也不得增减。opening:说明三种传统各问什么、为什么要放在一起看(三家出自同一个出生时刻,一致只说明问到了一处)。threads:依次写 ${ids},每条第一句先说合起来怎么办,再写清各家依据什么、各自偏向什么;步调一致时说明理由有何不同,步调不同时两边都讲,再照引擎写明的先后,说清先听哪一边、为什么、什么时候换过来;ask 是由此而来的一个现实问题。dates:说明各家在哪一天换年或换运,为什么不同,怎样用这几个日子回头看看。`,
         ] : []),
         ...(love ? [
-          `- love:读者特意选了感情,单独成章,写足、写细。${STANDS[love].zh} text:至少三段,三家各问感情里的什么、依据是什么,一致或不同在哪里(线索 relationships 就写在这里,不写进 together)。notice:一件值得留意的事。say:一段可以照着说出口的话。tryThis:一件两周内能试、也能反悔的小事。dates:依据里的哪几个日子适合谈一次、停一停或回头看,只作提醒,不是吉日,也不说那天会发生什么。ask:一个留给自己的问题。refs 引用谈感情的依据。areas 里 id 为 relationships 的一条就是这一章的开头,要与 love 呼应而不重复。`,
+          `- love:读者特意选了感情,单独成章,写足、写细。${STANDS[love].zh} text:至少三段,三家各问感情里的什么、依据是什么,一致或不同在哪里(线索 relationships 就写在这里,不写进 together)。今年的依据若没有直接落在感情上,就从本命盘和正走的大限写起,不要说“没有特别的说法”。notice:一件值得留意的事。say:一段可以照着说出口的话。tryThis:一件两周内能试、也能反悔的小事。dates:依据里的哪几个日子适合谈一次、停一停或回头看,只作提醒,不是吉日,也不说那天会发生什么。ask:一个留给自己的问题。refs 引用谈感情的依据。areas 里 id 为 relationships 的一条就是这一章的开头,要与 love 呼应而不重复。`,
         ] : []),
         ...(ask.health ? [
           `- health:读者特意选了健康,单独成章,写足、写细。${WELL.zh} text:至少三段,三家各问作息与节奏里的什么、依据是什么,一致或不同在哪里(线索 routines 就写在这里,不写进 together)。rest:怎样算真的歇下来了。energy:观察什么事让人有精神、什么事耗神的办法。tryThis:一件两周内能试、随时能停的小习惯。dates:依据里的哪几个日子适合放慢、收一收或回头看,只作提醒。ask:一个留给自己的问题。refs 引用谈日常的依据。areas 里 id 为 routines 的一条就是这一章的开头,要呼应而不重复。`,
@@ -326,15 +343,15 @@ export function reportMessages(facts: NewYearFacts, ask: ReportAsk, more?: Backg
     : [
         `Write an outlook for ${facts.year}. There is no upper limit on its length: develop every part until what it has to say is said in full, and never shorten, summarise or break off to save space. The JSON shape:`, shapeOf(combined, !!love, !!ask.health, chosen.length > 0),
         '- title: the year’s theme in one line of at most ten words that stands on its own.',
-        '- letter: at least three paragraphs. First name the decision the reader faces, in words they would recognise. Then give two plausible reasons for what stands in the way, and how to tell which it is. Then one small step that can be undone, when to look back, and one thing to observe.',
+        '- letter: at least three paragraphs. First name the decision the reader faces, in words they would recognise. Then say in plain words what this chart brings to that decision this year: where it comes easily, where to go slowly and when it changes, with at most two placements named in the whole letter. Then give two plausible reasons for what stands in the way, and how to tell which it is. Then one small step that can be undone, when to look back, and one thing to observe.',
         '- overlooked: one condition that would change this plan, and who could confirm it.',
-        `- systems: one developed text each for ${systems.join(', ')}, in that order: the evidence, the traditional theme, then a question for real life.`,
+        `- systems: one developed text each for ${systems.join(', ')}, in that order. They are printed at the foot of the page beside the table of placements, for a reader who wants to know where it all comes from: tell in plain words how this tradition arrives at its view of this chart, explain its terms here, and repeat no advice.`,
         '- areas: all six, in the order given. opportunity is what is open, constraint is what limits or needs care, action is one small concrete thing. Write an example for the reader’s priority; leave "example" an empty string for the others.',
         ...(combined ? [
-          `- together: the three traditions read together, the heart of the whole text. The engine has already compared them: explain each thread, never judge its pace again, add none and leave none out. opening: what each tradition asks and why they are laid side by side (all three start from one birth, so where they agree they only ask about the same thing). threads: ${ids}, in that order: what each tradition rests on and which way it leans; where the pace is the same, how the reasons differ; where it differs, both sides, and then, in the order the engine gives, which to follow first, why, and when to change over; ask is one question for real life that comes out of it. dates: on which day each calendar or cycle turns, why they differ, and how to use those days to look again.`,
+          `- together: the three traditions read together, the heart of the whole text. The engine has already compared them: explain each thread, never judge its pace again, add none and leave none out. opening: what each tradition asks and why they are laid side by side (all three start from one birth, so where they agree they only ask about the same thing). threads: ${ids}, in that order, each opening with what to do, taken together; then what each tradition rests on and which way it leans; where the pace is the same, how the reasons differ; where it differs, both sides, and then, in the order the engine gives, which to follow first, why, and when to change over; ask is one question for real life that comes out of it. dates: on which day each calendar or cycle turns, why they differ, and how to use those days to look again.`,
         ] : []),
         ...(love ? [
-          `- love: the reader asked for this, so it is a chapter of its own, written fully and with care. ${STANDS[love].en} text: at least three paragraphs on what each tradition asks about love, what that rests on, and where they agree or differ (the relationships thread is told here, not under together). notice: one thing worth noticing. say: words the reader could say aloud as they are. tryThis: one small thing to try within two weeks, which can be undone. dates: which days in the evidence suit a talk, a pause or a look back, as reminders only, never as lucky days and never with what will happen on them. ask: one question to keep. refs: evidence about love. The area with the id relationships opens this chapter: it should lead into love without repeating it.`,
+          `- love: the reader asked for this, so it is a chapter of its own, written fully and with care. ${STANDS[love].en} text: at least three paragraphs on what each tradition asks about love, what that rests on, and where they agree or differ (the relationships thread is told here, not under together). Where nothing of this year’s own evidence falls on love, begin with the birth chart and the ten-year period the reader is in, and do not say that there is nothing to say. notice: one thing worth noticing. say: words the reader could say aloud as they are. tryThis: one small thing to try within two weeks, which can be undone. dates: which days in the evidence suit a talk, a pause or a look back, as reminders only, never as lucky days and never with what will happen on them. ask: one question to keep. refs: evidence about love. The area with the id relationships opens this chapter: it should lead into love without repeating it.`,
         ] : []),
         ...(ask.health ? [
           `- health: the reader asked for this, so it is a chapter of its own, written fully. ${WELL.en} text: at least three paragraphs on what each tradition asks about rhythm and rest, what that rests on, and where they agree or differ (the routines thread is told here, not under together). rest: how one can tell that one has really rested. energy: a way to observe what gives energy and what takes it. tryThis: one small habit to try for two weeks, which can be stopped at any time. dates: which days in the evidence suit slowing down, clearing up or looking back, as reminders only. ask: one question to keep. refs: evidence about daily routines. The area with the id routines opens this chapter: it should lead into it without repeating it.`,

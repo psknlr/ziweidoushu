@@ -163,11 +163,14 @@
 .sc .yb-hua { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem 1.8rem; margin-top: 1.3rem; } .sc .yb-hua > div + div { margin-top: 0; } .yb-hua dt { font-family: var(--sc-title); font-size: 1.12rem; } .yb-hua dd small { font-size: 0.95rem; color: var(--sc-ink); }
 .yb-months { list-style: none; margin: 1.2rem 0 0; padding: 0; } .yb-months > li { padding: 1.15rem 0 1rem; border-top: 1px solid var(--sc-line); }
 .yb-months header { display: flex; align-items: baseline; justify-content: space-between; gap: 0.3rem 1rem; flex-wrap: wrap; margin-bottom: 0.35rem; } .yb-months header p { font-size: 0.95rem; text-align: right; } .yb-months header b { color: var(--sc-mark); } .yb-months header small { margin-left: 0.7rem; font-size: 0.86rem; color: var(--sc-ink-2); }
-.sc .yb-own { margin-top: 0.3rem; } .yb-own b { color: var(--sc-mark); margin-right: 0.3rem; } .sc .yb-sky { margin-top: 0.45rem; } .yb-sky span + span::before { content: '·'; margin: 0 0.45rem; color: var(--sc-mark); } .yb-sky .yb-tie { font-weight: 700; }
-.yb-dates p { line-height: 1.6; } .yb-dates .yb-tag { margin: 0 0 0 0.4rem; } .sc .yb-dates small { font-size: 0.95rem; line-height: 1.65; color: var(--sc-ink); } .sc-part .yb-dates { margin-top: 1rem; }
+.sc .yb-own { margin-top: 0.3rem; } .yb-own b { color: var(--sc-mark); margin-right: 0.3rem; } .sc .yb-tie { margin-top: 0.3rem; font-weight: 700; color: var(--sc-mark); }
+.yb-turns { list-style: none; margin: 0.55rem 0 0; padding: 0 0 0 0.9rem; border-left: 2px solid var(--sc-line); } .yb-turns li { padding: 0.2rem 0; line-height: 1.6; } .yb-turns b { margin-right: 0.6rem; } .yb-turns small { display: block; font-size: 0.95rem; line-height: 1.6; color: var(--sc-ink-2); }
+.sc .yb-short { margin: 1.2rem 0 0; } .sc .yb-short > div { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 0 1.2rem; margin: 0; padding: 0.8rem 0; border-top: 1px solid var(--sc-line); } .sc:lang(zh) .yb-short > div { grid-template-columns: 8.2rem minmax(0, 1fr); } .sc .yb-short > div:first-child { border-top: 1.5px solid var(--sc-mark); } .sc .yb-short > .kind dd { font-size: 1.12em; line-height: 1.65; }
+.yb-short + .sc-glance { margin-top: 1.8rem; } .yb-short + p { margin-top: 1.2rem; } .yb-four li > div > p + p { margin-top: 0.5rem; font-size: 0.95rem; }
+.sc-more { margin-top: 1.7rem; border-top: 1px solid var(--sc-line); } .sc-more > summary { padding: 1rem 0; cursor: pointer; text-align: center; font-weight: 700; color: var(--sc-mark); min-height: 44px; } .sc-more[open] > summary { padding-bottom: 0; }
 .sc [id^='yb-'] > .sc-fine { text-align: center; text-wrap: pretty; } .yb-basis li + li { margin-top: 0.5rem; }
 @media (max-width: 640px) {
   .yb-keys span + span { flex: 1 0 100%; } .yb-keys span + span::before { display: none; }
-  .yb-four li, .sc:lang(zh) .yb-four li { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; } .sc .yb-hua { grid-template-columns: minmax(0, 1fr); } .yb-months header p { text-align: left; flex: 1 0 100%; }
+  .yb-four li, .sc:lang(zh) .yb-four li, .sc .yb-short > div, .sc:lang(zh) .yb-short > div { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; } .sc .yb-hua { grid-template-columns: minmax(0, 1fr); } .yb-months header p { text-align: left; flex: 1 0 100%; }
 }
-@media print { .yb-four li, .yb-months > li, .yb-hua > div { break-inside: avoid; } }
+@media print { .sc-more > summary { display: none; } .yb-short > div, .yb-four li, .yb-months > li, .yb-hua > div { break-inside: avoid; } }

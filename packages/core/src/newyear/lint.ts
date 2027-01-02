@@ -132,6 +132,21 @@ const METHOD: [string, Record<ReportLang, RegExp>][] = [
 const DOING = /^(?:areas\.\w+\.(?:action|example)|together\.\w+\.(?:ask|plan)|(?:love|health)\.(?:tryThis|say|evening)|months\.\d+\.action|actions\.|pairs\..+\.tryThis|quarters\.\d+\.plan|agreements\.)/;
 const MOST_METHOD = 2;
 
+/** Ways of speaking that are fine once and wear a text out by the tenth time, with how many of each it takes. */
+const STOCK: Record<ReportLang, [RegExp, number][]> = {
+  zh: [[/说的(?:就)?是/, 8], [/问的(?:就)?是/, 6], [/传统上/, 6], [/联系到/, 5]],
+  // only where a chart does the asking: “ask whoever set the date” is good advice, however often
+  en: [[/\basks (?:what|who|whose|where|which|how|when|whether|if|for)\b/i, 6], [/\btradition(?:ally)? (?:links?|reads?|ties|associates|names|linked)\b|\ba name (?:linked|for)\b/i, 6], [/\bpoints? (?:to|the other way)\b/, 5]],
+};
+/** How many of them the model is asked to word differently at once. */
+const MOST_STOCK = 8;
+const STALE: Record<ReportLang, (w: string) => string> = { zh: (w) => `“${w}”这种句式用得太多：换成直接说这件事对读者意味着什么`, en: (w) => `“${w}” is worn out by now: say directly what it comes to for the reader` };
+/** The sentences in which a stock phrase comes once too often; a longer text has room for a few more. */
+export const staleIn = (fields: Field[], lang: ReportLang): { path: string; sentence: string; word: string }[] => {
+  const all = fields.flatMap((f) => (LEFT_ALONE.test(f.path) ? [] : sentencesOf(f.text).map((s) => ({ path: f.path, sentence: s.trim() }))));
+  return STOCK[lang].flatMap(([re, most]) => all.flatMap((s) => { const w = re.exec(s.sentence)?.[0]; return w ? [{ ...s, word: w }] : []; }).slice(Math.max(most, Math.round(all.length / 30))));
+};
+
 const AGAIN: Record<ReportLang, (where: string) => string> = { zh: (w) => `“${w}”里已经说过，这里换一件新的事来说`, en: (w) => `“${w}” says this already: say something new here` };
 const CAVEATS: Record<ReportLang, string> = { zh: '页面已经统一说明这不是预言，也不是诊断；这一句删去，改说具体的事', en: 'the page already says that this is no prediction and no diagnosis: leave this sentence out and say something concrete' };
 const METHODS: Record<ReportLang, string> = { zh: '同一种做法已经用在别的方面，请换成只适合这一处的做法', en: 'the same method is given for other parts of life already: give one that fits this place only' };
@@ -143,6 +158,7 @@ const MOST_AGAIN = 24;
 export function repeats(fields: Field[], lang: ReportLang): Fault[] {
   const out: Fault[] = saidAgain(fields, lang).slice(0, MOST_AGAIN).map(({ later, first }) => ({ path: later.path, sentence: later.sentence, why: AGAIN[lang](first.path), kind: 'shape' as const }));
   for (const c of caveatsIn(fields, lang).slice(MOST_CAVEATS)) out.push({ ...c, why: CAVEATS[lang], kind: 'shape' });
+  for (const { word, ...s } of staleIn(fields, lang).slice(0, MOST_STOCK)) out.push({ ...s, why: STALE[lang](word), kind: 'shape' });
   for (const [, re] of METHOD) {
     const used = fields.filter((f) => DOING.test(f.path) && re[lang].test(f.text));
     for (const f of used.slice(MOST_METHOD)) out.push({ path: f.path, sentence: '', why: METHODS[lang], kind: 'shape' });

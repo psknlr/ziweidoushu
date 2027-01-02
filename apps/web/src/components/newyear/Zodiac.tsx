@@ -4,7 +4,7 @@
  * year, newyear/almanac.ts for the words), never from the model. It is marked as folk almanac matter on every face.
  */
 import type { ReactNode } from 'react';
-import { ALMANAC, MOOD, SIGN_PARTS, SIGN_PART_NAME, TAI_SUI, TIER_NAME, ZODIAC_NAME, almanacOf, type ReportLang, type ZODIAC, type ZodiacRelation, type ZodiacView } from '@ziwei/core';
+import { ALMANAC, MOOD, TAI_SUI, TIER_NAME, ZODIAC_NAME, almanacOf, type ReportLang, type ZODIAC, type ZodiacRelation, type ZodiacView } from '@ziwei/core';
 import { ShareSpot } from './Share.js';
 import { T } from './words.js';
 
@@ -28,7 +28,8 @@ export const FolkNote = ({ lang }: { lang: ReportLang }) => <p className="sc-fin
 
 /**
  * The card a personal reading opens with. It says what the almanacs say of the sign, then what the person's own four
- * pillars make of it, and hands over to the chart. `who`: whose it is, in a group; there it is told in fewer words.
+ * pillars make of it, and hands over to the chart: what the sign is told about work, money and people is on the general page
+ * (YearBook.tsx), and here the chart itself speaks of those. `who`: whose it is, in a group; there it is told in fewer words.
  */
 export function ZodiacCard({ view, lang, who }: { view: ZodiacView; lang: ReportLang; who?: string | undefined }) {
   const text = almanacOf(view.sign, view.year, lang);
@@ -50,11 +51,6 @@ export function ZodiacCard({ view, lang, who }: { view: ZodiacView; lang: Report
           <Ties relations={view.relations} lang={lang} brief={!!who} />
           {!who && <p>{text.overview}</p>}
           {view.meets && <p className="zo-meets">{view.meets.said[lang]}</p>}
-          {!who && (
-            <dl className="zo-parts">
-              {SIGN_PARTS.map((k) => <div key={k}><dt>{SIGN_PART_NAME[k][lang]}</dt><dd>{text[k]}</dd></div>)}
-            </dl>
-          )}
         </>
       )}
       {!who && <FolkNote lang={lang} />}
