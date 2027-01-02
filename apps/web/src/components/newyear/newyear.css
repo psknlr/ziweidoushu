@@ -234,3 +234,5 @@
 .zo-birth { display: flex; flex-wrap: wrap; gap: 12px 20px; } .zo-birth label { display: grid; gap: 5px; font-size: 13px; color: var(--text-dim); } .zo-birth input { min-height: 44px; }
 .zo-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; } .zo-next p { margin: 0; flex: 1 1 240px; }
 @media (max-width: 720px) { .zo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ny-who { flex-wrap: wrap; } }
+.zo-birth select { min-height: 44px; max-width: 100%; } .zo-choose h3 { margin-top: 8px; } .yb-status { display: grid; gap: 4px; } .yb-status > p:first-child:not(.ny-fine) { margin: 0; font: 700 19px/1.5 var(--font-display); color: var(--gold-bright); }
+.yb-asks ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; } .yb-asks .chip-btn { width: 100%; height: auto; min-height: 44px; padding: 10px 16px; text-align: left; white-space: normal; line-height: 1.55; border-radius: 14px; }

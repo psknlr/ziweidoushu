@@ -9,6 +9,7 @@
  *
  * 不依赖 DOM:时间、可见性、定时器都从 env 注入,便于测试。
  */
+import { BodyGuard, cutNote } from '@ziwei/core';
 import { laterIso, type ChatStore, type ChatTurn, type Conversation } from './chat-store.js';
 import type { StreamDelta } from './reasoning.js';
 
@@ -29,6 +30,8 @@ export interface RunTarget {
   turnIndex: number;
   /** 发起流式请求;partial 非空表示要从这段已输出内容之后续写 */
   run: (signal: AbortSignal, partial: string) => AsyncIterable<StreamDelta>;
+  /** 命理类回答:边写边略去把符号与身体部位相连的句子(@ziwei/core: BodyGuard)。饮食与健康类对话不用。 */
+  guard?: boolean;
 }
 
 export interface RuntimeEnv {
@@ -291,6 +294,7 @@ export class ChatRuntime {
     const index = target.turnIndex;
     let autoResumes = 0;
     let ok = false;
+    let cut = 0;
     for (;;) {
       const controller = new AbortController();
       job.controllers.add(controller);
@@ -302,9 +306,13 @@ export class ChatRuntime {
       try {
         const partial = job.conv.turns[index]?.content ?? '';
         if (job.stopped) throw Object.assign(new Error('stopped'), { name: 'AbortError' });
+        const guard = target.guard ? new BodyGuard(partial) : null;
         for await (const d of target.run(controller.signal, partial)) {
           if (d.reasoning) this.patch(job, index, (t) => ({ ...t, reasoning: (t.reasoning ?? '') + d.reasoning, notice: undefined }));
-          if (d.text) this.patch(job, index, (t) => ({ ...t, content: t.content + d.text, notice: undefined }));
+          if (d.text) {
+            const shown = guard?.add(d.text);
+            this.patch(job, index, (t) => ({ ...t, content: shown ?? t.content + d.text, notice: undefined }));
+          }
           if (d.reasoning || d.text) {
             this.scheduleEmit();
             this.schedulePersist(job);
@@ -315,6 +323,8 @@ export class ChatRuntime {
             this.emitNow();
           }
         }
+        cut += guard?.cut ?? 0;
+        if (cut) this.patch(job, index, (t) => ({ ...t, content: [t.content.trimEnd(), cutNote(t.content, cut)].filter(Boolean).join('\n\n') }));
         // 流正常结束却一个字的正文都没有(例如只输出了思考):这不是一条回答
         if (!(job.conv.turns[index]?.content ?? '').trim()) throw new Error(NO_ANSWER);
         this.patch(job, index, ({ pending: _p, notice: _n, ...t }) => t);

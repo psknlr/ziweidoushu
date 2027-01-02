@@ -16,6 +16,7 @@
  * everyday answer comes from changes.
  */
 import { useSyncExternalStore } from 'react';
+import { carried } from '@ziwei/core';
 import { SPREAD_LINE, type Route } from './agents.js';
 import { streamDirect, type ModelMessage, type StreamDelta } from './ai-channel.js';
 import { appKind } from './app-enter.js';
@@ -55,7 +56,8 @@ const KEEP_IN_CLOUD = [
 ];
 const keepInCloud = (text: string): boolean => {
   // a spread's card lines are the Tarot engine's words (宝剑三: 心痛与失望), not the person's
-  const t = text.split('\n').filter((line) => !SPREAD_LINE.test(line.trim())).join('\n').toLowerCase();
+  // so are the lines a question brings from a New Year page
+  const t = (carried(text)?.asked ?? text).split('\n').filter((line) => !SPREAD_LINE.test(line.trim())).join('\n').toLowerCase();
   return KEEP_IN_CLOUD.some((w) => (/^[\x00-\x7f]+$/.test(w) ? new RegExp(`(^|[^a-z])${w}`).test(t) : t.includes(w)));
 };
 

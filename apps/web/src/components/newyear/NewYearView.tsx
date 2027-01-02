@@ -34,6 +34,8 @@ export interface NewYearViewProps {
   preset: string;
   contact: string;
   onNavigate: (target: NavigateTarget) => void;
+  /** puts a question into the chat box, for its writer to send */
+  onAsk?: ((text: string) => void) | undefined;
 }
 
 const born = (i: BirthInput): string => `${i.year}-${String(i.month).padStart(2, '0')}-${String(i.day).padStart(2, '0')}`;
@@ -60,7 +62,7 @@ export function NewYearView(props: NewYearViewProps) {
           <button key={id} type="button" className={who === id ? 'seg-btn active' : 'seg-btn'} aria-pressed={who === id} onClick={() => setWho(id)}>{tr(lang, label)}</button>
         ))}
       </div>
-      {who === 'sign' ? <Signs mine={props.lastInput ?? props.profiles[0]?.input} onFull={() => setWho('me')} /> : who === 'several' ? <Several {...props} /> : <YearContent {...props} />}
+      {who === 'sign' ? <Signs mine={props.lastInput ?? props.profiles[0]?.input} onFull={() => setWho('me')} onAsk={props.onAsk} /> : who === 'several' ? <Several {...props} /> : <YearContent {...props} />}
     </div>
   );
 }

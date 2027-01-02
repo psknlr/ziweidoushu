@@ -103,7 +103,7 @@ const HEDGE: Record<ReportLang, RegExp> = {
  * would take it for a finding. Illness, treatment, food rules and the like may stand in one kind of sentence only: one that
  * sends the reader to a doctor and speaks of no chart.
  */
-const BODY: Record<ReportLang, RegExp> = {
+export const BODY: Record<ReportLang, RegExp> = {
   en: /\b(?:livers?|spleen|kidneys?|lungs?|stomach|pancreas|thyroid|bladder|intestin\w*|bowels?|(?:your|the) heart (?:is|may|could|needs|function|health|rate)|cardiovascular|blood (?:pressure|sugar|circulation)|hormon\w*|immun\w*|metabolism|digest(?:ion|ive)|lower back|urinary|reproductive system|respiratory|migraines?|arthritis)\b/i,
   zh: /肝(?!胆相照)|脾(?!气|性)|肺(?!腑)|肾|胃(?!口)|肠(?!热)|心脏|心血管|血压|血糖|气血|经络|内分泌|免疫|新陈代谢|消化(?!不良的情绪)|五脏|湿气|上火|阴虚|阳虚|体质|腰(?:部|椎|腿|背|酸|痛|疼|肌)|(?<![撑叉伸弯])腰(?=[、和与及])|关节(?!点)|泌尿|膀胱|生殖系统|颈椎|脊椎|脊柱|膝盖|筋骨|骨骼|咽喉|呼吸(?:道|系统)|气管|皮肤(?:病|过敏)|耳鸣|眼疾|水肿|风湿/,
 };

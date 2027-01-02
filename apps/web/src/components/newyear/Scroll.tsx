@@ -73,7 +73,7 @@ export function Part({ title, kicker, id, children, apart }: { title: string; ki
 }
 
 /** The parts of a sheet, by name, each a way to it. In a saved page these are ordinary links. */
-function Contents({ lang, of }: { lang: ReportLang; of: (readonly [string, string] | false | null | undefined)[] }) {
+export function Contents({ lang, of }: { lang: ReportLang; of: (readonly [string, string] | false | null | undefined)[] }) {
   const to = (id: string) => (e: MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     goTo(e.currentTarget.closest('.sc'), id);

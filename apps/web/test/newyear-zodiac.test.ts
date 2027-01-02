@@ -2,16 +2,17 @@
 import { createElement as h } from 'react';
 import { renderToStaticMarkup as draw } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { ALMANAC, ALMANAC_YEAR, CONDITION, TAI_SUI, TIER_NAME, ZODIAC, almanacOf, type NewYearFacts } from '@ziwei/core';
+import { ALMANAC, ALMANAC_YEAR, CONDITION, TAI_SUI, TIER_NAME, ZODIAC, almanacOf, birthKeys, yearBook, type NewYearFacts } from '@ziwei/core';
 import { GroupScroll, YearScroll } from '../src/components/newyear/Scroll.js';
-import { SignScroll, Signs, signFor } from '../src/components/newyear/Signs.js';
+import { Signs, signFor } from '../src/components/newyear/Signs.js';
+import { GoOn, YearBookScroll } from '../src/components/newyear/YearBook.js';
 import { Script, scriptOf } from '../src/components/newyear/Zodiac.js';
 import { SAMPLE_REPORT, sampleFacts } from '../src/components/newyear/sample.js';
 import { SAMPLE_GROUP_REPORT, SAMPLE_NAMES, sampleGroupFacts } from '../src/components/newyear/group-sample.js';
 import { T } from '../src/components/newyear/words.js';
 import { FRAMING, NOT_MEDICAL, reportText } from '../src/lib/newyear.js';
 import { groupText } from '../src/lib/newyear-group.js';
-import { aSaying, linesOf, pictureWords, signLines } from '../src/lib/share-lines.js';
+import { aSaying, linesOf, pictureWords, signLines, yearLines } from '../src/lib/share-lines.js';
 
 const LANGS = ['en', 'zh'] as const;
 const plain = (html: string): string => html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, '’').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -62,7 +63,7 @@ describe('the card at the head of a reading', () => {
 describe('the general readings', () => {
   test('every sign is a whole sheet, marked for what it is', () => {
     for (const lang of LANGS) for (const sign of ZODIAC) {
-      const html = plain(draw(h(SignScroll, { sign, lang, look: 'bamboo' })));
+      const html = plain(draw(h(YearBookScroll, { sign, book: yearBook({ sign }, lang), lang, look: 'bamboo' })));
       const a = almanacOf(sign, ALMANAC_YEAR, lang)!;
       for (const t of [a.line, a.overview, a.work, a.money, a.people, a.pace, a.step, ALMANAC.tier === 'folk_almanac' ? ALMANAC.convention[lang] : '']) expect(html, `${sign} ${lang}`).toContain(t);
       expect(html).not.toMatch(/undefined|NaN|\[object/);
@@ -82,6 +83,31 @@ describe('the general readings', () => {
     expect(signFor('2000-02-04', '')!.also).toBeDefined();
     expect(signFor('2000-02-04', '12:00')!.also).toBeUndefined();
     for (const t of ['', '1985-02-30', '1850-01-01', '85-2-3']) expect(signFor(t, '')).toBeNull();
+  });
+});
+
+describe('the year by four traditions', () => {
+  const k = birthKeys('1990-06-15', '08:30')!;
+  const book = (lang: 'en' | 'zh') => yearBook({ sign: k.sign.sign, day: k.day, sun: k.sun }, lang, new Date('2027-01-02T00:00:00Z'));
+  test('everything the reading holds is on the sheet', () => {
+    for (const lang of LANGS) {
+      const b = book(lang);
+      const html = plain(draw(h(YearBookScroll, { sign: k.sign.sign, book: b, lang, look: 'parchment' })));
+      for (const t of [b.line, b.day!.tie, ...b.glance.flatMap((g) => [g.says, g.rests, g.span]), ...b.together, ...b.topics.flatMap((x) => x.of.flatMap((v) => [v.text, ...(v.system === 'western' ? [v.from] : [])])), ...b.hua.flatMap((x) => [x.name, x.says, x.step]), ...b.months.flatMap((m) => [m.word, m.theme, m.span, m.own!.text, ...m.sky]), ...b.dates.flatMap((d) => [d.when, d.title, d.text])]) expect(html, lang).toContain(t);
+      expect(html).not.toMatch(/undefined|NaN|\[object/);
+      // every link of the list of contents leads to a part that is there
+      const raw = draw(h(YearBookScroll, { sign: k.sign.sign, book: b, lang, look: 'parchment' }));
+      for (const m of raw.matchAll(/href="#([\w-]+)"/g)) expect(raw).toContain(`id="${m[1]}"`);
+    }
+  });
+  test('a question goes out with its lines only when it is pressed, and the page asks for no account', () => {
+    const html = draw(h(GoOn, { asks: book('en').asks, lang: 'en', onAsk: () => undefined }));
+    expect(count(html, '<button')).toBe(book('en').asks.length);
+    expect(draw(h(Signs, { onFull: () => undefined }))).not.toContain('yb-asks'); // nowhere to ask: no questions
+  });
+  test('a picture of a day master names no person', () => {
+    for (const lang of LANGS) { const [l] = yearLines(k.day, lang); expect(l!.id).toBe('title'); expect(pictureWords(l!, lang, { code: false, host: '' }).fine).toMatch(lang === 'zh' ? /八字通行读法/ : /general BaZi reading/); }
+    expect(yearLines(undefined, 'en')).toEqual([]);
   });
 });
 

@@ -672,6 +672,7 @@ export function AIPanel({
     try {
       targets = answerers.map((a, i) => ({
         turnIndex: startIndex + i,
+        guard: true,
         run: a.make({ sys, skillKey, hist: historyFor(base, a.label), sent, id: ids[i]! }),
       }));
     } catch (error) {
@@ -733,7 +734,7 @@ export function AIPanel({
     stickRef.current = true;
     setShowJump(false);
     const base = { ...cur, turns: cur.turns.map((x, i) => (i === index ? { ...x, ask: ask.id, ...(viaTao && label !== TAO_LABEL ? { label: TAO_LABEL } : {}) } : x)) };
-    chatRuntime.start(base, [{ turnIndex: index, run }]);
+    chatRuntime.start(base, [{ turnIndex: index, run, guard: true }]);
   };
 
   const stop = () => {
