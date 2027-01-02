@@ -375,7 +375,7 @@ export function GroupScroll({ lang, look, report, facts, names, at, basis, now =
   const rests = (refs: string[]) => basis && <Basis lang={lang} facts={refs.flatMap((id) => by.get(id) ?? []).map((f) => ({ ...f, said: { zh: say(f.said.zh), en: say(f.said.en) } }))} />;
   const member = new Map(facts.members.map((m) => [m.key, m]));
   const signed = facts.members.filter((m) => m.facts.zodiac);
-  const tables = facts.members.map((m) => ({ key: m.key, rows: glanceOf(m.facts, lang).filter((r) => r.system !== 'zodiac') })).filter((t) => t.rows.length > 0);
+  const tables = facts.members.map((m) => ({ key: m.key, rows: glanceOf(m.facts, lang, { dates: basis }).filter((r) => r.system !== 'zodiac') })).filter((t) => t.rows.length > 0);
   const pairs = new Map(facts.pairs.map((p) => [p.id, p]));
   const threads = new Map(facts.threads.map((t) => [t.id, t]));
   const sides = (t: GroupThread) => (
