@@ -67,7 +67,7 @@ export function Signs({ mine, onFull }: { /** the profile to begin with, where t
         <div className="zo-grid" role="group" aria-label={T.signPick[lang]}>
           {ZODIAC.map((s) => (
             <button key={s} type="button" className={s === sign ? 'active' : undefined} aria-pressed={s === sign} onClick={() => setPicked(s)}>
-              <i lang="zh-CN" aria-hidden="true">{ZODIAC_NAME[s].zh}</i>{lang === 'en' && <span>{ZODIAC_NAME[s].en}</span>}<small>{TAI_SUI[relationsOf(s, WEI)[0]!].folk[lang].split(lang === 'zh' ? ' · ' : ' (').at(lang === 'zh' ? -1 : 0)}</small>
+              <i lang="zh-CN" aria-hidden={lang === 'en' ? true : undefined}>{ZODIAC_NAME[s].zh}</i>{lang === 'en' && <span>{ZODIAC_NAME[s].en}</span>}<small>{TAI_SUI[relationsOf(s, WEI)[0]!].folk[lang].split(lang === 'zh' ? ' · ' : ' (').at(lang === 'zh' ? -1 : 0)}</small>
             </button>
           ))}
         </div>
